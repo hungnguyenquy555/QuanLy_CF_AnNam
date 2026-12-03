@@ -1,98 +1,316 @@
 @extends('layouts.cafe')
-@section('title', 'Menu tại bàn · An Nam Cafe')
+@section('title', 'Menu · '.$table->name.' · '.$shop['shop_name'])
+@php $money = fn (int|string $amount): string => number_format((int) $amount, 0, ',', '.').' ₫'; @endphp
 @section('content')
-<div class="qr-shell">
-    <div class="qr-topbar">
-        <div class="qr-brand"><img class="qr-brand-logo" src="{{ asset('an-nam-logo.svg') }}" alt="" width="42" height="42"><span><strong>An Nam Café</strong><small>Thưởng thức theo cách của bạn</small></span></div>
-        <span class="table-badge">{{ $table->name }}</span>
-    </div>
-    <div class="qr-container">
-        @if($table->is_demo)<div class="demo-banner"><strong>Trải nghiệm mẫu</strong><span>Menu nhập theo tài liệu bạn cung cấp. Hãy kiểm tra giá trước khi sử dụng để bán hàng.</span></div>@endif
-        <section class="qr-hero">
-            <div><span class="hero-eyebrow">GỌI MÓN TẠI BÀN</span><h1>Chọn một chút ngon<br>cho hôm nay.</h1><p>Chọn món bạn thích. Nhân viên sẽ xác nhận và mang đến bàn.</p></div>
-            <div class="hero-cup" aria-hidden="true"><span></span></div>
-        </section>
-        <div class="qr-steps" aria-label="Các bước gọi món"><span class="current">01 <b>Chọn món</b></span><span>02 <b>Kiểm tra giỏ</b></span><span>03 <b>Chờ xác nhận</b></span></div>
-        <div class="menu-heading"><div><span class="eyebrow">MENU AN NAM</span><h2>Hôm nay uống gì?</h2></div><span class="menu-count">{{ $products->count() }} món</span></div>
-        @if($products->isEmpty())
-            <div class="qr-empty"><span>☕</span><strong>Menu đang được cập nhật</strong><p>Vui lòng gọi nhân viên để được hỗ trợ.</p></div>
-        @else
-            <label class="menu-search-label" for="menu-search">Tìm đồ uống</label>
-            <div class="search-wrap"><span aria-hidden="true">⌕</span><input id="menu-search" type="search" placeholder="Tìm tên món bạn thích..." autocomplete="off"></div>
-            <nav class="category-nav" aria-label="Danh mục đồ uống">
-                @foreach($products->groupBy('category') as $category => $group)
-                    <a href="#category-{{ $loop->index }}">{{ $category }}</a>
-                @endforeach
-            </nav>
-            <div id="menu-groups">
-            @foreach($products->groupBy('category') as $category => $group)
-                <section class="menu-group" id="category-{{ $loop->index }}">
-                    <div class="group-heading"><h3>{{ $category }}</h3><span>{{ $group->count() }} món</span></div>
-                    <div class="product-grid">
-                    @foreach($group as $product)
-                        @php $kind = str_contains(mb_strtolower($category), 'cà phê') ? 'coffee' : (str_contains(mb_strtolower($category), 'trà') ? 'tea' : 'other'); @endphp
-                        <article class="product-card" data-id="{{ $product->id }}" data-name="{{ $product->name }}" data-price="{{ $product->price }}">
-                            <div class="product-art {{ $kind }} {{ $product->photo ? 'has-photo' : '' }}">
-                                @if($product->photo)
-                                    <img src="{{ asset($product->photo['file']) }}" alt="{{ $product->photo['caption'] ?? 'Ảnh minh họa' }}: {{ $product->name }}" loading="lazy" decoding="async" width="210" height="210">
-                                    <span class="photo-badge">{{ $product->photo['caption'] ?? 'Ảnh minh họa' }}</span>
-                                @else
-                                    <span class="drink-illustration" aria-hidden="true"><i></i></span>
-                                @endif
-                            </div>
-                            <div class="product-info"><h4>{{ $product->name }}</h4>@if($product->description)<p>{{ $product->description }}</p>@endif
-                                @if(($sizes[$product->id] ?? collect())->isNotEmpty())
-                                <label class="size-picker">Chọn size <select class="size-select" aria-label="Size {{ $product->name }}">
-                                    @foreach($sizes[$product->id] as $size)<option value="{{ $size->id }}" data-price="{{ $size->price }}">{{ $size->name }} · {{ number_format($size->price,0,',','.') }} ₫</option>@endforeach
-                                </select></label>
-                                @endif
-                                @if(($toppings[$product->id] ?? collect())->isNotEmpty())
-                                <div class="topping-picker"><span>Thêm topping</span>
-                                    @foreach($toppings[$product->id] as $topping)
-                                        <label><input type="checkbox" value="{{ $topping->id }}" data-price="{{ $topping->price }}"> {{ $topping->name }} (+{{ number_format($topping->price,0,',','.') }} ₫)</label>
+@include('guest.partials.header')
+<main class="g-main">
+    @include('guest.partials.notices')
+    @if($table->is_demo)
+        <div class="g-notice demo"><strong>Trải nghiệm mẫu</strong><span>Đây là bàn thử. Đơn gửi từ bàn này vẫn hiện ở quầy nhưng không tính vào báo cáo.</span></div>
+    @endif
+
+    <section class="g-welcome">
+        <h1>Xin chào! Hôm nay bạn muốn uống gì?</h1>
+        <p>Chọn món ngay trên điện thoại, nhân viên sẽ xác nhận và mang đến tận bàn.</p>
+        <div class="g-steps" aria-label="Các bước gọi món">
+            <div class="g-step"><span>1</span>Chọn món</div>
+            <div class="g-step"><span>2</span>Gửi quán</div>
+            <div class="g-step"><span>3</span>Nhận món</div>
+        </div>
+    </section>
+
+    @if($products->isEmpty())
+        <div class="g-empty"><div class="g-empty-icon">☕</div><strong>Menu đang được cập nhật</strong><span>Vui lòng bấm “Nhân viên” để được hỗ trợ.</span></div>
+    @else
+        <div class="g-search">
+            @include('guest.partials.icon', ['name' => 'search'])
+            <label class="visually-hidden" for="menu-search">Tìm món</label>
+            <input id="menu-search" type="search" placeholder="Tìm món: trà đào, bạc xỉu, sinh tố…" autocomplete="off" enterkeyhint="search">
+        </div>
+        <div id="cats-sentinel" aria-hidden="true"></div>
+        <nav class="g-cats" id="category-nav" aria-label="Danh mục">
+            @foreach($categories as $categoryName => $group)
+                <a class="g-cat-chip {{ $loop->first ? 'active' : '' }}" href="#category-{{ $loop->index }}" data-target="category-{{ $loop->index }}">@if($group->first()->category_icon)<span aria-hidden="true">{{ $group->first()->category_icon }}</span>@endif{{ $categoryName }}</a>
+            @endforeach
+        </nav>
+
+        <div id="menu-sections">
+        @foreach($categories as $categoryName => $group)
+            <section class="g-section" id="category-{{ $loop->index }}" aria-labelledby="category-title-{{ $loop->index }}">
+                <div class="g-section-head"><h2 id="category-title-{{ $loop->index }}">{{ $group->first()->category_icon }} {{ $categoryName }}</h2><span>{{ $group->count() }} món</span></div>
+                <div class="g-list">
+                @foreach($group as $product)
+                    @php
+                        $productSizes = $sizes[$product->id] ?? collect();
+                        $productToppings = $toppings[$product->id] ?? collect();
+                        $productOptions = $options[$product->id] ?? [];
+                        $fromPrice = $productSizes->isNotEmpty() ? $productSizes->min('price') : $product->price;
+                        $image = \App\Support\ProductImage::url($product->image_path);
+                    @endphp
+                    <article class="g-item" data-id="{{ $product->id }}" data-name="{{ $product->name }}" data-search="{{ $product->name }} {{ $product->description }}" data-price="{{ $product->price }}" data-image="{{ $image }}" data-emoji="{{ $product->category_icon ?: '☕' }}">
+                        <button class="g-item-open" type="button" aria-label="Xem và tùy chọn {{ $product->name }}">
+                            <span class="g-thumb">
+                                @if($image)<img src="{{ $image }}" alt="" loading="lazy" decoding="async" width="96" height="96">@else<span class="g-thumb-fallback" aria-hidden="true">{{ $product->category_icon ?: '☕' }}</span>@endif
+                                <span class="g-qty-badge" hidden></span>
+                            </span>
+                            <span class="g-item-text">
+                                <span class="g-item-name">{{ $product->name }}</span>
+                                @if($product->description)<span class="g-item-desc">{{ $product->description }}</span>@endif
+                                <span class="g-price">@if($productSizes->count() > 1)<small>từ </small>@endif{{ $money($fromPrice) }}</span>
+                            </span>
+                        </button>
+                        <button class="g-add" type="button" data-quick-add aria-label="Thêm nhanh {{ $product->name }} vào giỏ">@include('guest.partials.icon', ['name' => 'plus'])</button>
+                        <template class="g-config">
+                            @if($productSizes->isNotEmpty())
+                            <fieldset class="g-opt">
+                                <legend>Chọn size <small class="req">Bắt buộc</small></legend>
+                                <div class="g-chips">
+                                    @foreach($productSizes as $size)
+                                        <label class="g-chip"><input class="js-size" type="radio" name="size" value="{{ $size->id }}" data-price="{{ $size->price }}" data-label="{{ $size->name }}" @checked($loop->first)><span>{{ $size->name }} · {{ $money($size->price) }}</span></label>
                                     @endforeach
                                 </div>
-                                @endif
-                                <div class="product-bottom"><strong class="display-price">{{ number_format(($sizes[$product->id] ?? collect())->first()?->price ?? $product->price, 0, ',', '.') }} ₫</strong><button type="button" class="add-product" aria-label="Thêm {{ $product->name }} vào giỏ">Thêm <span class="product-qty" hidden></span></button></div>
-                            </div>
-                        </article>
+                            </fieldset>
+                            @endif
+                            @foreach($productOptions as $optionGroup)
+                            <fieldset class="g-opt">
+                                <legend>{{ $optionGroup['name'] }} <small class="req">Chọn 1</small></legend>
+                                <div class="g-chips">
+                                    @foreach($optionGroup['values'] as $value)
+                                        <label class="g-chip"><input class="js-option" type="radio" name="option-{{ $optionGroup['id'] }}" value="{{ $value['id'] }}" data-label="{{ $value['name'] }}" @checked($value['is_default'])><span>{{ $value['name'] }}</span></label>
+                                    @endforeach
+                                </div>
+                            </fieldset>
+                            @endforeach
+                            @if($productToppings->isNotEmpty())
+                            <fieldset class="g-opt">
+                                <legend>Thêm topping <small>Tùy chọn</small></legend>
+                                @foreach($productToppings as $topping)
+                                    <label class="g-row"><input class="js-topping" type="checkbox" value="{{ $topping->id }}" data-price="{{ $topping->price }}"><span>{{ $topping->name }}</span><em>+{{ $money($topping->price) }}</em></label>
+                                @endforeach
+                            </fieldset>
+                            @endif
+                        </template>
+                    </article>
+                @endforeach
+                </div>
+            </section>
+        @endforeach
+        </div>
+        <div id="search-empty" class="g-empty" hidden><div class="g-empty-icon">🔍</div><strong>Chưa tìm thấy món phù hợp</strong><span>Thử gõ tên khác, ví dụ “trà”, “sữa chua”.</span></div>
+
+        @if($photoCredits->isNotEmpty())
+            <details class="g-credits">
+                <summary>Nguồn ảnh minh họa</summary>
+                <p>Ảnh giúp bạn hình dung món; cách trình bày thực tế tại quán có thể khác.</p>
+                <ul>
+                    @foreach($photoCredits as $photo)
+                        <li>{{ $photo['label'] }}: @if($photo['source'])<a href="{{ $photo['source'] }}" target="_blank" rel="noopener noreferrer">{{ $photo['author'] }}</a>@else{{ $photo['author'] }}@endif @if($photo['license_url'])· <a href="{{ $photo['license_url'] }}" target="_blank" rel="noopener noreferrer">{{ $photo['license'] }}</a>@endif</li>
                     @endforeach
-                    </div>
-                </section>
-            @endforeach
-            </div>
-            <div id="search-empty" class="qr-empty" hidden><strong>Chưa tìm thấy món</strong><p>Thử một tên khác nhé.</p></div>
-            @if($photoCredits->isNotEmpty())
-                <details class="photo-credits">
-                    <summary>Nguồn ảnh minh họa</summary>
-                    <p>Ảnh giúp bạn hình dung đồ uống hoặc nguyên liệu; cách trình bày món thực tế tại quán có thể khác.</p>
-                    <ul>
-                        @foreach($photoCredits as $photo)
-                            <li>{{ $photo['label'] }}: @if($photo['source'])<a href="{{ $photo['source'] }}" target="_blank" rel="noopener noreferrer">{{ $photo['author'] }}</a>@else{{ $photo['author'] }}@endif @if($photo['license_url'])· <a href="{{ $photo['license_url'] }}" target="_blank" rel="noopener noreferrer">{{ $photo['license'] }}</a>@endif</li>
-                        @endforeach
-                    </ul>
-                </details>
-            @endif
+                </ul>
+            </details>
         @endif
-    </div>
-    @if($products->isNotEmpty())
-    <div class="cart-dock"><div><span id="cart-count">Chưa chọn món</span><strong id="cart-total">0 ₫</strong></div><a id="cart-link" href="{{ route('qr.cart', $table->qr_token) }}" aria-disabled="true">Xem giỏ hàng</a></div>
-    <div id="add-toast" class="add-toast" role="status" aria-live="polite" hidden>Đã thêm vào giỏ</div>
-    <script>
-    const storageKey='an-nam-cart:{{ $table->qr_token }}';
-    const cards=[...document.querySelectorAll('.product-card')];
-    const money=value=>new Intl.NumberFormat('vi-VN').format(value)+' ₫';
-    const readCart=()=>{try{return JSON.parse(sessionStorage.getItem(storageKey)||'{}')}catch{return{}}};
-    const parseKey=key=>{const parts=key.split(':');return{productId:parts[0],sizeId:parts[1]||null,toppingIds:(parts[2]||'').split(',').filter(Boolean)}};
-    function unitPrice(card,sizeId,toppingIds){const select=card.querySelector('.size-select');const option=select?[...select.options].find(item=>item.value===sizeId):null;if(select&&!option)return null;let price=Number(option?.dataset.price??card.dataset.price);for(const id of toppingIds){const topping=[...card.querySelectorAll('.topping-picker input')].find(item=>item.value===id);if(!topping)return null;price+=Number(topping.dataset.price)}return price}
-    function updatePrice(card){const select=card.querySelector('.size-select');const ids=[...card.querySelectorAll('.topping-picker input:checked')].map(item=>item.value);card.querySelector('.display-price').textContent=money(unitPrice(card,select?.value||null,ids))}
-    function updateDock(){const cart=readCart();let count=0,total=0;for(const card of cards){let cardCount=0;for(const [key,line] of Object.entries(cart)){const parsed=parseKey(key);if(parsed.productId!==card.dataset.id)continue;const price=unitPrice(card,parsed.sizeId,parsed.toppingIds);if(price===null)continue;const qty=Number(line.quantity||0);cardCount+=qty;total+=qty*price}count+=cardCount;const badge=card.querySelector('.product-qty');badge.hidden=!cardCount;badge.textContent=cardCount?String(cardCount):''}document.getElementById('cart-count').textContent=count?count+' món đã chọn':'Chưa chọn món';document.getElementById('cart-total').textContent=money(total);document.getElementById('cart-link').setAttribute('aria-disabled',count?'false':'true')}
-    cards.forEach(card=>{const select=card.querySelector('.size-select');select?.addEventListener('change',()=>updatePrice(card));card.querySelectorAll('.topping-picker input').forEach(input=>input.addEventListener('change',()=>updatePrice(card)));card.querySelector('.add-product').addEventListener('click',()=>{const cart=readCart(),sizeId=select?.value||'',ids=[...card.querySelectorAll('.topping-picker input:checked')].map(input=>input.value).sort((a,b)=>Number(a)-Number(b));const key=card.dataset.id+((sizeId||ids.length)?':'+sizeId:'')+(ids.length?':'+ids.join(','):'');const qty=Number(cart[key]?.quantity||0);if(qty>=20)return;cart[key]={quantity:qty+1,note:cart[key]?.note||''};sessionStorage.setItem(storageKey,JSON.stringify(cart));updateDock();const toast=document.getElementById('add-toast');toast.hidden=false;clearTimeout(window.addToastTimer);window.addToastTimer=setTimeout(()=>toast.hidden=true,1800)})});
-    document.getElementById('cart-link').addEventListener('click',event=>{if(event.currentTarget.getAttribute('aria-disabled')==='true')event.preventDefault()});
-    const searchable=text=>text.toLocaleLowerCase('vi').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d');
-    document.getElementById('menu-search')?.addEventListener('input',event=>{const query=searchable(event.target.value.trim());let visible=0;for(const card of cards){const match=searchable(card.dataset.name).includes(query);card.hidden=!match;if(match)visible++}document.querySelectorAll('.menu-group').forEach(group=>group.hidden=![...group.querySelectorAll('.product-card')].some(card=>!card.hidden));document.getElementById('search-empty').hidden=!!visible});
-    updateDock();
-    </script>
     @endif
+</main>
+
+@if($products->isNotEmpty())
+<dialog class="g-sheet" id="product-sheet" aria-labelledby="sheet-title">
+    <button class="g-sheet-close" type="button" data-close aria-label="Đóng">@include('guest.partials.icon', ['name' => 'x'])</button>
+    <div class="g-sheet-scroll">
+        <div class="g-sheet-media" id="sheet-media"></div>
+        <div class="g-sheet-body">
+            <h3 id="sheet-title"></h3>
+            <p id="sheet-description"></p>
+            <div id="sheet-config"></div>
+            <div class="g-opt">
+                <label class="g-note-label" for="sheet-note">Ghi chú cho quán <small class="g-pill">Tùy chọn</small></label>
+                <textarea class="g-note" id="sheet-note" maxlength="300" placeholder="Ví dụ: ít ngọt, mang ra sau 10 phút…"></textarea>
+            </div>
+        </div>
+    </div>
+    <div class="g-sheet-foot">
+        <div class="g-stepper" role="group" aria-label="Số lượng">
+            <button type="button" id="sheet-minus" aria-label="Giảm số lượng">−</button>
+            <output id="sheet-qty" aria-live="polite">1</output>
+            <button type="button" id="sheet-plus" aria-label="Tăng số lượng">+</button>
+        </div>
+        <button class="g-btn" type="button" id="sheet-add">Thêm vào giỏ · <span id="sheet-total">0 ₫</span></button>
+    </div>
+</dialog>
+
+<div class="g-cartbar" id="cart-bar">
+    <a href="{{ route('qr.cart', $table->qr_token) }}" id="cart-link">
+        <span class="g-cart-icon">@include('guest.partials.icon', ['name' => 'cart'])<span class="g-cart-count" id="cart-count">0</span></span>
+        <span class="g-cart-text"><small>Giỏ hàng của bạn</small><strong id="cart-total">0 ₫</strong></span>
+        <span class="g-cart-go">Xem giỏ hàng</span>
+    </a>
 </div>
+<div class="g-toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script>
+(() => {
+    const storageKey = 'an-nam-cart:{{ $table->qr_token }}';
+    const MAX_QTY = 20;
+    const items = [...document.querySelectorAll('.g-item')];
+    const byId = new Map(items.map((item) => [item.dataset.id, item]));
+    const money = (value) => new Intl.NumberFormat('vi-VN').format(value) + ' ₫';
+    const readCart = () => { try { return JSON.parse(sessionStorage.getItem(storageKey) || '{}'); } catch { return {}; } };
+    const writeCart = (cart) => sessionStorage.setItem(storageKey, JSON.stringify(cart));
+    const config = (item) => item.querySelector('template.g-config').content;
+    const sortIds = (ids) => ids.map(String).sort((a, b) => Number(a) - Number(b));
+    const cartKey = (id, sizeId, toppingIds, optionIds) => [id, sizeId || '', sortIds(toppingIds).join(','), sortIds(optionIds).join(',')].join(':').replace(/:+$/, '');
+    const parseKey = (key) => { const [id, sizeId, toppings, options] = key.split(':'); return { id, sizeId: sizeId || null, toppingIds: (toppings || '').split(',').filter(Boolean), optionIds: (options || '').split(',').filter(Boolean) }; };
+
+    function unitPrice(item, sizeId, toppingIds) {
+        const root = config(item);
+        const sizeInputs = [...root.querySelectorAll('.js-size')];
+        let price = Number(item.dataset.price);
+        if (sizeInputs.length) {
+            const size = sizeInputs.find((input) => input.value === sizeId);
+            if (! size) { return null; }
+            price = Number(size.dataset.price);
+        }
+        for (const id of toppingIds) {
+            const topping = root.querySelector('.js-topping[value="' + id + '"]');
+            if (! topping) { return null; }
+            price += Number(topping.dataset.price);
+        }
+        return price;
+    }
+
+    function refreshCart(bump) {
+        const cart = readCart();
+        const perItem = new Map();
+        let count = 0, total = 0;
+        for (const [key, line] of Object.entries(cart)) {
+            const parsed = parseKey(key), item = byId.get(parsed.id);
+            const price = item ? unitPrice(item, parsed.sizeId, parsed.toppingIds) : null;
+            const quantity = Number(line.quantity || 0);
+            if (price === null || quantity < 1) { continue; }
+            count += quantity; total += quantity * price;
+            perItem.set(parsed.id, (perItem.get(parsed.id) || 0) + quantity);
+        }
+        items.forEach((item) => {
+            const badge = item.querySelector('.g-qty-badge'), quantity = perItem.get(item.dataset.id) || 0;
+            badge.hidden = ! quantity; badge.textContent = quantity ? '×' + quantity : '';
+        });
+        document.getElementById('cart-count').textContent = count;
+        document.getElementById('cart-total').textContent = money(total);
+        const bar = document.getElementById('cart-bar');
+        bar.classList.toggle('show', count > 0);
+        if (bump) { bar.classList.remove('bump'); void bar.offsetWidth; bar.classList.add('bump'); }
+    }
+
+    function addToCart(key, quantity, note) {
+        const cart = readCart();
+        const current = Number(cart[key]?.quantity || 0);
+        const next = Math.min(MAX_QTY, current + quantity);
+        cart[key] = { quantity: next, note: note || cart[key]?.note || '' };
+        writeCart(cart);
+        refreshCart(true);
+        return next - current;
+    }
+
+    let toastTimer;
+    function toast(message) {
+        const box = document.getElementById('toast');
+        box.textContent = message; box.hidden = false;
+        clearTimeout(toastTimer); toastTimer = setTimeout(() => { box.hidden = true; }, 1800);
+    }
+
+    // Quick add with the default size and options.
+    items.forEach((item) => {
+        item.querySelector('[data-quick-add]').addEventListener('click', () => {
+            const root = config(item);
+            const size = root.querySelector('.js-size:checked');
+            const optionIds = [...root.querySelectorAll('.js-option:checked')].map((input) => input.value);
+            const added = addToCart(cartKey(item.dataset.id, size?.value, [], optionIds), 1, '');
+            toast(added ? 'Đã thêm ' + item.dataset.name + (size ? ' (size ' + size.dataset.label + ')' : '') : 'Tối đa ' + MAX_QTY + ' ly mỗi lựa chọn');
+        });
+        item.querySelector('.g-item-open').addEventListener('click', () => openSheet(item));
+    });
+
+    // Product sheet.
+    const sheet = document.getElementById('product-sheet');
+    const sheetConfig = document.getElementById('sheet-config');
+    const qtyOutput = document.getElementById('sheet-qty');
+    let activeItem = null, sheetQty = 1;
+
+    function sheetSelection() {
+        return {
+            sizeId: sheetConfig.querySelector('.js-size:checked')?.value || null,
+            toppingIds: [...sheetConfig.querySelectorAll('.js-topping:checked')].map((input) => input.value),
+            optionIds: [...sheetConfig.querySelectorAll('.js-option:checked')].map((input) => input.value),
+        };
+    }
+    function refreshSheet() {
+        const { sizeId, toppingIds } = sheetSelection();
+        const price = unitPrice(activeItem, sizeId, toppingIds) || 0;
+        qtyOutput.textContent = sheetQty;
+        document.getElementById('sheet-minus').disabled = sheetQty <= 1;
+        document.getElementById('sheet-plus').disabled = sheetQty >= MAX_QTY;
+        document.getElementById('sheet-total').textContent = money(price * sheetQty);
+    }
+    function openSheet(item) {
+        activeItem = item; sheetQty = 1;
+        const media = document.getElementById('sheet-media');
+        media.replaceChildren();
+        if (item.dataset.image) {
+            const img = document.createElement('img'); img.src = item.dataset.image; img.alt = item.dataset.name; media.append(img);
+        } else {
+            const fallback = document.createElement('span'); fallback.className = 'g-thumb-fallback'; fallback.textContent = item.dataset.emoji; media.append(fallback);
+        }
+        document.getElementById('sheet-title').textContent = item.dataset.name;
+        const description = item.querySelector('.g-item-desc');
+        document.getElementById('sheet-description').textContent = description ? description.textContent : '';
+        sheetConfig.replaceChildren(config(item).cloneNode(true));
+        document.getElementById('sheet-note').value = '';
+        sheet.querySelector('.g-sheet-scroll').scrollTop = 0;
+        refreshSheet();
+        sheet.showModal();
+    }
+    sheetConfig.addEventListener('change', refreshSheet);
+    document.getElementById('sheet-minus').addEventListener('click', () => { sheetQty = Math.max(1, sheetQty - 1); refreshSheet(); });
+    document.getElementById('sheet-plus').addEventListener('click', () => { sheetQty = Math.min(MAX_QTY, sheetQty + 1); refreshSheet(); });
+    document.getElementById('sheet-add').addEventListener('click', () => {
+        const { sizeId, toppingIds, optionIds } = sheetSelection();
+        const added = addToCart(cartKey(activeItem.dataset.id, sizeId, toppingIds, optionIds), sheetQty, document.getElementById('sheet-note').value.trim());
+        sheet.close();
+        toast(added ? 'Đã thêm ' + added + ' × ' + activeItem.dataset.name : 'Tối đa ' + MAX_QTY + ' ly mỗi lựa chọn');
+    });
+    sheet.querySelector('[data-close]').addEventListener('click', () => sheet.close());
+    sheet.addEventListener('click', (event) => { if (event.target === sheet) { sheet.close(); } });
+
+    // Search.
+    const normalize = (text) => text.toLocaleLowerCase('vi').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');
+    document.getElementById('menu-search').addEventListener('input', (event) => {
+        const query = normalize(event.target.value.trim());
+        let visible = 0;
+        items.forEach((item) => { const match = normalize(item.dataset.search).includes(query); item.hidden = ! match; if (match) { visible++; } });
+        document.querySelectorAll('.g-section').forEach((section) => { section.hidden = ! section.querySelector('.g-item:not([hidden])'); });
+        document.getElementById('search-empty').hidden = visible > 0;
+    });
+
+    // Category chips follow the scroll position.
+    const nav = document.getElementById('category-nav');
+    const chips = [...nav.querySelectorAll('.g-cat-chip')];
+    const setActive = (id) => chips.forEach((chip) => {
+        const on = chip.dataset.target === id;
+        chip.classList.toggle('active', on);
+        if (on) { chip.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); }
+    });
+    if ('IntersectionObserver' in window) {
+        const spy = new IntersectionObserver((entries) => {
+            const visible = entries.filter((entry) => entry.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+            if (visible.length) { setActive(visible[0].target.id); }
+        }, { rootMargin: '-130px 0px -55% 0px' });
+        document.querySelectorAll('.g-section').forEach((section) => spy.observe(section));
+        new IntersectionObserver(([entry]) => nav.classList.toggle('is-stuck', ! entry.isIntersecting), { rootMargin: '-60px 0px 0px 0px' })
+            .observe(document.getElementById('cats-sentinel'));
+    }
+
+    refreshCart(false);
+    window.addEventListener('pageshow', () => refreshCart(false));
+})();
+</script>
+@endif
 @endsection

@@ -1,0 +1,80 @@
+<?php
+
+namespace App\Support;
+
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Storage;
+
+/**
+ * Product photos: bundled sample photos live under public/menu-images, uploads on the public disk.
+ */
+class ProductImage
+{
+    /**
+     * Validation rules for an uploaded product photo.
+     *
+     * @return array<int, string>
+     */
+    public static function rules(): array
+    {
+        return ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'];
+    }
+
+    /**
+     * Public URL of a stored product photo, or null when the product has none.
+     */
+    public static function url(?string $path): ?string
+    {
+        return $path ? asset($path) : null;
+    }
+
+    /**
+     * Store an uploaded photo and return the path to save on the product.
+     */
+    public static function store(UploadedFile $file): string
+    {
+        return 'storage/'.Storage::disk('public')->putFile('products', $file);
+    }
+
+    /**
+     * Delete a previously uploaded photo; bundled sample photos are never deleted.
+     */
+    public static function forget(?string $path): void
+    {
+        if ($path && str_starts_with($path, 'storage/products/')) {
+            Storage::disk('public')->delete(substr($path, strlen('storage/')));
+        }
+    }
+
+    /**
+     * Bundled sample photo for a menu item by name (resized copy when available), or null.
+     */
+    public static function bundledFor(string $productName): ?string
+    {
+        $photo = config('menu_photos.photos')[config('menu_photos.products')[$productName] ?? ''] ?? null;
+        if (! $photo) {
+            return null;
+        }
+        $thumb = 'menu-images/thumbs/'.pathinfo($photo['file'], PATHINFO_FILENAME).'.jpg';
+
+        return file_exists(public_path($thumb)) ? $thumb : $photo['file'];
+    }
+
+    /**
+     * Credits for the bundled sample photos among the given product photo paths.
+     *
+     * @param  iterable<int, string|null>  $paths
+     * @return Collection<int, array<string, string|null>>
+     */
+    public static function credits(iterable $paths): Collection
+    {
+        $byPath = [];
+        foreach (config('menu_photos.photos', []) as $photo) {
+            $byPath[$photo['file']] = $photo;
+            $byPath['menu-images/thumbs/'.pathinfo($photo['file'], PATHINFO_FILENAME).'.jpg'] = $photo;
+        }
+
+        return collect($paths)->filter()->map(fn (string $path) => $byPath[$path] ?? null)->filter()->unique('file')->values();
+    }
+}

@@ -1,0 +1,65 @@
+/* An Nam Cafe — small additions on top of the Metis theme (public/vendor/metis). */
+
+.user-initial {
+    display: inline-grid;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 50%;
+    background: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+    font-weight: 600;
+    font-size: .8rem;
+    flex: none;
+}
+
+.empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: .25rem;
+    padding: 2.25rem 1.25rem;
+    text-align: center;
+    border: 1px dashed var(--bs-border-color);
+    border-radius: var(--bs-border-radius-lg);
+    background: var(--bs-body-bg);
+    color: var(--bs-secondary-color);
+}
+.empty-state > i { font-size: 1.6rem; opacity: .6; }
+.empty-state > strong { color: var(--bs-emphasis-color); margin-top: .25rem; }
+
+.table-tile, .section-tile { transition: border-color .15s ease, transform .15s ease; }
+.table-tile:hover, .section-tile:hover { border-color: var(--bs-primary); transform: translateY(-1px); }
+
+.option-panel {
+    border-top: 1px solid var(--bs-border-color);
+    padding-top: .75rem;
+}
+
+.admin-sidebar .nav-link[type="submit"] { cursor: pointer; }
+
+/* Section anchors land below the fixed Metis header. */
+section[id] { scroll-margin-top: calc(var(--header-height, 64px) + 1rem); }
+
+/* Metis names the font "Inter", but @fontsource-variable registers it as "Inter Variable". */
+:root {
+    --bs-font-sans-serif: "Inter Variable", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+/* On desktop the Metis hamburger is pinned to the sidebar edge; start the page title after it. */
+@media (min-width: 992px) {
+    .admin-header .topbar-title {
+        position: absolute;
+        left: calc(var(--sidebar-width) + 1.5rem);
+        top: 50%;
+        transform: translateY(-50%);
+        margin: 0 !important;
+    }
+}
+
+/* Counter ordering: scrollable product list, cart stays in view on wide screens. */
+.counter-product-list { max-height: 65vh; overflow-y: auto; }
+@media (min-width: 992px) {
+    .counter-cart { position: sticky; top: calc(var(--header-height, 64px) + 1rem); }
+    .counter-cart #cart-lines { max-height: 50vh; overflow-y: auto; }
+}

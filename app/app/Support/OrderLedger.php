@@ -1,0 +1,132 @@
+<?php
+
+namespace App\Support;
+
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Money totals and completion rules of an order (BR-02: outstanding = payable − net payments).
+ */
+class OrderLedger
+{
+    /**
+     * Labels for the aggregate payment status of an order.
+     *
+     * @var array<string, string>
+     */
+    public const PAYMENT_STATUS_LABELS = [
+        'none' => 'Không có tiền cần thu',
+        'unpaid' => 'Chưa thanh toán',
+        'partial' => 'Thanh toán một phần',
+        'paid' => 'Đã thanh toán',
+        'partially_refunded' => 'Đã hoàn một phần',
+        'refunded' => 'Đã hoàn tiền',
+    ];
+
+    /**
+     * Money summary of an order.
+     *
+     * @return array{subtotal: int, discount: int, payable: int, paid: int, refunded: int, net_paid: int, outstanding: int, credit: int, status: string}
+     */
+    public static function summary(object $order): array
+    {
+        $subtotal = (int) DB::table('order_items as i')->join('order_batches as b', 'b.id', '=', 'i.order_batch_id')
+            ->where('b.order_id', $order->id)->where('b.status', 'confirmed')->where('i.status', '!=', 'cancelled')
+            ->sum('i.line_total');
+        $discount = min((int) $order->discount_amount, $subtotal);
+        $payable = $subtotal - $discount;
+        $paid = (int) DB::table('payments')->where('order_id', $order->id)->where('status', 'succeeded')->sum('amount');
+        $refunded = (int) DB::table('refunds')->where('order_id', $order->id)->sum('amount');
+        $netPaid = $paid - $refunded;
+        $outstanding = max(0, $payable - $netPaid);
+        $status = match (true) {
+            $payable === 0 && $paid === 0 => 'none',
+            $refunded > 0 && $netPaid <= 0 => 'refunded',
+            $netPaid <= 0 => 'unpaid',
+            $outstanding > 0 => 'partial',
+            $refunded > 0 => 'partially_refunded',
+            default => 'paid',
+        };
+
+        return [
+            'subtotal' => $subtotal, 'discount' => $discount, 'payable' => $payable, 'paid' => $paid,
+            'refunded' => $refunded, 'net_paid' => $netPaid, 'outstanding' => $outstanding,
+            'credit' => max(0, $netPaid - $payable), 'status' => $status,
+        ];
+    }
+
+    /**
+     * Everything the order screens need: batches, lines, payments, refunds and totals.
+     *
+     * @return array{batches: Collection, items: Collection, payments: Collection, refunds: Collection, summary: array<string, int|string>, canReleaseWithoutPayment: bool}
+     */
+    public static function context(object $order): array
+    {
+        $batches = DB::table('order_batches')->where('order_id', $order->id)->orderBy('created_at')->orderBy('id')->get();
+        $items = DB::table('order_items')->whereIn('order_batch_id', $batches->pluck('id'))->orderBy('id')->get()->groupBy('order_batch_id');
+        $payments = DB::table('payments as p')->join('users as u', 'u.id', '=', 'p.user_id')->where('p.order_id', $order->id)
+            ->select('p.*', 'u.name as user_name')->orderBy('p.id')->get();
+        $refunds = DB::table('refunds as r')->join('users as u', 'u.id', '=', 'r.user_id')->where('r.order_id', $order->id)
+            ->select('r.*', 'u.name as user_name')->orderBy('r.id')->get();
+        $summary = self::summary($order);
+        $confirmedItems = $batches->where('status', 'confirmed')->flatMap(fn ($batch) => $items[$batch->id] ?? collect());
+        $canReleaseWithoutPayment = $order->status === 'open' && $summary['subtotal'] === 0 && $summary['net_paid'] === 0
+            && ! $batches->contains('status', 'pending')
+            && $confirmedItems->every(fn ($item) => in_array($item->status, ['served', 'cancelled'], true));
+
+        return compact('batches', 'items', 'payments', 'refunds', 'summary', 'canReleaseWithoutPayment');
+    }
+
+    /**
+     * Complete an open order once every item is finished and nothing is owed; frees its table.
+     * Call inside a transaction after locking the order row.
+     */
+    public static function tryComplete(int $orderId): bool
+    {
+        $order = DB::table('orders')->where('id', $orderId)->lockForUpdate()->first();
+        if (! $order || $order->status !== 'open') {
+            return false;
+        }
+        $batches = DB::table('order_batches')->where('order_id', $orderId)->get();
+        if ($batches->contains('status', 'pending')) {
+            return false;
+        }
+        $items = DB::table('order_items')->whereIn('order_batch_id', $batches->where('status', 'confirmed')->pluck('id'))->get();
+        if ($items->where('status', '!=', 'cancelled')->isEmpty()
+            || $items->contains(fn ($item) => ! in_array($item->status, ['served', 'cancelled'], true))) {
+            return false;
+        }
+        if (self::summary($order)['outstanding'] > 0) {
+            return false;
+        }
+        DB::table('orders')->where('id', $orderId)->update(['status' => 'completed', 'completed_at' => now(), 'updated_at' => now()]);
+        if ($order->table_session_id) {
+            DB::table('table_sessions')->where('id', $order->table_session_id)->update(['status' => 'closed', 'closed_at' => now(), 'updated_at' => now()]);
+            self::closeGuestRequests($order->table_session_id);
+        }
+
+        return true;
+    }
+
+    /**
+     * Mark a finished table session's guest requests as handled.
+     */
+    public static function closeGuestRequests(int $sessionId): void
+    {
+        DB::table('service_requests')->where('table_session_id', $sessionId)->where('status', 'open')
+            ->update(['status' => 'done', 'handled_at' => now(), 'updated_at' => now()]);
+    }
+
+    /**
+     * Human label for where an order is served: table name or takeaway pickup number.
+     */
+    public static function label(object $order, ?string $tableName = null): string
+    {
+        if ($order->channel === 'takeaway') {
+            return 'Mang đi #'.$order->pickup_number;
+        }
+
+        return $tableName ?? 'Tại bàn';
+    }
+}

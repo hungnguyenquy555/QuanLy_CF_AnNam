@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Support\ProductImage;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -104,10 +105,10 @@ class DemoCafeSeeder extends Seeder
                 ];
                 $existing = DB::table('products')->where('name', $name)->where('is_demo', true)->first();
                 if ($existing) {
-                    DB::table('products')->where('id', $existing->id)->update($values);
+                    DB::table('products')->where('id', $existing->id)->update($values + ['image_path' => $existing->image_path ?? ProductImage::bundledFor($name)]);
                 } else {
                     DB::table('products')->insert($values + [
-                        'name' => $name, 'is_demo' => true, 'created_at' => now(),
+                        'name' => $name, 'is_demo' => true, 'image_path' => ProductImage::bundledFor($name), 'created_at' => now(),
                     ]);
                 }
             }

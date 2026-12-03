@@ -2,7 +2,65 @@
 
 namespace App\Http\Controllers;
 
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+
 abstract class Controller
 {
-    //
+    /**
+     * Stop the request unless the signed-in user holds one of the allowed roles.
+     *
+     * @param  array<int, string>  $allowed
+     */
+    protected function role(array $allowed): void
+    {
+        abort_unless(Auth::check() && in_array(Auth::user()->role, $allowed, true), 403);
+    }
+
+    /**
+     * Append an entry to the audit log for the signed-in user.
+     *
+     * @param  array<string, mixed>  $details
+     */
+    protected function audit(string $action, string $type, int $id, array $details = []): void
+    {
+        DB::table('audit_logs')->insert([
+            'user_id' => Auth::id(), 'action' => $action, 'subject_type' => $type,
+            'subject_id' => $id, 'details' => json_encode($details, JSON_UNESCAPED_UNICODE),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+    }
+
+    /**
+     * Record a sign-in related event about a user account, before anyone is signed in.
+     *
+     * @param  array<string, mixed>  $details
+     */
+    protected function auditFor(?int $actorId, string $action, int $subjectUserId, array $details = []): void
+    {
+        DB::table('audit_logs')->insert([
+            'user_id' => $actorId, 'action' => $action, 'subject_type' => 'user',
+            'subject_id' => $subjectUserId, 'details' => json_encode($details, JSON_UNESCAPED_UNICODE),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+    }
+
+    /**
+     * Fields whose value differs between a stored row and the new values, as {field: {from, to}}.
+     *
+     * @param  array<string, mixed>  $after
+     * @return array<string, array{from: mixed, to: mixed}>
+     */
+    protected function changes(object $before, array $after): array
+    {
+        $changes = [];
+        foreach ($after as $field => $value) {
+            $old = $before->{$field} ?? null;
+            if ((string) $old !== (string) $value) {
+                $changes[$field] = ['from' => $old, 'to' => $value];
+            }
+        }
+
+        return $changes;
+    }
 }

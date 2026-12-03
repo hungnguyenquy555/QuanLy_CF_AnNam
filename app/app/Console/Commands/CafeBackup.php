@@ -9,10 +9,13 @@ use Illuminate\Support\Facades\File;
 use Symfony\Component\Process\Exception\ProcessStartFailedException;
 use Symfony\Component\Process\Process;
 
-#[Signature('cafe:backup')]
+#[Signature('cafe:backup {--keep=30 : Số bản sao lưu gần nhất được giữ lại, 0 để giữ tất cả}')]
 #[Description('Sao lưu cơ sở dữ liệu MySQL vào thư mục riêng của ứng dụng')]
 class CafeBackup extends Command
 {
+    /**
+     * Dump the database, then remove backups older than the newest --keep files.
+     */
     public function handle(): int
     {
         if (config('database.default') !== 'mysql') {
@@ -63,6 +66,26 @@ class CafeBackup extends Command
         $this->info('Đã sao lưu: '.$path);
         $this->line('SHA-256: '.hash_file('sha256', $path));
 
+        $removed = $this->pruneOldBackups($directory, max(0, (int) $this->option('keep')));
+        if ($removed > 0) {
+            $this->line('Đã xóa '.$removed.' bản sao lưu cũ.');
+        }
+
         return self::SUCCESS;
+    }
+
+    /**
+     * Keep only the newest backups; file names start with a sortable timestamp.
+     */
+    private function pruneOldBackups(string $directory, int $keep): int
+    {
+        if ($keep === 0) {
+            return 0;
+        }
+        $backups = collect(File::glob($directory.DIRECTORY_SEPARATOR.'an-nam-*.sql'))->sort()->values();
+        $outdated = $backups->slice(0, max(0, $backups->count() - $keep));
+        $outdated->each(fn (string $file) => File::delete($file));
+
+        return $outdated->count();
     }
 }

@@ -3,23 +3,21 @@
 @section('topbar', 'Ca & két tiền')
 @section('content')
 @php $money = fn ($value) => number_format((int) $value, 0, ',', '.').' ₫'; @endphp
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3 mb-4">
-    <div>
-        <h1 class="h3 mb-0">Ca bán hàng & két tiền</h1>
-        <p class="text-muted mb-0">Mở ca với tiền đầu ca, theo dõi tiền trong két và đếm két khi chốt ca.</p>
-    </div>
-    @if($shift)
-        <span class="badge fs-6 bg-success-subtle text-success-emphasis"><i class="bi bi-unlock me-1"></i>Ca đang mở từ {{ \Carbon\Carbon::parse($shift->opened_at)->format('H:i d/m') }}</span>
-    @else
-        <span class="badge fs-6 bg-secondary-subtle text-secondary-emphasis"><i class="bi bi-lock me-1"></i>Chưa mở ca</span>
-    @endif
-</div>
+<x-page-header title="Ca bán hàng & két tiền" subtitle="Mở ca với tiền đầu ca, theo dõi tiền trong két và đếm két khi chốt ca.">
+    <x-slot:meta>
+        @if($shift)
+            <span class="badge bg-success-subtle text-success-emphasis"><i class="bi bi-unlock me-1"></i>Mở từ {{ \Carbon\Carbon::parse($shift->opened_at)->format('H:i d/m') }}</span>
+        @else
+            <span class="badge bg-secondary-subtle text-secondary-emphasis"><i class="bi bi-lock me-1"></i>Chưa mở ca</span>
+        @endif
+    </x-slot:meta>
+</x-page-header>
 
 @if(! $shift)
 <div class="row justify-content-center">
     <div class="col-md-8 col-lg-5">
         <div class="card">
-            <div class="card-header"><h2 class="h5 mb-0"><i class="bi bi-door-open me-2"></i>Mở ca mới</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-door-open me-2"></i>Mở ca mới</h2></div>
             <div class="card-body">
                 <p class="text-muted small">Đếm tiền lẻ có sẵn trong két trước khi bán. Mọi khoản thu và hoàn tiền sẽ được tính vào ca này.</p>
                 <form method="post" action="{{ route('staff.shift.open') }}">@csrf
@@ -32,20 +30,11 @@
     </div>
 </div>
 @else
-<div class="row g-3 mb-4">
-    @foreach([
-        ['Tiền đầu ca', $summary['opening'], 'bi-safe', 'primary'],
-        ['Thu tiền mặt', $summary['cash_sales'], 'bi-cash', 'success'],
-        ['Thu chuyển khoản', $summary['transfer_sales'], 'bi-bank', 'info'],
-        ['Tiền mặt dự kiến trong két', $summary['expected'], 'bi-calculator', 'warning'],
-    ] as [$label, $value, $icon, $color])
-    <div class="col-sm-6 col-xl-3">
-        <div class="card stats-card h-100"><div class="card-body d-flex align-items-center">
-            <div class="stats-icon bg-{{ $color }} bg-opacity-10 text-{{ $color }}"><i class="bi {{ $icon }}"></i></div>
-            <div class="ms-3"><p class="h6 mb-0 text-muted">{{ $label }}</p><div class="h4 mb-0">{{ $money($value) }}</div></div>
-        </div></div>
-    </div>
-    @endforeach
+<div class="stat-strip">
+    <div class="stat"><span class="stat-label">Tiền đầu ca</span><span class="stat-value">{{ $money($summary['opening']) }}</span></div>
+    <div class="stat"><span class="stat-label">Thu tiền mặt</span><span class="stat-value">{{ $money($summary['cash_sales']) }}</span></div>
+    <div class="stat"><span class="stat-label">Thu chuyển khoản</span><span class="stat-value">{{ $money($summary['transfer_sales']) }}</span></div>
+    <div class="stat is-alert"><span class="stat-label">Tiền mặt dự kiến trong két</span><span class="stat-value">{{ $money($summary['expected']) }}</span></div>
 </div>
 
 <div class="row g-4">
@@ -95,7 +84,7 @@
 
     <div class="col-lg-5">
         <div class="card border-warning-subtle">
-            <div class="card-header"><h2 class="h5 mb-0"><i class="bi bi-lock me-2"></i>Chốt ca</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-lock me-2"></i>Chốt ca</h2></div>
             <div class="card-body">
                 <p class="text-muted small">Đếm toàn bộ tiền mặt trong két rồi nhập số thực đếm. Hệ thống tính chênh lệch so với {{ $money($summary['expected']) }} dự kiến.</p>
                 <form method="post" action="{{ route('staff.shift.close') }}" onsubmit="return confirm('Chốt ca? Sau khi chốt không sửa được số liệu ca này.')">@csrf

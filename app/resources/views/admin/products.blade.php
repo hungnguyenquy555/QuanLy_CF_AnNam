@@ -3,22 +3,10 @@
 @section('topbar', 'Thực đơn')
 @section('content')
 @php $isFiltered = filled($filters['q'] ?? null) || filled($filters['category_id'] ?? null) || filled($filters['status'] ?? null); @endphp
-<nav aria-label="breadcrumb">
-    <ol class="breadcrumb mb-3">
-        <li class="breadcrumb-item"><a href="{{ route('admin.dashboard') }}">Quản trị</a></li>
-        <li class="breadcrumb-item active" aria-current="page">Thực đơn</li>
-    </ol>
-</nav>
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3 mb-4">
-    <div>
-        <h1 class="h3 mb-0">Thực đơn</h1>
-        <p class="text-muted mb-0">Danh sách món, giá và tình trạng bán. Bấm “Sửa” để chỉnh món, size và topping.</p>
-    </div>
-    <div class="d-flex gap-2">
-        <button class="btn btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#manage-categories" aria-expanded="false" aria-controls="manage-categories"><i class="bi bi-tags me-1"></i> Danh mục ({{ $categories->count() }})</button>
-        <button class="btn btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#add-product" aria-expanded="{{ $errors->any() ? 'true' : 'false' }}" aria-controls="add-product"><i class="bi bi-plus-lg me-1"></i> Thêm món</button>
-    </div>
-</div>
+<x-page-header title="Thực đơn" subtitle="Món, giá và tình trạng bán. Bấm vào món để sửa size, topping và ảnh.">
+    <button class="btn btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#manage-categories" aria-expanded="false" aria-controls="manage-categories"><i class="bi bi-tags me-1"></i> Danh mục ({{ $categories->count() }})</button>
+    <button class="btn btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#add-product" aria-expanded="{{ $errors->any() ? 'true' : 'false' }}" aria-controls="add-product"><i class="bi bi-plus-lg me-1"></i> Thêm món</button>
+</x-page-header>
 
 <div class="collapse" id="manage-categories">
     <div class="card mb-4">
@@ -112,23 +100,23 @@
                     <td class="ps-3">
                         <div class="d-flex align-items-center gap-3">
                             @if($product->image_path)
-                                <img src="{{ asset($product->image_path) }}" alt="" width="52" height="52" class="rounded object-fit-cover flex-shrink-0" loading="lazy">
+                                <img src="{{ asset($product->image_path) }}" alt="" width="44" height="44" class="thumb flex-shrink-0" loading="lazy">
                             @else
-                                <span class="rounded bg-body-secondary d-inline-flex align-items-center justify-content-center flex-shrink-0 text-muted" style="width:52px;height:52px"><i class="bi bi-image"></i></span>
+                                <span class="rounded bg-body-secondary d-inline-flex align-items-center justify-content-center flex-shrink-0 text-muted" style="width:44px;height:44px"><i class="bi bi-image"></i></span>
                             @endif
                             <div>
                                 <a class="fw-semibold text-body" href="{{ route('admin.products.edit', $product->id) }}">{{ $product->name }}</a>
                                 @if($product->is_demo)<span class="badge bg-warning-subtle text-warning-emphasis ms-1">Mẫu</span>@endif
-                                @if($product->description)<div class="small text-muted text-truncate" style="max-width:340px">{{ $product->description }}</div>@endif
+                                @if($product->description)<div class="small text-muted text-truncate" style="max-width:260px">{{ $product->description }}</div>@endif
                             </div>
                         </div>
                     </td>
-                    <td class="text-nowrap">{{ $product->category_icon }} {{ $product->category }}</td>
+                    <td>{{ $product->category_icon }} {{ $product->category }}</td>
                     <td class="text-end text-nowrap">{{ number_format($product->price,0,',','.') }} ₫</td>
                     <td class="text-center">{{ $sizeCounts[$product->id] ?? 0 }}</td>
                     <td class="text-center">{{ $toppingCounts[$product->id] ?? 0 }}</td>
                     <td><span class="badge {{ $product->available ? 'bg-success-subtle text-success-emphasis' : 'bg-secondary-subtle text-secondary-emphasis' }}">{{ $product->available ? 'Đang bán' : 'Tạm hết' }}</span></td>
-                    <td class="text-end pe-3"><a class="btn btn-sm btn-outline-primary text-nowrap" href="{{ route('admin.products.edit', $product->id) }}"><i class="bi bi-pencil me-1"></i>Sửa</a></td>
+                    <td class="text-end pe-3"><a class="btn btn-sm btn-light text-nowrap" href="{{ route('admin.products.edit', $product->id) }}"><i class="bi bi-pencil"></i> Sửa</a></td>
                 </tr>
             @endforeach
             </tbody>

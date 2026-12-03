@@ -7,21 +7,9 @@
     $roleLabels = ['owner' => 'Chủ quán', 'cashier' => 'Quầy / thu ngân', 'barista' => 'Pha chế'];
     $roleBadges = ['owner' => 'bg-primary-subtle text-primary-emphasis', 'cashier' => 'bg-info-subtle text-info-emphasis', 'barista' => 'bg-warning-subtle text-warning-emphasis'];
 @endphp
-<nav aria-label="breadcrumb">
-    <ol class="breadcrumb mb-3">
-        <li class="breadcrumb-item"><a href="{{ route('admin.dashboard') }}">Quản trị</a></li>
-        <li class="breadcrumb-item active" aria-current="page">Nhân viên</li>
-    </ol>
-</nav>
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3 mb-4">
-    <div>
-        <h1 class="h3 mb-0">Nhân viên</h1>
-        <p class="text-muted mb-0">Tài khoản đăng nhập của quầy, thu ngân và pha chế. Khóa tài khoản khi nhân viên nghỉ việc.</p>
-    </div>
-    <button class="btn btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#add-user" aria-expanded="{{ $addFormFailed ? 'true' : 'false' }}" aria-controls="add-user">
-        <i class="bi bi-person-plus me-1"></i> Thêm nhân viên
-    </button>
-</div>
+<x-page-header title="Nhân viên" subtitle="Tài khoản đăng nhập của thu ngân và pha chế. Khóa tài khoản khi nhân viên nghỉ việc.">
+    <button class="btn btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#add-user" aria-expanded="{{ $addFormFailed ? 'true' : 'false' }}" aria-controls="add-user"><i class="bi bi-person-plus me-1"></i> Thêm nhân viên</button>
+</x-page-header>
 
 <div class="collapse {{ $addFormFailed ? 'show' : '' }}" id="add-user">
     <div class="card mb-4">
@@ -39,17 +27,11 @@
     </div>
 </div>
 
-<div class="row g-3 mb-4">
+<div class="stat-strip">
     @foreach(['owner', 'cashier', 'barista'] as $role)
-    <div class="col-sm-4">
-        <div class="card stats-card h-100"><div class="card-body d-flex align-items-center">
-            <div class="stats-icon {{ ['owner' => 'bg-primary bg-opacity-10 text-primary', 'cashier' => 'bg-info bg-opacity-10 text-info', 'barista' => 'bg-warning bg-opacity-10 text-warning'][$role] }}"><i class="bi {{ ['owner' => 'bi-person-badge', 'cashier' => 'bi-cash-stack', 'barista' => 'bi-cup-hot'][$role] }}"></i></div>
-            <div class="ms-3"><p class="h6 mb-0 text-muted">{{ $roleLabels[$role] }}</p><div class="h4 mb-0">{{ $users->where('role', $role)->count() }}</div></div>
-        </div></div>
-    </div>
+        <div class="stat"><span class="stat-label">{{ $roleLabels[$role] }}</span><span class="stat-value">{{ $users->where('role', $role)->count() }}</span><span class="stat-note">{{ $users->where('role', $role)->where('active', false)->count() }} tài khoản đã khóa</span></div>
     @endforeach
 </div>
-
 <div class="card">
     <div class="card-header d-flex justify-content-between align-items-center">
         <h2 class="h6 mb-0">Danh sách tài khoản</h2>
@@ -57,16 +39,20 @@
     </div>
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
-            <thead><tr><th class="ps-3">Nhân viên</th><th>Email</th><th>Vai trò</th><th>Trạng thái</th><th>Ngày tạo</th><th class="text-end pe-3">Thao tác</th></tr></thead>
+            <thead><tr><th class="ps-3">Nhân viên</th><th>Vai trò</th><th>Trạng thái</th><th>Ngày tạo</th><th class="text-end pe-3">Thao tác</th></tr></thead>
             <tbody>
             @foreach($users as $staffMember)
                 @php $canManage = $staffMember->role !== 'owner'; @endphp
-                <tr class="{{ $staffMember->active ? '' : 'table-secondary' }}">
+                <tr class="{{ $staffMember->active ? '' : 'row-muted' }}">
                     <td class="ps-3">
-                        <span class="user-initial me-2">{{ mb_strtoupper(mb_substr($staffMember->name, 0, 1)) }}</span>{{ $staffMember->name }}
-                        @if($staffMember->id === auth()->id())<span class="badge text-bg-light border ms-1">Bạn</span>@endif
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="user-initial">{{ mb_strtoupper(mb_substr($staffMember->name, 0, 1)) }}</span>
+                            <div class="lh-sm">
+                                <div class="fw-semibold">{{ $staffMember->name }}@if($staffMember->id === auth()->id())<span class="badge text-bg-light border ms-1">Bạn</span>@endif</div>
+                                <small class="text-muted">{{ $staffMember->email }}</small>
+                            </div>
+                        </div>
                     </td>
-                    <td>{{ $staffMember->email }}</td>
                     <td><span class="badge {{ $roleBadges[$staffMember->role] ?? 'bg-secondary-subtle text-secondary-emphasis' }}">{{ $roleLabels[$staffMember->role] ?? $staffMember->role }}</span></td>
                     <td>
                         @if($staffMember->active)
@@ -78,7 +64,7 @@
                     <td class="text-muted">{{ $staffMember->created_at ? \Carbon\Carbon::parse($staffMember->created_at)->format('d/m/Y') : '—' }}</td>
                     <td class="pe-3 text-end">
                         @if($canManage)
-                            <button class="btn btn-sm btn-outline-secondary text-nowrap" type="button" data-bs-toggle="collapse" data-bs-target="#manage-user-{{ $staffMember->id }}" aria-expanded="false" aria-controls="manage-user-{{ $staffMember->id }}"><i class="bi bi-gear me-1"></i>Quản lý</button>
+                            <button class="btn btn-sm btn-light text-nowrap" type="button" data-bs-toggle="collapse" data-bs-target="#manage-user-{{ $staffMember->id }}" aria-expanded="false" aria-controls="manage-user-{{ $staffMember->id }}"><i class="bi bi-gear me-1"></i>Quản lý</button>
                         @else
                             <span class="text-muted small">—</span>
                         @endif
@@ -86,7 +72,7 @@
                 </tr>
                 @if($canManage)
                 <tr class="collapse" id="manage-user-{{ $staffMember->id }}">
-                    <td colspan="6" class="bg-body-tertiary px-3 py-3">
+                    <td colspan="5" class="bg-body-tertiary px-3 py-3">
                         <div class="row g-3">
                             <div class="col-lg-3">
                                 <form method="post" action="{{ route('admin.users.role', $staffMember->id) }}">@csrf

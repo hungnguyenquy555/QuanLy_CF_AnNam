@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Support\StaffRoles;
 use App\Support\Totp;
 use Endroid\QrCode\QrCode;
 use Endroid\QrCode\Writer\SvgWriter;
@@ -108,7 +109,7 @@ class TwoFactorController extends Controller
         $request->session()->regenerate();
         $this->audit('auth.login', 'user', $user->id, ['two_factor' => true]);
 
-        return redirect()->intended('/staff');
+        return redirect()->intended(StaffRoles::home($user->role));
     }
 
     /**

@@ -23,6 +23,14 @@
     @endforeach
     @foreach($refunds as $refund)<div class="row"><span>Hoàn tiền</span><span>−{{ number_format($refund->amount,0,',','.') }} ₫</span></div>@endforeach
     <div class="row"><span>Còn lại</span><strong>{{ number_format($summary['outstanding'],0,',','.') }} ₫</strong></div>
-    @if($order->status !== 'completed' && $shop['bank_account_number'])<div class="line"></div><div class="center"><strong>Chuyển khoản</strong><br>{{ $shop['bank_name'] }} · {{ $shop['bank_account_number'] }}<br>{{ $shop['bank_account_name'] }}</div>@endif
+    @if($order->status !== 'completed' && $shop['bank_account_number'])
+        <div class="line"></div>
+        <div class="center"><strong>Chuyển khoản</strong>
+            @if($order->status === 'open' && ! $order->is_demo && $summary['outstanding'] > 0 && \App\Support\VietQr::isConfigured())
+                <br><img src="{{ route('staff.orders.transfer-qr', $order->id) }}" alt="Mã VietQR" width="150" height="150" style="display:block;margin:6px auto"><small class="muted">Quét bằng app ngân hàng · nội dung {{ \App\Support\VietQr::note($order) }}</small>
+            @endif
+            <br>{{ $shop['bank_name'] }} · {{ $shop['bank_account_number'] }}<br>{{ $shop['bank_account_name'] }}
+        </div>
+    @endif
     <div class="line"></div><p class="center">{{ $shop['receipt_footer'] }}</p>
 </main></body></html>

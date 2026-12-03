@@ -4,6 +4,7 @@ namespace App\Support;
 
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -59,6 +60,22 @@ class ProductImage
         $thumb = 'menu-images/thumbs/'.pathinfo($photo['file'], PATHINFO_FILENAME).'.jpg';
 
         return file_exists(public_path($thumb)) ? $thumb : $photo['file'];
+    }
+
+    /**
+     * Photo URL and category emoji for a product, for the small dish thumbnails on staff and guest screens.
+     * The whole menu is loaded once per request because every screen shows many dishes.
+     *
+     * @return array{image: string|null, icon: string}
+     */
+    public static function thumbFor(?int $productId): array
+    {
+        $menu = once(fn (): array => DB::table('products as p')->leftJoin('categories as c', 'c.id', '=', 'p.category_id')
+            ->get(['p.id', 'p.image_path', 'c.icon'])
+            ->mapWithKeys(fn ($product) => [$product->id => ['image' => self::url($product->image_path), 'icon' => $product->icon ?: '☕']])
+            ->all());
+
+        return $menu[$productId] ?? ['image' => null, 'icon' => '☕'];
     }
 
     /**

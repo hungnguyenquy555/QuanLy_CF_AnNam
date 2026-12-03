@@ -2,11 +2,8 @@
 @section('title', 'Đổi mật khẩu · '.$shop['shop_name'])
 @section('topbar', 'Tài khoản')
 @section('content')
-<div class="mb-4">
-    <h1 class="h3 mb-0">Đổi mật khẩu</h1>
-    <p class="text-muted mb-0">Nên đổi mật khẩu ban đầu trước khi sử dụng tại quán.</p>
-</div>
-<div class="card" style="max-width:520px">
+<x-page-header title="Đổi mật khẩu" subtitle="Nên đổi mật khẩu ban đầu trước khi sử dụng tại quán." />
+<div class="card" style="max-width:480px">
     <div class="card-body">
         <form method="post" action="/account/password">
             @csrf

@@ -104,6 +104,7 @@ class OrderLedger
         if ($order->table_session_id) {
             DB::table('table_sessions')->where('id', $order->table_session_id)->update(['status' => 'closed', 'closed_at' => now(), 'updated_at' => now()]);
             self::closeGuestRequests($order->table_session_id);
+            TableGroup::release($order->table_session_id);
         }
 
         return true;

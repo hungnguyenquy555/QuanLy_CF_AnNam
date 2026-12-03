@@ -2,109 +2,115 @@
 @section('title', $heading.' · '.$shop['shop_name'])
 @section('topbar', $table ? 'Gọi món tại quầy' : 'Đơn mang đi')
 @section('content')
-<nav aria-label="breadcrumb">
-    <ol class="breadcrumb mb-3">
-        <li class="breadcrumb-item"><a href="{{ route('staff.dashboard') }}">Vận hành</a></li>
-        @if($table)<li class="breadcrumb-item"><a href="{{ $backUrl }}">{{ $table->name }}</a></li>@endif
-        <li class="breadcrumb-item active" aria-current="page">{{ $table ? 'Gọi món tại quầy' : 'Đơn mang đi mới' }}</li>
-    </ol>
-</nav>
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3 mb-4">
-    <div>
-        <h1 class="h3 mb-0">{{ $heading }}</h1>
-        <p class="text-muted mb-0">{{ $table ? 'Món ghi tại quầy được xác nhận ngay và chuyển thẳng đến pha chế.' : 'Đơn được cấp số thứ tự, chuyển thẳng đến pha chế; thu tiền ở bước tiếp theo.' }}</p>
+@php
+    $groups = $catalog->groupBy('category');
+    $placeLabel = $table ? $table->name : 'Mang đi';
+@endphp
+<div class="pos-head">
+    <a class="page-back" href="{{ $backUrl }}"><i class="bi bi-arrow-left"></i>{{ $table ? $table->name : 'Vận hành' }}</a>
+    <div class="pos-head-main">
+        <h1 class="page-title mb-0">{{ $heading }}</h1>
+        <span class="pos-mode"><i class="bi {{ $table ? 'bi-grid-3x3-gap' : 'bi-bag' }}"></i> {{ $table ? 'Tại bàn · xác nhận ngay, chuyển thẳng pha chế' : 'Mang đi · cấp số thứ tự, thu tiền ở bước sau' }}</span>
     </div>
-    <a class="btn btn-outline-secondary" href="{{ $backUrl }}"><i class="bi bi-arrow-left me-1"></i> {{ $table ? 'Về chi tiết bàn' : 'Về vận hành' }}</a>
 </div>
 
 @if($catalog->isEmpty())
     <div class="empty-state"><i class="bi bi-journal-x"></i><strong>Chưa có món đang bán</strong><span>Thêm món hoặc bật lại món trong mục Thực đơn.</span></div>
 @else
-<div class="row g-4">
-    <div class="col-lg-7">
-        <div class="card">
-            <div class="card-header">
-                <div class="input-group mb-2">
-                    <span class="input-group-text"><i class="bi bi-search"></i></span>
-                    <input class="form-control" type="search" id="product-search" placeholder="Tìm món..." aria-label="Tìm món">
-                </div>
-                <div class="d-flex flex-wrap gap-1" id="category-filter" role="group" aria-label="Lọc danh mục">
-                    <button type="button" class="btn btn-sm btn-primary" data-category="">Tất cả</button>
-                    @foreach($catalog->unique('category') as $categoryProduct)
-                        <button type="button" class="btn btn-sm btn-outline-secondary" data-category="{{ $categoryProduct['category'] }}">{{ $categoryProduct['icon'] }} {{ $categoryProduct['category'] }}</button>
+<div class="pos-layout">
+    <section class="pos-menu" aria-label="Thực đơn">
+        <div class="pos-toolbar">
+            <div class="pos-search">
+                <i class="bi bi-search"></i>
+                <input type="search" id="product-search" placeholder="Tìm món… (phím /)" aria-label="Tìm món" autocomplete="off">
+            </div>
+            <div class="pos-cats" id="category-filter" role="group" aria-label="Lọc danh mục">
+                <button type="button" class="pos-cat is-active" data-category="">Tất cả <span>{{ $catalog->count() }}</span></button>
+                @foreach($groups as $categoryName => $categoryProducts)
+                    <button type="button" class="pos-cat" data-category="{{ $categoryName }}">{{ $categoryProducts->first()['icon'] }} {{ $categoryName }} <span>{{ $categoryProducts->count() }}</span></button>
+                @endforeach
+            </div>
+        </div>
+        <div id="product-list">
+            @foreach($groups as $categoryName => $categoryProducts)
+            <section class="pos-section" data-section="{{ $categoryName }}">
+                <h2 class="pos-section-title">{{ $categoryProducts->first()['icon'] }} {{ $categoryName }}</h2>
+                <div class="pos-grid">
+                    @foreach($categoryProducts as $product)
+                    @php
+                        $isSimple = count($product['sizes']) <= 1 && count($product['toppings']) === 0 && count($product['options']) === 0;
+                        $priceText = count($product['sizes']) ? 'từ '.number_format(collect($product['sizes'])->min('price'), 0, ',', '.').' ₫' : number_format($product['price'], 0, ',', '.').' ₫';
+                    @endphp
+                    <div class="pos-tile" data-product-id="{{ $product['id'] }}" data-name="{{ mb_strtolower($product['name']) }}" data-category="{{ $product['category'] }}">
+                        <button type="button" class="pos-tile-main" data-add-product="{{ $product['id'] }}" aria-label="Chọn {{ $product['name'] }}">
+                            <span class="pos-tile-img">@if($product['image'])<img src="{{ $product['image'] }}" alt="" loading="lazy">@else<span>{{ $product['icon'] ?: '☕' }}</span>@endif</span>
+                            <span class="pos-tile-body">
+                                <span class="pos-tile-name">{{ $product['name'] }}</span>
+                                <span class="pos-tile-price">{{ $priceText }}@if(count($product['sizes']) > 1) · {{ count($product['sizes']) }} size @endif</span>
+                                @unless($isSimple)<span class="pos-tile-opts"><i class="bi bi-sliders2"></i> {{ implode(' · ', array_filter([collect($product['options'])->pluck('name')->implode(', ') ?: null, count($product['toppings']) ? 'Topping' : null])) ?: 'Chọn size' }}</span>@endunless
+                            </span>
+                        </button>
+                        <span class="pos-tile-count" data-tile-count hidden></span>
+                        <button type="button" class="pos-tile-add" data-quick-add="{{ $product['id'] }}" data-simple="{{ $isSimple ? 1 : 0 }}" title="{{ $isSimple ? 'Thêm nhanh 1 món (tùy chọn mặc định)' : 'Chọn size, tùy chọn' }}" aria-label="Thêm {{ $product['name'] }}"><i class="bi bi-plus-lg"></i></button>
+                    </div>
                     @endforeach
                 </div>
-            </div>
-            <ul class="list-group list-group-flush counter-product-list" id="product-list">
-                @foreach($catalog as $product)
-                <li class="list-group-item d-flex justify-content-between align-items-center gap-2" data-product-id="{{ $product['id'] }}" data-name="{{ mb_strtolower($product['name']) }}" data-category="{{ $product['category'] }}">
-                    <div class="d-flex align-items-center gap-2 min-w-0">
-                        @if($product['image'])<img src="{{ $product['image'] }}" alt="" width="44" height="44" class="rounded object-fit-cover flex-shrink-0" loading="lazy">@else<span class="rounded bg-body-secondary d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width:44px;height:44px">{{ $product['icon'] ?: '☕' }}</span>@endif
-                        <div>
-                        <div class="fw-semibold">{{ $product['name'] }}</div>
-                        <small class="text-muted">{{ $product['category'] }} · {{ count($product['sizes']) ? 'từ '.number_format(collect($product['sizes'])->min('price'),0,',','.') : number_format($product['price'],0,',','.') }} ₫</small>
-                        </div>
-                    </div>
-                    <button type="button" class="btn btn-sm btn-outline-primary text-nowrap" data-add-product="{{ $product['id'] }}"><i class="bi bi-plus-lg"></i> Thêm</button>
-                </li>
-                @endforeach
-            </ul>
+            </section>
+            @endforeach
+            <div class="empty-state compact d-none" id="product-empty"><i class="bi bi-search"></i><span>Không tìm thấy món phù hợp.</span></div>
         </div>
-    </div>
+    </section>
 
-    <div class="col-lg-5">
-        <form method="post" action="{{ $formAction }}" id="counter-order-form" class="card counter-cart">
+    <aside class="pos-ticket-col" id="pos-ticket">
+        <form method="post" action="{{ $formAction }}" id="counter-order-form" class="pos-ticket">
             @csrf
             <input type="hidden" name="request_key" value="{{ \Illuminate\Support\Str::uuid() }}">
-            <div class="card-header d-flex justify-content-between align-items-center">
-                <h2 class="h6 mb-0"><i class="bi bi-receipt me-2"></i>Món đã chọn</h2>
-                <span class="badge text-bg-light border" id="cart-count">0 món</span>
-            </div>
-            <div class="card-body" id="cart-lines">
-                <p class="text-muted small mb-0" id="cart-empty">Chưa chọn món. Bấm “Thêm” ở danh sách bên trái.</p>
-            </div>
-            <div class="card-footer">
-                <div class="d-flex justify-content-between align-items-center mb-2">
-                    <span class="text-muted">Tạm tính</span>
-                    <strong class="h5 mb-0" id="cart-total">0 ₫</strong>
+            <header class="pos-ticket-head">
+                <div>
+                    <span class="pos-ticket-label">Đơn đang ghi</span>
+                    <strong>{{ $placeLabel }}</strong>
                 </div>
-                <div id="cart-hidden-inputs"></div>
-                <button class="btn btn-primary w-100" type="submit" id="cart-submit" disabled><i class="bi bi-send me-1"></i> Ghi món & chuyển pha chế</button>
-                <div class="form-text">Giá được máy chủ kiểm tra lại khi ghi món.</div>
+                <button type="button" class="pos-clear" id="cart-clear" hidden><i class="bi bi-trash3"></i> Xóa hết</button>
+            </header>
+            <div class="cart-lines" id="cart-lines">
+                <div class="cart-empty" id="cart-empty"><i class="bi bi-cup-hot"></i><strong>Chưa có món</strong>Bấm vào món để chọn size, tùy chọn và ghi chú. Nút <b>+</b> thêm nhanh món không cần chọn.</div>
             </div>
+            <footer class="pos-ticket-foot">
+                <div class="pos-total-row"><span>Số món</span><span id="cart-count">0 món</span></div>
+                <div class="pos-total-row is-total"><span>Tạm tính</span><strong id="cart-total">0 ₫</strong></div>
+                <div id="cart-hidden-inputs"></div>
+                <button class="btn btn-primary btn-lg w-100" type="submit" id="cart-submit" disabled><i class="bi bi-send me-1"></i> {{ $table ? 'Gửi pha chế' : 'Tạo đơn & gửi pha chế' }}</button>
+            </footer>
         </form>
-    </div>
+    </aside>
 </div>
 
-<template id="cart-line-template">
-    <div class="cart-line border-bottom pb-3 mb-3">
-        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
-            <strong data-line-name></strong>
-            <button type="button" class="btn btn-sm btn-link text-danger p-0" data-line-remove>Bỏ</button>
-        </div>
-        <div class="row g-2 align-items-end">
-            <div class="col-5" data-line-size-wrap>
-                <label class="form-label small mb-1">Size</label>
-                <select class="form-select form-select-sm" data-line-size></select>
+<div class="pos-mobile-bar" id="pos-mobile-bar" hidden>
+    <span><strong id="mobile-count">0 món</strong><small id="mobile-total">0 ₫</small></span>
+    <a class="btn btn-primary" href="#pos-ticket">Xem đơn <i class="bi bi-chevron-down"></i></a>
+</div>
+
+<dialog class="pick-dialog" id="pick-dialog" aria-labelledby="pick-name">
+    <form method="dialog" class="pick-form" id="pick-form">
+        <header class="pick-head">
+            <span class="pick-thumb" id="pick-thumb"></span>
+            <div class="min-w-0">
+                <h2 id="pick-name"></h2>
+                <span class="pick-base" id="pick-base"></span>
             </div>
-            <div class="col-4">
-                <label class="form-label small mb-1">Số lượng</label>
-                <div class="input-group input-group-sm">
-                    <button class="btn btn-outline-secondary" type="button" data-line-minus aria-label="Giảm">−</button>
-                    <input class="form-control text-center" type="number" min="1" max="20" value="1" data-line-qty aria-label="Số lượng">
-                    <button class="btn btn-outline-secondary" type="button" data-line-plus aria-label="Tăng">+</button>
-                </div>
+            <button type="button" class="pick-close" data-pick-close aria-label="Đóng"><i class="bi bi-x-lg"></i></button>
+        </header>
+        <div class="pick-body" id="pick-body"></div>
+        <footer class="pick-foot">
+            <div class="pick-qty" role="group" aria-label="Số lượng">
+                <button type="button" data-pick-qty="-1" aria-label="Giảm">−</button>
+                <span id="pick-qty">1</span>
+                <button type="button" data-pick-qty="1" aria-label="Tăng">+</button>
             </div>
-            <div class="col-3 text-end"><span class="fw-semibold small" data-line-total></span></div>
-        </div>
-        <div class="row g-2 mt-1" data-line-options></div>
-        <div class="mt-2" data-line-toppings-wrap>
-            <div class="small text-muted mb-1">Topping</div>
-            <div class="d-flex flex-wrap gap-2" data-line-toppings></div>
-        </div>
-        <input class="form-control form-control-sm mt-2" maxlength="300" placeholder="Ghi chú (ít đá, ít đường...)" data-line-note aria-label="Ghi chú">
-    </div>
-</template>
+            <button type="submit" class="btn btn-primary flex-grow-1" id="pick-submit"></button>
+        </footer>
+    </form>
+</dialog>
 
 <script>
 (() => {
@@ -114,8 +120,9 @@
     const formatMoney = (value) => new Intl.NumberFormat('vi-VN').format(value) + ' ₫';
     const linesBox = document.getElementById('cart-lines');
     const emptyText = document.getElementById('cart-empty');
-    const template = document.getElementById('cart-line-template');
     const submitButton = document.getElementById('cart-submit');
+    const dialog = document.getElementById('pick-dialog');
+    const el = (tag, className, text) => { const node = document.createElement(tag); if (className) { node.className = className; } if (text !== undefined) { node.textContent = text; } return node; };
     let lines = [];
 
     if (restoreAfterError) {
@@ -130,99 +137,188 @@
         const toppingTotal = product.toppings.filter((item) => line.toppingIds.includes(item.id)).reduce((sum, item) => sum + item.price, 0);
         return (size ? size.price : product.price) + toppingTotal;
     };
+    const describe = (line) => {
+        const product = catalog.get(line.productId);
+        const parts = (product.options || []).map((group) => group.values.find((value) => value.id === (line.options || {})[group.id])?.name).filter(Boolean);
+        product.toppings.filter((item) => line.toppingIds.includes(item.id)).forEach((item) => parts.push('+ ' + item.name));
+        return parts.join(' · ');
+    };
+    const sameChoice = (a, b) => a.productId === b.productId && a.sizeId === b.sizeId && a.note.trim() === b.note.trim()
+        && [...a.toppingIds].sort().join() === [...b.toppingIds].sort().join()
+        && JSON.stringify(Object.entries(a.options || {}).sort()) === JSON.stringify(Object.entries(b.options || {}).sort());
 
+    /* ---------- Product popup ---------- */
+    let draft = null, editIndex = null;
+    const chipGroup = (title, items, isSelected, onPick, multiple = false) => {
+        const section = el('section', 'pick-section');
+        section.append(el('h3', '', title));
+        const row = el('div', 'pick-chips');
+        items.forEach((item) => {
+            const chip = el('button', 'pick-chip' + (isSelected(item) ? ' is-on' : ''));
+            chip.type = 'button';
+            chip.setAttribute('aria-pressed', isSelected(item) ? 'true' : 'false');
+            chip.append(el('span', '', item.name));
+            if (item.extra) { chip.append(el('small', '', item.extra)); }
+            chip.addEventListener('click', () => { onPick(item); renderDialog(); });
+            row.append(chip);
+        });
+        section.append(row);
+        if (multiple) { section.classList.add('is-multiple'); }
+        return section;
+    };
+    const renderDialog = () => {
+        const product = catalog.get(draft.productId);
+        const body = document.getElementById('pick-body');
+        body.innerHTML = '';
+        if (product.sizes.length) {
+            body.append(chipGroup('Size', product.sizes.map((size) => ({ ...size, extra: formatMoney(size.price) })), (size) => size.id === draft.sizeId, (size) => { draft.sizeId = size.id; }));
+        }
+        (product.options || []).forEach((group) => {
+            body.append(chipGroup(group.name, group.values, (value) => draft.options[group.id] === value.id, (value) => { draft.options[group.id] = value.id; }));
+        });
+        if (product.toppings.length) {
+            body.append(chipGroup('Topping (chọn nhiều)', product.toppings.map((topping) => ({ ...topping, extra: '+' + formatMoney(topping.price) })), (topping) => draft.toppingIds.includes(topping.id), (topping) => {
+                draft.toppingIds = draft.toppingIds.includes(topping.id) ? draft.toppingIds.filter((id) => id !== topping.id) : [...draft.toppingIds, topping.id];
+            }, true));
+        }
+        const noteSection = el('section', 'pick-section');
+        noteSection.append(el('h3', '', 'Ghi chú'));
+        const note = el('textarea', 'form-control');
+        note.rows = 2; note.maxLength = 300; note.placeholder = 'Ít đá, ít ngọt, mang ra sau...'; note.value = draft.note;
+        note.addEventListener('input', () => { draft.note = note.value; });
+        noteSection.append(note);
+        body.append(noteSection);
+        document.getElementById('pick-qty').textContent = draft.quantity;
+        document.getElementById('pick-submit').textContent = (editIndex === null ? 'Thêm vào đơn · ' : 'Cập nhật · ') + formatMoney(unitPrice(draft) * draft.quantity);
+    };
+    const openDialog = (line, index = null) => {
+        draft = JSON.parse(JSON.stringify(line));
+        editIndex = index;
+        const product = catalog.get(draft.productId);
+        const thumb = document.getElementById('pick-thumb');
+        thumb.innerHTML = '';
+        if (product.image) { const img = el('img'); img.src = product.image; img.alt = ''; thumb.append(img); } else { thumb.textContent = product.icon || '☕'; }
+        document.getElementById('pick-name').textContent = product.name;
+        document.getElementById('pick-base').textContent = product.category + ' · ' + (product.sizes.length ? 'từ ' + formatMoney(Math.min(...product.sizes.map((size) => size.price))) : formatMoney(product.price));
+        renderDialog();
+        dialog.showModal();
+    };
+    dialog.querySelectorAll('[data-pick-qty]').forEach((button) => button.addEventListener('click', () => {
+        draft.quantity = Math.min(20, Math.max(1, draft.quantity + Number(button.dataset.pickQty)));
+        renderDialog();
+    }));
+    dialog.querySelector('[data-pick-close]').addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', (event) => { if (event.target === dialog) { dialog.close(); } });
+    document.getElementById('pick-form').addEventListener('submit', () => {
+        draft.note = draft.note.trim();
+        if (editIndex !== null) {
+            lines[editIndex] = draft;
+        } else {
+            const same = lines.find((line) => sameChoice(line, draft));
+            if (same) { same.quantity = Math.min(20, same.quantity + draft.quantity); } else { lines.push(draft); }
+        }
+        render();
+    });
+
+    /* ---------- Cart ---------- */
     const render = () => {
         linesBox.querySelectorAll('.cart-line').forEach((element) => element.remove());
         emptyText.classList.toggle('d-none', lines.length > 0);
         lines.forEach((line, index) => {
-            line.options = line.options || {};
             const product = catalog.get(line.productId);
-            const node = template.content.firstElementChild.cloneNode(true);
-            node.querySelector('[data-line-name]').textContent = product.name;
-            const sizeSelect = node.querySelector('[data-line-size]');
-            if (product.sizes.length) {
-                product.sizes.forEach((size) => sizeSelect.add(new Option(size.name + ' · ' + formatMoney(size.price), size.id, false, size.id === line.sizeId)));
-                sizeSelect.addEventListener('change', () => { line.sizeId = Number(sizeSelect.value); render(); });
-            } else {
-                node.querySelector('[data-line-size-wrap]').innerHTML = '<span class="small text-muted">' + formatMoney(product.price) + ' / ly</span>';
-            }
-            const toppingsBox = node.querySelector('[data-line-toppings]');
-            if (product.toppings.length) {
-                product.toppings.forEach((topping) => {
-                    const id = 'line-' + index + '-topping-' + topping.id;
-                    const wrap = document.createElement('div');
-                    wrap.className = 'form-check form-check-inline me-0';
-                    const input = document.createElement('input');
-                    input.className = 'form-check-input'; input.type = 'checkbox'; input.id = id; input.checked = line.toppingIds.includes(topping.id);
-                    input.addEventListener('change', () => {
-                        line.toppingIds = input.checked ? [...line.toppingIds, topping.id] : line.toppingIds.filter((value) => value !== topping.id);
-                        render();
-                    });
-                    const label = document.createElement('label');
-                    label.className = 'form-check-label small'; label.htmlFor = id;
-                    label.textContent = topping.name + ' +' + formatMoney(topping.price);
-                    wrap.append(input, label);
-                    toppingsBox.append(wrap);
-                });
-            } else {
-                node.querySelector('[data-line-toppings-wrap]').remove();
-            }
-            const optionsBox = node.querySelector('[data-line-options]');
-            (product.options || []).forEach((group) => {
-                const col = document.createElement('div');
-                col.className = 'col-6';
-                const select = document.createElement('select');
-                select.className = 'form-select form-select-sm';
-                select.setAttribute('aria-label', group.name);
-                group.values.forEach((value) => select.add(new Option(value.name, value.id, false, line.options[group.id] === value.id)));
-                select.addEventListener('change', () => { line.options[group.id] = Number(select.value); });
-                const label = document.createElement('label');
-                label.className = 'form-label small mb-1';
-                label.textContent = group.name;
-                col.append(label, select);
-                optionsBox.append(col);
-            });
-            const qtyInput = node.querySelector('[data-line-qty]');
-            qtyInput.value = line.quantity;
-            const setQty = (value) => { line.quantity = Math.min(20, Math.max(1, Number(value) || 1)); render(); };
-            qtyInput.addEventListener('change', () => setQty(qtyInput.value));
-            node.querySelector('[data-line-minus]').addEventListener('click', () => setQty(line.quantity - 1));
-            node.querySelector('[data-line-plus]').addEventListener('click', () => setQty(line.quantity + 1));
-            const noteInput = node.querySelector('[data-line-note]');
-            noteInput.value = line.note;
-            noteInput.addEventListener('input', () => { line.note = noteInput.value; });
-            node.querySelector('[data-line-remove]').addEventListener('click', () => { lines.splice(index, 1); render(); });
-            node.querySelector('[data-line-total]').textContent = formatMoney(unitPrice(line) * line.quantity);
-            linesBox.append(node);
+            const size = product.sizes.find((item) => item.id === line.sizeId);
+            const row = el('div', 'cart-line');
+            const thumb = el('span', 'dish-thumb dish-thumb-sm');
+            if (product.image) { const img = el('img'); img.src = product.image; img.alt = ''; thumb.append(img); } else { thumb.textContent = product.icon || '☕'; }
+            thumb.setAttribute('aria-hidden', 'true');
+            row.append(thumb);
+            const info = el('button', 'cart-line-info');
+            info.type = 'button';
+            info.title = 'Sửa món này';
+            info.append(el('strong', '', product.name + (size ? ' · ' + size.name : '')));
+            const detail = describe(line);
+            if (detail) { info.append(el('span', 'cart-line-detail', detail)); }
+            if (line.note) { info.append(el('span', 'cart-line-note', '✎ ' + line.note)); }
+            info.addEventListener('click', () => openDialog(line, index));
+            const side = el('div', 'cart-line-side');
+            side.append(el('span', 'cart-line-price', formatMoney(unitPrice(line) * line.quantity)));
+            const qty = el('div', 'cart-qty');
+            const minus = el('button', '', line.quantity === 1 ? '' : '−');
+            minus.type = 'button';
+            minus.setAttribute('aria-label', line.quantity === 1 ? 'Bỏ món' : 'Giảm');
+            if (line.quantity === 1) { minus.innerHTML = '<i class="bi bi-trash3"></i>'; minus.classList.add('is-remove'); }
+            minus.addEventListener('click', () => { if (line.quantity === 1) { lines.splice(index, 1); } else { line.quantity -= 1; } render(); });
+            const plus = el('button', '', '+');
+            plus.type = 'button';
+            plus.setAttribute('aria-label', 'Tăng');
+            plus.addEventListener('click', () => { line.quantity = Math.min(20, line.quantity + 1); render(); });
+            qty.append(minus, el('span', '', String(line.quantity)), plus);
+            side.append(qty);
+            row.append(info, side);
+            linesBox.append(row);
         });
         const count = lines.reduce((sum, line) => sum + line.quantity, 0);
+        const total = formatMoney(lines.reduce((sum, line) => sum + unitPrice(line) * line.quantity, 0));
         document.getElementById('cart-count').textContent = count + ' món';
-        document.getElementById('cart-total').textContent = formatMoney(lines.reduce((sum, line) => sum + unitPrice(line) * line.quantity, 0));
+        document.getElementById('cart-total').textContent = total;
+        document.getElementById('mobile-count').textContent = count + ' món';
+        document.getElementById('mobile-total').textContent = total;
+        document.getElementById('pos-mobile-bar').hidden = count === 0;
+        document.getElementById('cart-clear').hidden = count === 0;
         submitButton.disabled = lines.length === 0;
+        const perProduct = {};
+        lines.forEach((line) => { perProduct[line.productId] = (perProduct[line.productId] || 0) + line.quantity; });
+        document.querySelectorAll('#product-list .pos-tile').forEach((tile) => {
+            const badge = tile.querySelector('[data-tile-count]');
+            const quantity = perProduct[tile.dataset.productId] || 0;
+            badge.hidden = quantity === 0;
+            badge.textContent = quantity;
+            tile.classList.toggle('is-picked', quantity > 0);
+        });
     };
 
-    document.querySelectorAll('[data-add-product]').forEach((button) => button.addEventListener('click', () => {
-        const product = catalog.get(Number(button.dataset.addProduct));
-        const defaults = Object.fromEntries((product.options || []).map((group) => [group.id, (group.values.find((value) => value.is_default) || group.values[0]).id]));
-        lines.push({ productId: product.id, sizeId: product.sizes.length ? product.sizes[0].id : null, toppingIds: [], options: defaults, quantity: 1, note: '' });
+    const freshLine = (product) => ({
+        productId: product.id, sizeId: product.sizes.length ? product.sizes[0].id : null, toppingIds: [], quantity: 1, note: '',
+        options: Object.fromEntries((product.options || []).map((group) => [group.id, (group.values.find((value) => value.is_default) || group.values[0]).id])),
+    });
+    document.querySelectorAll('[data-add-product]').forEach((button) => button.addEventListener('click', () => openDialog(freshLine(catalog.get(Number(button.dataset.addProduct))))));
+    document.querySelectorAll('[data-quick-add]').forEach((button) => button.addEventListener('click', () => {
+        const product = catalog.get(Number(button.dataset.quickAdd));
+        if (button.dataset.simple !== '1') { openDialog(freshLine(product)); return; }
+        const line = freshLine(product);
+        const same = lines.find((existing) => sameChoice(existing, line));
+        if (same) { same.quantity = Math.min(20, same.quantity + 1); } else { lines.push(line); }
         render();
+        const tile = button.closest('.pos-tile');
+        tile.classList.remove('is-bump'); void tile.offsetWidth; tile.classList.add('is-bump');
     }));
+    document.getElementById('cart-clear').addEventListener('click', () => {
+        if (confirm('Xóa hết món đang chọn?')) { lines = []; render(); }
+    });
+    document.addEventListener('keydown', (event) => {
+        if (event.key === '/' && ! ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName) && ! dialog.open) { event.preventDefault(); document.getElementById('product-search').focus(); }
+    });
 
     let activeCategory = '';
     const applyFilter = () => {
         const query = document.getElementById('product-search').value.trim().toLowerCase();
-        document.querySelectorAll('#product-list [data-product-id]').forEach((row) => {
-            const visible = (!activeCategory || row.dataset.category === activeCategory) && (!query || row.dataset.name.includes(query));
-            row.classList.toggle('d-none', !visible);
+        let shown = 0;
+        document.querySelectorAll('#product-list [data-section]').forEach((section) => {
+            let sectionShown = 0;
+            section.querySelectorAll('[data-product-id]').forEach((row) => {
+                const visible = (!activeCategory || row.dataset.category === activeCategory) && (!query || row.dataset.name.includes(query));
+                row.classList.toggle('d-none', !visible);
+                sectionShown += visible ? 1 : 0;
+            });
+            section.classList.toggle('d-none', sectionShown === 0);
+            shown += sectionShown;
         });
+        document.getElementById('product-empty').classList.toggle('d-none', shown > 0);
     };
     document.getElementById('product-search').addEventListener('input', applyFilter);
     document.querySelectorAll('#category-filter [data-category]').forEach((button) => button.addEventListener('click', () => {
         activeCategory = button.dataset.category;
-        document.querySelectorAll('#category-filter [data-category]').forEach((other) => {
-            other.classList.toggle('btn-primary', other === button);
-            other.classList.toggle('btn-outline-secondary', other !== button);
-        });
+        document.querySelectorAll('#category-filter [data-category]').forEach((other) => other.classList.toggle('is-active', other === button));
         applyFilter();
     }));
 

@@ -7,10 +7,11 @@ use App\Support\CashDrawer;
 use App\Support\OrderItems;
 use App\Support\OrderLedger;
 use App\Support\ProductImage;
+use App\Support\StaffRoles;
 use App\Support\Stock;
 use App\Support\TableBoard;
-use Endroid\QrCode\QrCode;
-use Endroid\QrCode\Writer\SvgWriter;
+use App\Support\TableGroup;
+use App\Support\TableQrCard;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -23,9 +24,23 @@ use Illuminate\View\View;
 
 class CafeController extends Controller
 {
+    /**
+     * Photo on the sign-in page, falling back to the first dish photo when it is missing.
+     */
+    private const LOGIN_HERO_PHOTO = 'menu-images/coffee-vietnamese.jpg';
+
     public function loginPage(): View
     {
-        return view('auth.login');
+        $dishes = DB::table('products')->whereNotNull('image_path')->where('available', true)
+            ->orderBy('sort_order')->orderBy('id')->limit(12)->get(['name', 'image_path', 'price']);
+        $heroPath = is_file(public_path(self::LOGIN_HERO_PHOTO)) ? self::LOGIN_HERO_PHOTO : $dishes->first()?->image_path;
+
+        return view('auth.login', [
+            'heroImage' => ProductImage::url($heroPath),
+            'heroCredit' => ProductImage::credits([$heroPath])->first(),
+            'dishes' => $dishes->reject(fn (object $dish): bool => pathinfo((string) $dish->image_path, PATHINFO_FILENAME) === pathinfo((string) $heroPath, PATHINFO_FILENAME))->take(3)->values(),
+            'demoAccounts' => StaffRoles::demoLoginEnabled() ? StaffRoles::DEMO_ACCOUNTS : [],
+        ]);
     }
 
     public function login(Request $request): RedirectResponse
@@ -51,7 +66,7 @@ class CafeController extends Controller
         $request->session()->regenerate();
         $this->audit('auth.login', 'user', $user->id, ['two_factor' => false, 'ip' => $request->ip()]);
 
-        return redirect()->intended('/staff');
+        return redirect()->intended(StaffRoles::home($user->role));
     }
 
     public function logout(Request $request): RedirectResponse
@@ -142,7 +157,7 @@ class CafeController extends Controller
                 ->where('b.request_key', $data['request_key'])
                 ->select('b.id', 'b.receipt_token', 's.cafe_table_id')->first();
             if ($existing) {
-                abort_unless($existing->cafe_table_id === $table->id, 409);
+                abort_unless(in_array($existing->cafe_table_id, [$table->id, TableGroup::hostTableId($table->id)], true), 409);
                 $stored = DB::table('order_items')->where('order_batch_id', $existing->id)->orderBy('id')->get(['product_id', 'product_size_id', 'topping_ids', 'option_value_ids', 'quantity', 'note']);
                 abort_unless($stored->count() === count($data['items']), 409);
                 foreach ($stored as $index => $item) {
@@ -185,24 +200,31 @@ class CafeController extends Controller
         return view('guest.receipt', compact('batch', 'items', 'table'));
     }
 
-    public function dashboard(): View
+    public function dashboard(): View|RedirectResponse
     {
         $this->role(['owner', 'cashier', 'barista']);
+        if (! StaffRoles::can(Auth::user()->role, 'dashboard')) {
+            return redirect(StaffRoles::home(Auth::user()->role));
+        }
         $board = TableBoard::build();
         $batches = DB::table('order_batches as b')->join('orders as o', 'o.id', '=', 'b.order_id')
             ->join('table_sessions as s', 's.id', '=', 'o.table_session_id')
             ->join('cafe_tables as t', 't.id', '=', 's.cafe_table_id')
             ->where('b.status', 'pending')->whereNull('s.closed_at')->whereNull('t.deleted_at')
-            ->select('b.*', 't.name as table_name', 't.is_demo')->orderBy('b.created_at')->get();
+            ->select('b.*', 't.name as table_name', 't.is_demo', 's.id as session_id')->orderBy('b.created_at')->get();
         $tickets = DB::table('order_items as i')->join('order_batches as b', 'b.id', '=', 'i.order_batch_id')
             ->join('orders as o', 'o.id', '=', 'b.order_id')
             ->leftJoin('table_sessions as s', 's.id', '=', 'o.table_session_id')
             ->leftJoin('cafe_tables as t', 't.id', '=', 's.cafe_table_id')
             ->where('b.status', 'confirmed')->where('o.status', 'open')->whereNull('t.deleted_at')->whereIn('i.status', ['pending', 'preparing', 'ready'])
-            ->select('i.*', 't.name as table_name', 'o.is_demo', 'o.channel', 'o.pickup_number', 'o.id as order_id', 'b.created_at as ordered_at', 'b.confirmed_at')
+            ->select('i.*', 't.name as table_name', 's.id as session_id', 'o.is_demo', 'o.channel', 'o.pickup_number', 'o.id as order_id', 'b.created_at as ordered_at', 'b.confirmed_at')
             ->orderBy('b.confirmed_at')->orderBy('b.id')->get();
+        $partyLabels = TableGroup::labels($batches->pluck('session_id')->merge($tickets->pluck('session_id')));
+        foreach ($batches as $batch) {
+            $batch->table_name = $partyLabels[$batch->session_id] ?? $batch->table_name;
+        }
         foreach ($tickets as $ticket) {
-            $ticket->place = OrderLedger::label($ticket, $ticket->table_name);
+            $ticket->place = OrderLedger::label($ticket, $partyLabels[$ticket->session_id] ?? $ticket->table_name);
         }
         $batchItems = DB::table('order_items')->whereIn('order_batch_id', $batches->pluck('id'))->get()->groupBy('order_batch_id');
         $takeaways = DB::table('orders')->where('channel', 'takeaway')->where('status', 'open')->orderBy('id')->get();
@@ -218,22 +240,35 @@ class CafeController extends Controller
         return view('staff.dashboard', compact('board', 'batches', 'tickets', 'batchItems', 'takeaways', 'shift', 'guestRequests'));
     }
 
-    public function tableDetail(int $id): View
+    public function tableDetail(int $id): View|RedirectResponse
     {
-        $this->role(['owner', 'cashier', 'barista']);
+        $this->role(['owner', 'cashier']);
         $table = DB::table('cafe_tables')->whereNull('deleted_at')->find($id);
         abort_unless($table, 404);
+        $table->area_name = $table->area_id ? DB::table('areas')->where('id', $table->area_id)->value('name') : $table->area;
         $session = DB::table('table_sessions')->where('cafe_table_id', $id)->whereNull('closed_at')->first();
+        if (! $session && ($hostSession = TableGroup::openSessionFor($id))) {
+            return redirect()->route('staff.table', $hostSession->cafe_table_id)
+                ->with('info', $table->name.' đang ghép với bàn này, món và hóa đơn được tính chung.');
+        }
         $order = $session ? DB::table('orders')->where('table_session_id', $session->id)->first() : null;
         $context = $order ? OrderLedger::context($order) : null;
         $shift = CashDrawer::current();
-        $moveTargets = $session ? DB::table('cafe_tables as t')
+        $joinedTables = $session ? TableGroup::joinedTo($session->id) : collect();
+        $openSessionIds = DB::table('table_sessions')->whereNull('closed_at')->pluck('id');
+        $otherTables = DB::table('cafe_tables as t')
             ->leftJoin('table_sessions as s', fn ($join) => $join->on('s.cafe_table_id', '=', 't.id')->whereNull('s.closed_at'))
+            ->leftJoin('areas as a', 'a.id', '=', 't.area_id')
             ->where('t.id', '!=', $id)->where('t.active', true)->whereNull('t.deleted_at')->where('t.is_demo', $table->is_demo)
-            ->select('t.id', 't.name', 's.id as session_id')->orderBy('t.name')->get() : collect();
-        $guestRequests = DB::table('service_requests')->where('cafe_table_id', $id)->where('status', 'open')->orderBy('created_at')->get();
+            ->select('t.id', 't.name', 't.capacity', 't.joined_session_id', 's.id as session_id', 'a.name as area_name')
+            ->orderByRaw('a.sort_order is null')->orderBy('a.sort_order')->orderBy('t.name')->get();
+        $freeTables = $otherTables->filter(fn ($other) => ! $other->session_id && ! $openSessionIds->contains($other->joined_session_id))->values();
+        $servingTables = $otherTables->whereNotNull('session_id')->values();
+        $groupTableIds = $joinedTables->pluck('id')->push($id)->all();
+        $guestRequests = DB::table('service_requests as r')->join('cafe_tables as t', 't.id', '=', 'r.cafe_table_id')
+            ->whereIn('r.cafe_table_id', $groupTableIds)->where('r.status', 'open')->orderBy('r.created_at')->select('r.*', 't.name as table_name')->get();
 
-        return view('staff.table', compact('table', 'session', 'order', 'context', 'shift', 'moveTargets', 'guestRequests'));
+        return view('staff.table', compact('table', 'session', 'order', 'context', 'shift', 'joinedTables', 'freeTables', 'servingTables', 'guestRequests'));
     }
 
     public function counterOrderPage(int $id): View
@@ -297,7 +332,8 @@ class CafeController extends Controller
             ->leftJoin('cafe_tables as t', 't.id', '=', 's.cafe_table_id')
             ->where('o.id', $id)->select('o.*', 't.name as table_name')->first();
         abort_unless($order, 404);
-        $order->place = OrderLedger::label($order, $order->table_name);
+        $partyName = $order->status === 'open' && $order->table_session_id ? (TableGroup::labels([$order->table_session_id])[$order->table_session_id] ?? null) : null;
+        $order->place = OrderLedger::label($order, $partyName ?? $order->table_name);
         $items = DB::table('order_items as i')->join('order_batches as b', 'b.id', '=', 'i.order_batch_id')
             ->where('b.order_id', $id)->where('b.status', 'confirmed')->where('i.status', '!=', 'cancelled')
             ->select('i.*')->get();
@@ -326,6 +362,7 @@ class CafeController extends Controller
             DB::table('orders')->where('id', $order->id)->update(['status' => 'cancelled', 'updated_at' => now()]);
             DB::table('table_sessions')->where('id', $session->id)->update(['status' => 'closed', 'closed_at' => now(), 'updated_at' => now()]);
             OrderLedger::closeGuestRequests($session->id);
+            TableGroup::release($session->id);
             $this->audit('table.closed_empty', 'cafe_table', $id);
         }, 3);
 
@@ -465,7 +502,9 @@ class CafeController extends Controller
         $this->role(['owner']);
         $areas = DB::table('areas')->orderBy('sort_order')->orderBy('name')->get();
         $tables = DB::table('cafe_tables')->whereNull('deleted_at')->orderBy('name')->get();
-        $tableIdsWithOpenSession = DB::table('table_sessions')->whereIn('cafe_table_id', $tables->pluck('id'))->whereNull('closed_at')->distinct()->pluck('cafe_table_id')->all();
+        $openSessionIds = DB::table('table_sessions')->whereNull('closed_at')->pluck('id');
+        $tableIdsWithOpenSession = DB::table('table_sessions')->whereIn('cafe_table_id', $tables->pluck('id'))->whereNull('closed_at')->distinct()->pluck('cafe_table_id')
+            ->merge($tables->whereIn('joined_session_id', $openSessionIds)->pluck('id'))->unique()->values()->all();
 
         return view('admin.tables', compact('areas', 'tables', 'tableIdsWithOpenSession'));
     }
@@ -533,13 +572,11 @@ class CafeController extends Controller
         $this->role(['owner']);
         $table = DB::table('cafe_tables')->whereNull('deleted_at')->find($id);
         abort_unless($table, 404);
-        $svg = (new SvgWriter)->write(new QrCode(data: route('qr.menu', $table->qr_token), size: 350, margin: 15))->getString();
-        $caption = '<text x="190" y="400" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="bold" fill="#000000">'
-            .e($table->name).'</text><text x="190" y="424" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" fill="#444444">Quét để gọi món</text>';
-        $svg = str_replace(['height="380px"', 'viewBox="0 0 380 380"', '<rect x="0" y="0" width="380" height="380"', '</svg>'],
-            ['height="440px"', 'viewBox="0 0 380 440"', '<rect x="0" y="0" width="380" height="440"', $caption.'</svg>'], $svg);
+        $areaName = $table->area_id ? DB::table('areas')->where('id', $table->area_id)->value('name') : $table->area;
+        $svg = TableQrCard::svg($table, $areaName);
+        $fileName = 'qr-'.Str::slug($table->name).'.svg';
 
-        return response($svg, 200, ['Content-Type' => 'image/svg+xml', 'Content-Disposition' => 'inline; filename="ban-'.$id.'.svg"']);
+        return response($svg, 200, ['Content-Type' => 'image/svg+xml', 'Content-Disposition' => 'inline; filename="'.$fileName.'"', 'Cache-Control' => 'private, max-age=60']);
     }
 
     public function toggleTable(int $id): RedirectResponse
@@ -549,7 +586,7 @@ class CafeController extends Controller
             $table = DB::table('cafe_tables')->where('id', $id)->whereNull('deleted_at')->lockForUpdate()->first();
             abort_unless($table, 404);
             if ($table->active) {
-                abort_if(DB::table('table_sessions')->where('cafe_table_id', $id)->whereNull('closed_at')->exists(), 409, 'Bàn còn phiên đang mở.');
+                abort_if(DB::table('table_sessions')->where('cafe_table_id', $id)->whereNull('closed_at')->exists() || TableGroup::isJoined($id), 409, 'Bàn còn phiên đang mở.');
             }
             DB::table('cafe_tables')->where('id', $id)->update(['active' => ! $table->active, 'updated_at' => now()]);
             $this->audit('table.toggled', 'cafe_table', $id, ['active' => ! $table->active]);
@@ -564,7 +601,7 @@ class CafeController extends Controller
         DB::transaction(function () use ($id) {
             $table = DB::table('cafe_tables')->where('id', $id)->whereNull('deleted_at')->lockForUpdate()->first();
             abort_unless($table, 404);
-            abort_if(DB::table('table_sessions')->where('cafe_table_id', $id)->whereNull('closed_at')->exists(), 409, 'Bàn đang có phiên phục vụ. Hãy kết thúc phiên trước khi xóa bàn.');
+            abort_if(DB::table('table_sessions')->where('cafe_table_id', $id)->whereNull('closed_at')->exists() || TableGroup::isJoined($id), 409, 'Bàn đang có phiên phục vụ. Hãy kết thúc phiên trước khi xóa bàn.');
             DB::table('cafe_tables')->where('id', $id)->update(['active' => false, 'live_name' => null, 'deleted_at' => now(), 'updated_at' => now()]);
             $this->audit('table.deleted', 'cafe_table', $id, ['name' => $table->name]);
         });
@@ -759,14 +796,15 @@ class CafeController extends Controller
     }
 
     /**
-     * Return the open order of a table, opening a new session and order when the table is free.
+     * Return the open order of a table (or of the table it is joined to), opening a new session and order when the table is free.
      */
     private function openOrderForTable(int $tableId): int
     {
-        $session = DB::table('table_sessions')->where('cafe_table_id', $tableId)->whereNull('closed_at')->lockForUpdate()->first();
+        $session = TableGroup::openSessionFor($tableId, true);
         if ($session) {
             return DB::table('orders')->where('table_session_id', $session->id)->value('id');
         }
+        DB::table('cafe_tables')->where('id', $tableId)->whereNotNull('joined_session_id')->update(['joined_session_id' => null]);
         $sessionId = DB::table('table_sessions')->insertGetId([
             'cafe_table_id' => $tableId, 'status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
         ]);

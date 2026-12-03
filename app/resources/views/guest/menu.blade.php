@@ -46,8 +46,13 @@
                         $productOptions = $options[$product->id] ?? [];
                         $fromPrice = $productSizes->isNotEmpty() ? $productSizes->min('price') : $product->price;
                         $image = \App\Support\ProductImage::url($product->image_path);
+                        $choiceHints = array_values(array_filter([
+                            $productSizes->count() > 1 ? $productSizes->count().' size' : null,
+                            collect($productOptions)->pluck('name')->implode(', ') ?: null,
+                            $productToppings->isNotEmpty() ? 'Topping' : null,
+                        ]));
                     @endphp
-                    <article class="g-item" data-id="{{ $product->id }}" data-name="{{ $product->name }}" data-search="{{ $product->name }} {{ $product->description }}" data-price="{{ $product->price }}" data-image="{{ $image }}" data-emoji="{{ $product->category_icon ?: '☕' }}">
+                    <article class="g-item" data-id="{{ $product->id }}" data-name="{{ $product->name }}" data-search="{{ $product->name }} {{ $product->description }}" data-price="{{ $product->price }}" data-image="{{ $image }}" data-emoji="{{ $product->category_icon ?: '☕' }}" data-configurable="{{ $choiceHints ? 1 : 0 }}">
                         <button class="g-item-open" type="button" aria-label="Xem và tùy chọn {{ $product->name }}">
                             <span class="g-thumb">
                                 @if($image)<img src="{{ $image }}" alt="" loading="lazy" decoding="async" width="96" height="96">@else<span class="g-thumb-fallback" aria-hidden="true">{{ $product->category_icon ?: '☕' }}</span>@endif
@@ -56,10 +61,11 @@
                             <span class="g-item-text">
                                 <span class="g-item-name">{{ $product->name }}</span>
                                 @if($product->description)<span class="g-item-desc">{{ $product->description }}</span>@endif
+                                @if($choiceHints)<span class="g-item-opts">@include('guest.partials.icon', ['name' => 'plus']) {{ implode(' · ', $choiceHints) }}</span>@endif
                                 <span class="g-price">@if($productSizes->count() > 1)<small>từ </small>@endif{{ $money($fromPrice) }}</span>
                             </span>
                         </button>
-                        <button class="g-add" type="button" data-quick-add aria-label="Thêm nhanh {{ $product->name }} vào giỏ">@include('guest.partials.icon', ['name' => 'plus'])</button>
+                        <button class="g-add" type="button" data-quick-add aria-label="{{ $choiceHints ? 'Chọn tùy chọn và thêm '.$product->name : 'Thêm nhanh '.$product->name.' vào giỏ' }}">@include('guest.partials.icon', ['name' => 'plus'])</button>
                         <template class="g-config">
                             @if($productSizes->isNotEmpty())
                             <fieldset class="g-opt">
@@ -217,9 +223,10 @@
         clearTimeout(toastTimer); toastTimer = setTimeout(() => { box.hidden = true; }, 1800);
     }
 
-    // Quick add with the default size and options.
+    // "+" opens the option sheet for drinks with sizes, options or toppings; simple items are added straight away.
     items.forEach((item) => {
         item.querySelector('[data-quick-add]').addEventListener('click', () => {
+            if (item.dataset.configurable === '1') { openSheet(item); return; }
             const root = config(item);
             const size = root.querySelector('.js-size:checked');
             const optionIds = [...root.querySelectorAll('.js-option:checked')].map((input) => input.value);

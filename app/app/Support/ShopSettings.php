@@ -24,11 +24,14 @@ class ShopSettings
         'shop_phone' => '',
         'opening_hours' => '',
         'receipt_footer' => 'Cảm ơn bạn đã ghé quán!',
+        'bank_bin' => '',
         'bank_name' => '',
         'bank_account_number' => '',
         'bank_account_name' => '',
         'cashier_discount_limit' => '10',
         'kds_warn_minutes' => '10',
+        'qr_base_mode' => 'auto',
+        'qr_base_url' => '',
     ];
 
     /**
@@ -38,14 +41,15 @@ class ShopSettings
      */
     public static function all(): array
     {
-        return Cache::rememberForever(self::CACHE_KEY, function (): array {
+        $stored = Cache::rememberForever(self::CACHE_KEY, function (): array {
             if (! Schema::hasTable('settings')) {
-                return self::DEFAULTS;
+                return [];
             }
-            $stored = DB::table('settings')->pluck('value', 'key')->map(fn ($value) => (string) $value)->all();
 
-            return array_merge(self::DEFAULTS, array_intersect_key($stored, self::DEFAULTS));
+            return DB::table('settings')->pluck('value', 'key')->map(fn ($value) => (string) $value)->all();
         });
+
+        return array_merge(self::DEFAULTS, array_intersect_key($stored, self::DEFAULTS));
     }
 
     public static function get(string $key): string

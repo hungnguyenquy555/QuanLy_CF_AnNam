@@ -46,7 +46,7 @@ class ReportController extends Controller
             ->whereBetween('completed_at', [$start, $end])->get(['id', 'channel', 'discount_amount', 'discount_reason', 'discount_by', 'completed_at']);
         $items = DB::table('order_items as i')->join('order_batches as b', 'b.id', '=', 'i.order_batch_id')
             ->whereIn('b.order_id', $orders->pluck('id'))->where('b.status', 'confirmed')->where('i.status', '!=', 'cancelled')
-            ->get(['b.order_id', 'i.name_snapshot', 'i.size_name_snapshot', 'i.quantity', 'i.line_total']);
+            ->get(['b.order_id', 'i.product_id', 'i.name_snapshot', 'i.size_name_snapshot', 'i.quantity', 'i.line_total']);
         $grossByOrder = $items->groupBy('order_id')->map(fn (Collection $lines) => (int) $lines->sum('line_total'));
         foreach ($orders as $order) {
             $order->gross = $grossByOrder[$order->id] ?? 0;
@@ -101,7 +101,7 @@ class ReportController extends Controller
             'orders' => $group->count(), 'revenue' => (int) $group->sum('revenue'),
         ])->sortKeys();
         $products = $items->groupBy(fn ($item) => $item->name_snapshot.($item->size_name_snapshot ? ' · '.$item->size_name_snapshot : ''))
-            ->map(fn (Collection $lines, string $name) => ['name' => $name, 'quantity' => (int) $lines->sum('quantity'), 'revenue' => (int) $lines->sum('line_total')])
+            ->map(fn (Collection $lines, string $name) => ['name' => $name, 'product_id' => $lines->first()->product_id, 'quantity' => (int) $lines->sum('quantity'), 'revenue' => (int) $lines->sum('line_total')])
             ->sortByDesc('revenue')->values();
         $channels = collect(['dine_in' => 'Tại bàn', 'takeaway' => 'Mang đi'])->map(fn (string $label, string $channel) => [
             'label' => $label,
@@ -111,7 +111,7 @@ class ReportController extends Controller
         $cancellations = DB::table('order_items as i')->join('order_batches as b', 'b.id', '=', 'i.order_batch_id')
             ->join('orders as o', 'o.id', '=', 'b.order_id')->leftJoin('users as u', 'u.id', '=', 'i.cancelled_by')
             ->where('o.is_demo', false)->where('i.status', 'cancelled')->whereBetween('i.cancelled_at', [$start, $end])
-            ->orderByDesc('i.cancelled_at')->get(['i.cancelled_at', 'i.name_snapshot', 'i.size_name_snapshot', 'i.quantity', 'i.line_total', 'i.cancel_reason', 'b.order_id', 'u.name as user_name']);
+            ->orderByDesc('i.cancelled_at')->get(['i.cancelled_at', 'i.product_id', 'i.name_snapshot', 'i.size_name_snapshot', 'i.quantity', 'i.line_total', 'i.cancel_reason', 'b.order_id', 'u.name as user_name']);
         $discountedOrders = $orders->where('discount_amount', '>', 0)->sortByDesc('completed_at')->values();
         $discountUsers = DB::table('users')->whereIn('id', $discountedOrders->pluck('discount_by')->filter())->pluck('name', 'id');
 

@@ -7,8 +7,12 @@ use App\Support\OrderItems;
 use App\Support\OrderLedger;
 use App\Support\ShopSettings;
 use App\Support\Stock;
+use App\Support\VietQr;
+use Endroid\QrCode\QrCode;
+use Endroid\QrCode\Writer\SvgWriter;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -31,12 +35,23 @@ class OrderController extends Controller
             ->when($filters['channel'] ?? null, fn ($query, $channel) => $query->where('o.channel', $channel))
             ->when($filters['status'] ?? null, fn ($query, $status) => $query->where('o.status', $status))
             ->select('o.*', 't.name as table_name')->orderByDesc('o.id')->get();
+        $itemsByOrder = DB::table('order_items as i')->join('order_batches as b', 'b.id', '=', 'i.order_batch_id')
+            ->whereIn('b.order_id', $orders->pluck('id'))->where('b.status', 'confirmed')->where('i.status', '!=', 'cancelled')
+            ->orderBy('i.id')->get(['b.order_id', 'i.product_id', 'i.quantity', 'i.name_snapshot', 'i.size_name_snapshot'])->groupBy('order_id');
         foreach ($orders as $order) {
             $order->place = OrderLedger::label($order, $order->table_name);
             $order->summary = OrderLedger::summary($order);
+            $order->items = $itemsByOrder[$order->id] ?? collect();
         }
+        $realOrders = $orders->where('is_demo', false);
+        $totals = [
+            'count' => $realOrders->where('status', '!=', 'cancelled')->count(),
+            'open' => $realOrders->where('status', 'open')->count(),
+            'collected' => $realOrders->sum(fn ($order) => $order->summary['net_paid']),
+            'cups' => $realOrders->sum(fn ($order) => $order->items->sum('quantity')),
+        ];
 
-        return view('staff.orders', compact('orders', 'filters', 'date'));
+        return view('staff.orders', compact('orders', 'filters', 'date', 'totals'));
     }
 
     public function show(int $id): View|RedirectResponse
@@ -158,6 +173,23 @@ class OrderController extends Controller
             : 'Đã thu đủ tiền. Đơn sẽ hoàn tất khi giao hết món.';
 
         return back()->with('success', $message.$changeText);
+    }
+
+    /**
+     * VietQR code for the guest to scan: the shop account, the amount the cashier is collecting and the order number as the transfer note.
+     */
+    public function transferQr(Request $request, int $id): Response
+    {
+        $this->role(['owner', 'cashier']);
+        abort_unless(VietQr::isConfigured(), 404, 'Chưa cấu hình tài khoản ngân hàng.');
+        $order = DB::table('orders')->find($id);
+        abort_unless($order && $order->status === 'open', 404);
+        $outstanding = OrderLedger::summary($order)['outstanding'];
+        abort_if($outstanding === 0, 409, 'Đơn không còn tiền cần thu.');
+        $amount = min($outstanding, max(1, (int) $request->query('amount', $outstanding)));
+        $svg = (new SvgWriter)->write(new QrCode(data: VietQr::payload($amount, VietQr::note($order)), size: 300, margin: 10))->getString();
+
+        return response($svg, 200, ['Content-Type' => 'image/svg+xml', 'Cache-Control' => 'private, max-age=300']);
     }
 
     public function discount(Request $request, int $id): RedirectResponse

@@ -6,9 +6,12 @@ use App\Http\Controllers\TwoFactorController;
 use App\Models\User;
 use App\Support\CashDrawer;
 use App\Support\OrderLedger;
+use App\Support\StaffRoles;
 use App\Support\Stock;
 use App\Support\TableBoard;
+use App\Support\TableQrCard;
 use App\Support\Totp;
+use App\Support\VietQr;
 use Database\Seeders\DemoCafeSeeder;
 use Database\Seeders\SampleShopSeeder;
 use Illuminate\Console\Scheduling\Schedule;
@@ -206,7 +209,7 @@ class CafeFlowTest extends TestCase
         $this->assertDatabaseHas('cafe_tables', ['id' => $tableId]);
 
         $owner = User::factory()->create(['role' => 'owner']);
-        $this->actingAs($owner)->get('/admin/tables')->assertOk()->assertSee('Xóa Bàn 01');
+        $this->actingAs($owner)->get('/admin/tables')->assertOk()->assertSee('Xóa Bàn 01')->assertSee('Tải tất cả mã QR')->assertSee('data-qr-download="pdf"', false);
         $this->actingAs($owner)->post('/admin/tables/'.$tableId.'/delete')->assertRedirect('/admin/tables');
         $this->assertDatabaseHas('cafe_tables', ['id' => $tableId, 'active' => false, 'live_name' => null]);
         $this->assertNotNull(DB::table('cafe_tables')->where('id', $tableId)->value('deleted_at'));
@@ -227,7 +230,7 @@ class CafeFlowTest extends TestCase
         $this->actingAs($owner)->get('/admin/tables')->assertOk()->assertSee('Hãy kết thúc phiên phục vụ trước');
         $this->actingAs($owner)->post('/staff/batches/1/reject', ['reason' => 'Đơn thử'])->assertRedirect();
         $this->actingAs($owner)->post('/staff/tables/'.$tableId.'/close-empty')->assertRedirect('/staff');
-        $this->actingAs($owner)->get('/admin/tables')->assertOk()->assertSee('Xóa Bàn 01');
+        $this->actingAs($owner)->get('/admin/tables')->assertOk()->assertSee('Xóa Bàn 01')->assertSee('Tải tất cả mã QR')->assertSee('data-qr-download="pdf"', false);
         $this->actingAs($owner)->post('/admin/tables/'.$tableId.'/delete')->assertRedirect('/admin/tables');
         $this->assertDatabaseHas('cafe_tables', ['id' => $tableId, 'active' => false, 'live_name' => null]);
         $this->assertDatabaseHas('table_sessions', ['cafe_table_id' => $tableId, 'status' => 'closed']);
@@ -432,7 +435,8 @@ class CafeFlowTest extends TestCase
         $this->assertDatabaseHas('table_sessions', ['cafe_table_id' => $tableId, 'status' => 'active']);
         $this->assertDatabaseHas('audit_logs', ['action' => 'batch.created_at_counter', 'subject_id' => 1]);
         $barista = User::factory()->create(['role' => 'barista']);
-        $this->actingAs($barista)->get('/staff')->assertOk()->assertSee('Cà phê thử');
+        $this->actingAs($barista)->get('/staff')->assertRedirect('/staff/kitchen');
+        $this->actingAs($barista)->get('/staff/kitchen')->assertOk()->assertSee('Cà phê thử');
         $this->actingAs($barista)->get('/staff/tables/'.$tableId.'/order')->assertForbidden();
         $this->actingAs($barista)->post('/staff/tables/'.$tableId.'/order', ['request_key' => (string) Str::uuid(), 'items' => [['product_id' => $productId, 'quantity' => 1]]])->assertForbidden();
 
@@ -548,7 +552,7 @@ class CafeFlowTest extends TestCase
         $this->actingAs($owner)->post('/admin/settings', [
             'shop_name' => 'Quán Gió Chiều', 'shop_address' => '12 Lê Lợi', 'shop_phone' => '0900000000',
             'opening_hours' => '7:00 – 22:00', 'receipt_footer' => 'Hẹn gặp lại!',
-            'bank_name' => 'Ngân hàng Thử', 'bank_account_number' => '0123456789', 'bank_account_name' => 'NGUYEN VAN A',
+            'bank_bin' => '970436', 'bank_account_number' => '0123456789', 'bank_account_name' => 'NGUYEN VAN A',
             'cashier_discount_limit' => 15, 'kds_warn_minutes' => 8,
         ])->assertRedirect()->assertSessionHas('success');
         $this->assertDatabaseHas('audit_logs', ['action' => 'settings.updated']);
@@ -558,7 +562,7 @@ class CafeFlowTest extends TestCase
         $this->get('/qr/test-token')->assertOk()->assertSee('Quán Gió Chiều');
         $this->actingAs($cashier)->post('/staff/tables/'.$tableId.'/order', ['request_key' => (string) Str::uuid(), 'items' => [['product_id' => $productId, 'quantity' => 1]]]);
         $this->actingAs($cashier)->get('/staff/orders/1/print')->assertOk()
-            ->assertSee('QUÁN GIÓ CHIỀU')->assertSee('12 Lê Lợi')->assertSee('0123456789')->assertSee('Hẹn gặp lại!');
+            ->assertSee('QUÁN GIÓ CHIỀU')->assertSee('12 Lê Lợi')->assertSee('Vietcombank')->assertSee('0123456789')->assertSee('Hẹn gặp lại!');
     }
 
     /**
@@ -686,7 +690,7 @@ class CafeFlowTest extends TestCase
         $this->assertDatabaseHas('orders', ['id' => 2, 'pickup_number' => 2]);
         $this->assertDatabaseCount('table_sessions', 0);
 
-        $this->actingAs($barista)->get('/staff')->assertOk()->assertSee('Mang đi #1')->assertSee('Mang đi #2');
+        $this->actingAs($barista)->get('/staff/kitchen')->assertOk()->assertSee('Mang đi #1')->assertSee('Mang đi #2');
         $this->actingAs($cashier)->get('/staff')->assertOk()->assertSee('Đơn mang đi đang mở');
         $this->actingAs($cashier)->get('/staff/orders/1')->assertOk()->assertSee('Mang đi #1')->assertSee('Thu tiền');
         $this->actingAs($cashier)->get('/staff/batches/1/print')->assertOk()->assertSee('Mang đi #1');
@@ -724,6 +728,39 @@ class CafeFlowTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['action' => 'table.updated', 'subject_id' => $tableId]);
         $this->actingAs($owner)->get('/admin/tables/'.$tableId.'/qr.svg')->assertOk()->assertSee('Bàn Cửa Sổ', false);
         $this->actingAs($cashier)->get('/staff')->assertOk()->assertSee('4 chỗ');
+    }
+
+    public function test_table_qr_links_prefer_the_machine_lan_ip_while_running_locally(): void
+    {
+        [$tableId] = $this->setupCafe();
+        $token = DB::table('cafe_tables')->where('id', $tableId)->value('qr_token');
+        $owner = User::factory()->create(['role' => 'owner']);
+        $cashier = User::factory()->create(['role' => 'cashier']);
+        config(['app.url' => 'http://127.0.0.1:8000', 'app.lan_ip' => '192.168.1.50']);
+
+        $lanLink = 'http://192.168.1.50:8000/qr/'.$token;
+        $this->assertSame($lanLink, TableQrCard::menuUrl($token));
+        $this->actingAs($owner)->get('http://127.0.0.1:8000/admin/tables')->assertOk()
+            ->assertDontSee('chỉ máy này mở được')->assertSee('data-qr-link="'.$lanLink.'"', false);
+        $this->actingAs($owner)->get('http://127.0.0.1:8000/admin/tables/'.$tableId.'/qr.svg')->assertOk()
+            ->assertSee(TableQrCard::modules($lanLink)['path'], false);
+        $this->actingAs($owner)->get('http://192.168.1.77:8000/admin/settings')->assertOk()
+            ->assertSee('Mạng nội bộ & mã QR', false)->assertSee('192.168.1.50')->assertSee('Tự động · IP máy trong mạng nội bộ')
+            ->assertSee('http://192.168.1.50:8000/login')->assertSee('data-use-address="http://192.168.1.77:8000"', false);
+
+        config(['app.url' => 'https://cafe.example.vn']);
+        $this->assertSame('https://cafe.example.vn/qr/'.$token, TableQrCard::menuUrl($token));
+
+        $settings = ['shop_name' => 'An Nam Café', 'cashier_discount_limit' => 10, 'kds_warn_minutes' => 10];
+        $this->actingAs($cashier)->post('/admin/settings', $settings + ['qr_base_mode' => 'custom', 'qr_base_url' => 'http://10.0.0.5:8080'])->assertForbidden();
+        $this->actingAs($owner)->post('/admin/settings', $settings + ['qr_base_mode' => 'custom', 'qr_base_url' => ''])->assertSessionHasErrors('qr_base_url');
+        $this->actingAs($owner)->post('/admin/settings', $settings + ['qr_base_mode' => 'custom', 'qr_base_url' => 'ftp://10.0.0.5'])->assertSessionHasErrors('qr_base_url');
+        $this->actingAs($owner)->post('/admin/settings', $settings + ['qr_base_mode' => 'custom', 'qr_base_url' => 'http://10.0.0.5:8080/'])->assertSessionHasNoErrors();
+        $this->assertSame('http://10.0.0.5:8080/qr/'.$token, TableQrCard::menuUrl($token));
+
+        $this->actingAs($owner)->post('/admin/settings', $settings + ['qr_base_mode' => 'custom', 'qr_base_url' => 'http://127.0.0.1:8000'])->assertSessionHasNoErrors();
+        $this->actingAs($owner)->get('/admin/tables')->assertOk()->assertSee('chỉ máy này mở được');
+        $this->actingAs($owner)->get('/admin/settings')->assertOk()->assertSee('Chỉ máy này mở được');
     }
 
     public function test_guest_calls_staff_and_requests_bill_once_and_requests_clear_when_table_closes(): void
@@ -911,9 +948,13 @@ class CafeFlowTest extends TestCase
 
         $this->actingAs(User::factory()->create(['role' => 'cashier']))->get('/admin/options')->assertForbidden();
         $this->actingAs($owner)->get('/admin/options')->assertOk()->assertSee('Nhiệt độ')->assertSee('Không đường');
+        $this->get('/qr/test-token')->assertOk()->assertSee('data-configurable="0"', false);
+        $this->actingAs($owner)->get('/staff/takeaway/new')->assertOk()->assertSee('data-simple="1"', false);
         $this->actingAs($owner)->post('/admin/options/assign', ['assignments' => [$productId => [$sugar, $ice]]])->assertSessionHas('success', 'Đã lưu tùy chọn cho 1 món.');
         $this->assertDatabaseCount('product_option_groups', 2);
-        $this->get('/qr/test-token')->assertOk()->assertSee('50% đường')->assertSee('Ít đá')->assertDontSee('Nóng');
+        $this->get('/qr/test-token')->assertOk()->assertSee('50% đường')->assertSee('Ít đá')->assertDontSee('Nóng')
+            ->assertSee('data-configurable="1"', false)->assertSee('Đường, Đá');
+        $this->actingAs($owner)->get('/staff/takeaway/new')->assertOk()->assertSee('data-simple="0"', false)->assertDontSee('data-simple="1"', false);
 
         $bad = fn (array $optionIds) => $this->from('/qr/test-token/cart')->post('/qr/test-token/order', [
             'request_key' => (string) Str::uuid(), 'items' => [['product_id' => $productId, 'quantity' => 1, 'option_value_ids' => $optionIds]],
@@ -1103,7 +1144,8 @@ class CafeFlowTest extends TestCase
         $this->assertSame(1, $built['counts']['bill']);
         $this->assertSame(1, $built['counts']['free']);
 
-        $this->actingAs($barista)->get('/staff/floor')->assertOk()
+        $this->actingAs($barista)->get('/staff/floor')->assertForbidden();
+        $this->actingAs($cashier)->get('/staff/floor')->assertOk()
             ->assertSeeInOrder(['Sân vườn', 'Sân 01', 'Sân 02', 'Sân 03', 'Chưa xếp khu vực', 'Bàn 01'])
             ->assertSee('Yêu cầu thanh toán')->assertSee('35.000 ₫')->assertSee('data-status="inactive"', false);
         $this->actingAs($cashier)->get('/staff')->assertOk()->assertSee('Sơ đồ bàn')->assertSee('data-status="preparing"', false);
@@ -1133,5 +1175,167 @@ class CafeFlowTest extends TestCase
         $this->assertGreaterThan(0, Stock::estimatedCost($phin->id));
 
         $this->get('/qr/'.$oldToken)->assertOk()->assertSee('Bàn 101')->assertSee('☕ Cà phê')->assertSee('L · 35.000 ₫')->assertSee('Thêm shot espresso')->assertDontSee('Trải nghiệm mẫu');
+    }
+
+    public function test_error_pages_use_the_shop_messages_instead_of_the_framework_defaults(): void
+    {
+        $this->get('/khong-co-trang-nay')->assertNotFound()->assertSee('Không tìm thấy trang')->assertSee('Về trang chính');
+        $this->actingAs(User::factory()->create(['role' => 'barista']))->get('/admin/settings')->assertForbidden()->assertSee('Bạn không có quyền vào trang này');
+    }
+
+    /**
+     * Add another active table with its own QR token.
+     */
+    private function extraTable(string $name, string $token): int
+    {
+        return DB::table('cafe_tables')->insertGetId([
+            'name' => $name, 'live_name' => $name, 'qr_token' => $token, 'active' => true, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+    }
+
+    public function test_joined_tables_order_onto_one_bill_and_go_free_when_it_is_paid(): void
+    {
+        [$hostId, $productId] = $this->setupCafe();
+        $joinedId = $this->extraTable('Bàn 02', 'second-token');
+        $cashier = User::factory()->create(['role' => 'cashier']);
+        $barista = User::factory()->create(['role' => 'barista']);
+
+        $this->actingAs($barista)->post('/staff/tables/'.$hostId.'/join', ['table_ids' => [$joinedId]])->assertForbidden();
+        $this->actingAs($cashier)->post('/staff/tables/'.$hostId.'/join', ['table_ids' => [$joinedId]])->assertRedirect('/staff/tables/'.$hostId);
+        $sessionId = DB::table('table_sessions')->where('cafe_table_id', $hostId)->whereNull('closed_at')->value('id');
+        $this->assertSame($sessionId, DB::table('cafe_tables')->where('id', $joinedId)->value('joined_session_id'));
+
+        $this->post('/qr/second-token/order', ['request_key' => (string) Str::uuid(), 'items' => [['product_id' => $productId, 'quantity' => 1]]])->assertRedirect();
+        $this->post('/qr/test-token/order', ['request_key' => (string) Str::uuid(), 'items' => [['product_id' => $productId, 'quantity' => 2]]])->assertRedirect();
+        $this->assertDatabaseCount('orders', 1);
+        $this->assertDatabaseCount('table_sessions', 1);
+        $this->assertSame(2, DB::table('order_batches')->where('order_id', DB::table('orders')->value('id'))->count());
+
+        $this->actingAs($cashier)->get('/staff/tables/'.$joinedId)->assertRedirect('/staff/tables/'.$hostId);
+        $this->actingAs($cashier)->get('/staff/tables/'.$hostId)->assertOk()->assertSee('Bàn 01 + Bàn 02')->assertSee('Ghép chung');
+        $this->actingAs($cashier)->get('/staff/floor')->assertOk()->assertSee('data-status="joined"', false)->assertSee('Chung với Bàn 01');
+
+        $this->actingAs($cashier)->post('/staff/tables/'.$joinedId.'/unjoin')->assertRedirect('/staff/tables/'.$hostId);
+        $this->assertNull(DB::table('cafe_tables')->where('id', $joinedId)->value('joined_session_id'));
+        $this->actingAs($cashier)->post('/staff/tables/'.$hostId.'/join', ['table_ids' => [$joinedId]])->assertRedirect();
+
+        foreach (DB::table('order_batches')->pluck('id') as $batchId) {
+            $this->actingAs($cashier)->post('/staff/batches/'.$batchId.'/reject', ['reason' => 'Hết món'])->assertRedirect();
+        }
+        $this->servedCounterOrder($cashier, $hostId, $productId, 1);
+        $this->openShift($cashier);
+        $this->actingAs($cashier)->post('/staff/orders/1/pay', ['method' => 'cash', 'amount' => 35000, 'request_key' => (string) Str::uuid()])->assertRedirect('/staff');
+        $this->assertNull(DB::table('cafe_tables')->where('id', $joinedId)->value('joined_session_id'));
+        $this->actingAs($cashier)->get('/staff/tables/'.$joinedId)->assertOk()->assertSee('Bàn đang trống');
+    }
+
+    public function test_moving_or_merging_a_party_takes_its_joined_tables_along(): void
+    {
+        [$hostId, $productId] = $this->setupCafe();
+        $joinedId = $this->extraTable('Bàn 02', 'second-token');
+        $freeId = $this->extraTable('Bàn 03', 'third-token');
+        $servingId = $this->extraTable('Bàn 04', 'fourth-token');
+        $cashier = User::factory()->create(['role' => 'cashier']);
+        $this->actingAs($cashier)->post('/staff/tables/'.$hostId.'/join', ['table_ids' => [$joinedId]])->assertRedirect();
+        $this->actingAs($cashier)->post('/staff/tables/'.$freeId.'/join', ['table_ids' => [$joinedId]])->assertSessionHasErrors();
+        $this->assertDatabaseMissing('table_sessions', ['cafe_table_id' => $freeId]);
+
+        $this->actingAs($cashier)->post('/staff/tables/'.$hostId.'/move', ['target_table_id' => $freeId])->assertRedirect('/staff/tables/'.$freeId);
+        $this->actingAs($cashier)->get('/staff/tables/'.$joinedId)->assertRedirect('/staff/tables/'.$freeId);
+
+        $this->servedCounterOrder($cashier, $servingId, $productId, 1);
+        $this->actingAs($cashier)->post('/staff/tables/'.$freeId.'/move', ['target_table_id' => $servingId])->assertRedirect('/staff/tables/'.$servingId);
+        $servingSession = DB::table('table_sessions')->where('cafe_table_id', $servingId)->whereNull('closed_at')->value('id');
+        $this->assertSame($servingSession, DB::table('cafe_tables')->where('id', $joinedId)->value('joined_session_id'));
+        $this->post('/qr/second-token/order', ['request_key' => (string) Str::uuid(), 'items' => [['product_id' => $productId, 'quantity' => 1]]])->assertRedirect();
+        $this->assertSame(1, DB::table('orders')->where('status', 'open')->count());
+    }
+
+    public function test_transfer_payment_shows_a_vietqr_code_for_the_amount_being_collected(): void
+    {
+        [$tableId, $productId] = $this->setupCafe();
+        $owner = User::factory()->create(['role' => 'owner']);
+        $cashier = User::factory()->create(['role' => 'cashier']);
+        $barista = User::factory()->create(['role' => 'barista']);
+        $this->servedCounterOrder($cashier, $tableId, $productId, 2);
+
+        $this->actingAs($cashier)->get('/staff/orders/1/transfer-qr')->assertNotFound();
+        $this->actingAs($cashier)->get('/staff/tables/'.$tableId)->assertOk()->assertSee('Chưa tạo được mã QR');
+
+        $this->actingAs($owner)->post('/admin/settings', [
+            'shop_name' => 'Quán Gió Chiều', 'bank_bin' => '970436', 'bank_account_number' => '0123456789', 'bank_account_name' => 'NGUYEN VAN A',
+            'cashier_discount_limit' => 10, 'kds_warn_minutes' => 10,
+        ])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('settings', ['key' => 'bank_name', 'value' => 'Vietcombank']);
+        $this->assertSame(
+            '00020101021238540010A00000072701240006970436011001234567890208QRIBFTTA53037045405350005802VN62220818DH1 QUAN GIO CHIEU63040B9B',
+            VietQr::payload(35000, VietQr::note(DB::table('orders')->find(1))),
+        );
+
+        $this->actingAs($barista)->get('/staff/orders/1/transfer-qr')->assertForbidden();
+        $this->actingAs($cashier)->get('/staff/orders/1/transfer-qr?amount=999999999')->assertOk()->assertHeader('Content-Type', 'image/svg+xml');
+        $this->actingAs($cashier)->get('/staff/tables/'.$tableId)->assertOk()->assertSee('data-transfer-qr', false)->assertSee('DH1 QUAN GIO CHIEU');
+        $this->actingAs($cashier)->get('/staff/orders/1/print')->assertOk()->assertSee('/staff/orders/1/transfer-qr', false);
+    }
+
+    public function test_each_role_sees_only_its_own_screens_and_quick_test_sign_in_is_opt_in(): void
+    {
+        $this->setupCafe();
+        config(['cafe.demo_login' => false]);
+        $this->get('/login')->assertOk()->assertDontSee('Đăng nhập nhanh để thử');
+        $this->post('/login/demo/owner')->assertNotFound();
+        $this->assertGuest();
+
+        config(['cafe.demo_login' => true]);
+        $this->get('/login')->assertOk()->assertSee('Đăng nhập nhanh để thử')
+            ->assertSee('/login/demo/owner', false)->assertSee('/login/demo/cashier', false)->assertSee('/login/demo/barista', false);
+        $this->post('/login/demo/manager')->assertNotFound();
+
+        $this->post('/login/demo/barista')->assertRedirect('/staff/kitchen');
+        $this->assertAuthenticated();
+        $this->assertDatabaseHas('users', ['email' => 'demo.phache@annam.test', 'role' => 'barista', 'active' => true]);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'auth.login']);
+        $this->get('/staff')->assertRedirect('/staff/kitchen');
+        $this->get('/staff/kitchen')->assertOk()->assertSee('Pha chế')
+            ->assertDontSee('/staff/floor', false)->assertDontSee('/staff/orders', false)->assertDontSee('/admin/settings', false);
+        foreach (['/staff/floor', '/staff/orders', '/staff/shift', '/staff/takeaway/new', '/admin'] as $page) {
+            $this->get($page)->assertForbidden();
+        }
+        $this->post('/logout');
+
+        $this->post('/login/demo/cashier')->assertRedirect('/staff');
+        $this->get('/staff')->assertOk()->assertSee('/staff/floor', false)->assertSee('/staff/orders', false)
+            ->assertSee('/staff/kitchen', false)->assertDontSee('/admin/settings', false);
+        $this->get('/staff/kitchen')->assertOk();
+        $this->get('/admin')->assertForbidden();
+        $this->post('/logout');
+
+        $this->post('/login/demo/owner')->assertRedirect('/staff');
+        $this->get('/staff')->assertOk()->assertSee('/staff/kitchen', false)->assertSee('/admin/settings', false);
+        $this->get('/staff/kitchen')->assertOk();
+        $this->post('/logout');
+
+        $this->post('/login/demo/barista')->assertRedirect('/staff/kitchen');
+        $this->assertSame(1, DB::table('users')->where('email', 'demo.phache@annam.test')->count());
+        $this->post('/logout');
+        DB::table('users')->where('email', 'demo.phache@annam.test')->update(['active' => false]);
+        $this->post('/login/demo/barista')->assertRedirect('/login')->assertSessionHasErrors('email');
+        $this->assertGuest();
+
+        $this->assertTrue(StaffRoles::demoLoginEnabled());
+        $this->app->detectEnvironment(fn (): string => 'production');
+        $this->assertFalse(StaffRoles::demoLoginEnabled());
+    }
+
+    public function test_dish_photos_show_on_the_kitchen_orders_and_table_screens(): void
+    {
+        [$tableId, $productId] = $this->setupCafe();
+        DB::table('products')->where('id', $productId)->update(['image_path' => 'menu-images/test-dish.jpg']);
+        $cashier = User::factory()->create(['role' => 'cashier']);
+        $this->actingAs($cashier)->post('/staff/tables/'.$tableId.'/order', ['request_key' => (string) Str::uuid(), 'items' => [['product_id' => $productId, 'quantity' => 2]]])->assertRedirect();
+
+        $this->actingAs(User::factory()->create(['role' => 'barista']))->get('/staff/kitchen')->assertOk()->assertSee('menu-images/test-dish.jpg')->assertSee('Tổng món cần pha');
+        $this->actingAs($cashier)->get('/staff/orders')->assertOk()->assertSee('menu-images/test-dish.jpg')->assertSee('2 × Cà phê thử');
+        $this->actingAs($cashier)->get('/staff/tables/'.$tableId)->assertOk()->assertSee('menu-images/test-dish.jpg');
     }
 }

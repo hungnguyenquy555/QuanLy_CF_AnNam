@@ -7,27 +7,28 @@
     $money = fn ($value) => number_format((float) $value, 0, ',', '.').' ₫';
     $movementBadges = ['purchase' => 'bg-success-subtle text-success-emphasis', 'consume' => 'bg-primary-subtle text-primary-emphasis', 'waste' => 'bg-danger-subtle text-danger-emphasis', 'stocktake' => 'bg-info-subtle text-info-emphasis', 'adjustment' => 'bg-secondary-subtle text-secondary-emphasis'];
 @endphp
-<nav aria-label="breadcrumb">
-    <ol class="breadcrumb mb-3">
-        <li class="breadcrumb-item"><a href="{{ route('admin.dashboard') }}">Quản trị</a></li>
-        <li class="breadcrumb-item active" aria-current="page">Kho & công thức</li>
-    </ol>
-</nav>
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3 mb-4">
-    <div>
-        <h1 class="h3 mb-0">Kho & công thức món</h1>
-        <p class="text-muted mb-0">Xác nhận món sẽ <strong>giữ chỗ</strong> nguyên liệu; khi bắt đầu pha mới <strong>trừ kho</strong> theo giá vốn bình quân. Hủy món chưa pha sẽ trả lại phần đang giữ.</p>
-    </div>
-    <a class="btn btn-outline-secondary" href="{{ route('admin.dashboard') }}"><i class="bi bi-arrow-left me-1"></i> Về quản trị</a>
+<x-page-header title="Kho & công thức" subtitle="Xác nhận món sẽ giữ chỗ nguyên liệu; bắt đầu pha mới trừ kho theo giá vốn bình quân. Hủy món chưa pha sẽ trả lại phần đang giữ.">
+    <button class="btn btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#add-ingredient" aria-expanded="false" aria-controls="add-ingredient" data-open-tab="tab-ingredients"><i class="bi bi-plus-lg me-1"></i> Thêm nguyên liệu</button>
+</x-page-header>
+@php $lowStockCount = $ingredients->filter(fn ($i) => $i->stock_milli - $i->reserved_milli <= $i->low_stock_milli)->count(); @endphp
+<div class="stat-strip">
+    <div class="stat"><span class="stat-label">Nguyên liệu</span><span class="stat-value">{{ $ingredients->count() }}</span></div>
+    <div class="stat {{ $lowStockCount > 0 ? 'is-alert' : '' }}"><span class="stat-label">Sắp hết</span><span class="stat-value">{{ $lowStockCount }}</span><span class="stat-note">dưới mức cảnh báo</span></div>
+    <div class="stat"><span class="stat-label">Giá trị tồn kho</span><span class="stat-value">{{ $money($ingredients->sum(fn ($i) => $i->stock_milli / 1000 * $i->avg_cost)) }}</span><span class="stat-note">theo giá vốn bình quân</span></div>
+    <div class="stat"><span class="stat-label">Món có công thức</span><span class="stat-value">{{ $products->filter(fn ($product) => isset($recipes[$product->id]))->count() }}<small class="text-muted fs-6 fw-normal"> / {{ $products->count() }}</small></span></div>
 </div>
 
-{{-- Nguyên liệu --}}
-<section class="mb-4">
+<ul class="nav page-tabs" role="tablist" id="inventory-tabs">
+    <li class="nav-item" role="presentation"><button class="nav-link active" id="tab-ingredients" data-bs-toggle="tab" data-bs-target="#pane-ingredients" type="button" role="tab" aria-controls="pane-ingredients" aria-selected="true"><i class="bi bi-basket me-1"></i>Nguyên liệu</button></li>
+    <li class="nav-item" role="presentation"><button class="nav-link" id="tab-recipes" data-bs-toggle="tab" data-bs-target="#pane-recipes" type="button" role="tab" aria-controls="pane-recipes" aria-selected="false"><i class="bi bi-journal-check me-1"></i>Công thức</button></li>
+    <li class="nav-item" role="presentation"><button class="nav-link" id="tab-movements" data-bs-toggle="tab" data-bs-target="#pane-movements" type="button" role="tab" aria-controls="pane-movements" aria-selected="false"><i class="bi bi-clock-history me-1"></i>Biến động</button></li>
+</ul>
+<div class="tab-content">
+
+<section class="tab-pane fade show active" id="pane-ingredients" role="tabpanel" aria-labelledby="tab-ingredients" tabindex="0">
+    <div class="collapse" id="add-ingredient">
     <div class="card mb-3">
-        <div class="card-header d-flex justify-content-between align-items-center">
-            <h2 class="h5 mb-0"><i class="bi bi-basket me-2"></i>Nguyên liệu</h2>
-            <span class="badge text-bg-light border">{{ $ingredients->count() }} nguyên liệu · giá trị tồn {{ $money($ingredients->sum(fn ($i) => $i->stock_milli / 1000 * $i->avg_cost)) }}</span>
-        </div>
+        <div class="card-header"><h2 class="h6 mb-0">Thêm nguyên liệu</h2></div>
         <div class="card-body">
             <form method="post" action="{{ route('admin.ingredients.add') }}" class="row g-2 align-items-end">@csrf
                 <div class="col-md-3"><label class="form-label" for="ingredient-name">Tên nguyên liệu</label><input class="form-control" id="ingredient-name" name="name" maxlength="100" required placeholder="Ví dụ: Sữa tươi"></div>
@@ -39,6 +40,7 @@
                 <div class="col-12 form-text">Ví dụ: đơn vị dùng <strong>ml</strong>, đơn vị nhập <strong>hộp</strong>, 1 hộp = <strong>1000</strong> ml. Khi nhập hàng có thể nhập theo hộp.</div>
             </form>
         </div>
+    </div>
     </div>
     @if($ingredients->isEmpty())
         <div class="empty-state"><i class="bi bi-basket"></i><strong>Chưa có nguyên liệu</strong><span>Hãy thêm nguyên liệu, nhập hàng rồi gắn công thức cho món.</span></div>
@@ -53,7 +55,7 @@
                     $available = $ingredient->stock_milli - $ingredient->reserved_milli;
                     $isLowStock = $available <= $ingredient->low_stock_milli;
                 @endphp
-                <tr class="{{ $isLowStock ? 'table-danger' : '' }}">
+                <tr class="{{ $isLowStock ? 'row-alert' : '' }}">
                     <td class="ps-3">
                         <strong>{{ $ingredient->name }}</strong>
                         @if($isLowStock)<span class="badge bg-danger-subtle text-danger-emphasis ms-1">Sắp hết</span>@endif
@@ -64,7 +66,7 @@
                     <td class="text-end text-nowrap fw-semibold">{{ $qty($available) }}</td>
                     <td class="text-end text-nowrap">{{ number_format((float) $ingredient->avg_cost, 2, ',', '.') }} ₫/{{ $ingredient->unit }}</td>
                     <td class="text-end text-nowrap">{{ $money($ingredient->stock_milli / 1000 * $ingredient->avg_cost) }}</td>
-                    <td class="pe-3 text-end"><button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#stock-{{ $ingredient->id }}" aria-expanded="false" aria-controls="stock-{{ $ingredient->id }}">Nhập / xuất</button></td>
+                    <td class="pe-3 text-end"><button class="btn btn-sm btn-light text-nowrap" type="button" data-bs-toggle="collapse" data-bs-target="#stock-{{ $ingredient->id }}" aria-expanded="false" aria-controls="stock-{{ $ingredient->id }}"><i class="bi bi-arrow-down-up"></i> Nhập / xuất</button></td>
                 </tr>
                 <tr class="collapse" id="stock-{{ $ingredient->id }}">
                     <td colspan="7" class="bg-body-tertiary px-3">
@@ -128,12 +130,11 @@
     @endif
 </section>
 
-{{-- Công thức --}}
-<section class="mb-4">
+<section class="tab-pane fade" id="pane-recipes" role="tabpanel" aria-labelledby="tab-recipes" tabindex="0">
     <div class="row g-3 mb-3">
         <div class="col-xl-7">
             <div class="card h-100">
-                <div class="card-header"><h2 class="h5 mb-0"><i class="bi bi-journal-check me-2"></i>Công thức món</h2></div>
+                <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-journal-check me-2"></i>Gắn công thức cho món</h2></div>
                 <div class="card-body">
                     <p class="text-muted small">Chọn “Mọi size” cho định lượng chung. Chọn một size để ghi đè riêng nguyên liệu đó cho size ấy (ví dụ size L dùng 30 g thay vì 20 g). Nhập 0 để xoá dòng.</p>
                     <form method="post" action="{{ route('admin.recipes.set') }}" class="row g-2 align-items-end">@csrf
@@ -148,7 +149,7 @@
         </div>
         <div class="col-xl-5">
             <div class="card h-100">
-                <div class="card-header"><h2 class="h5 mb-0"><i class="bi bi-plus-circle me-2"></i>Định lượng topping</h2></div>
+                <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-plus-circle me-2"></i>Định lượng topping</h2></div>
                 <div class="card-body">
                     <p class="text-muted small">Nguyên liệu thêm vào mỗi ly khi khách chọn topping này.</p>
                     <form method="post" action="{{ route('admin.topping-recipes.set') }}" class="row g-2 align-items-end">@csrf
@@ -193,11 +194,11 @@
     </div>
 </section>
 
-{{-- Biến động --}}
-<section class="card">
-    <div class="card-header"><h2 class="h5 mb-0"><i class="bi bi-clock-history me-2"></i>Biến động gần đây</h2></div>
+<section class="tab-pane fade" id="pane-movements" role="tabpanel" aria-labelledby="tab-movements" tabindex="0">
+<div class="card">
+    <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-clock-history me-2"></i>Biến động gần đây</h2></div>
     @if($movements->isEmpty())
-        <div class="card-body"><p class="text-muted mb-0">Chưa có biến động kho.</p></div>
+        <div class="card-body"><div class="empty-state compact"><i class="bi bi-clock-history"></i><span>Chưa có biến động kho.</span></div></div>
     @else
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
@@ -218,7 +219,9 @@
         </table>
     </div>
     @endif
+</div>
 </section>
+</div>
 <script>
 (() => {
     const product = document.getElementById('recipe-product');
@@ -230,6 +233,14 @@
     };
     product.addEventListener('change', filter);
     filter();
+})();
+(() => {
+    const key = 'an-nam-inventory-tab';
+    const saved = sessionStorage.getItem(key);
+    const show = (id) => { const button = document.getElementById(id); if (button && ! button.classList.contains('active')) { button.click(); } };
+    document.addEventListener('DOMContentLoaded', () => { if (saved) { show(saved); } });
+    document.querySelectorAll('#inventory-tabs [data-bs-toggle="tab"]').forEach((button) => button.addEventListener('shown.bs.tab', () => sessionStorage.setItem(key, button.id)));
+    document.querySelectorAll('[data-open-tab]').forEach((button) => button.addEventListener('click', () => show(button.dataset.openTab)));
 })();
 </script>
 @endsection

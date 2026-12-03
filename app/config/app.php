@@ -56,6 +56,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Shop Network Address
+    |--------------------------------------------------------------------------
+    |
+    | IPv4 address of this machine on the shop's Wi-Fi/LAN, written by
+    | scripts/start-lan.sh. While the app runs locally, table QR codes and
+    | staff links point here so phones on the same network can open them.
+    |
+    */
+
+    'lan_ip' => env('HOST_LAN_IP'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Timezone
     |--------------------------------------------------------------------------
     |

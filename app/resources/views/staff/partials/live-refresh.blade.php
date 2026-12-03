@@ -61,7 +61,12 @@ document.addEventListener('DOMContentLoaded', () => {
             if (data.state !== state && ! isEditing()) {
                 const html = await (await fetch(location.href, { cache: 'no-store' })).text();
                 const fresh = new DOMParser().parseFromString(html, 'text/html').getElementById('live-region');
-                if (fresh) { region.innerHTML = fresh.innerHTML; region.dataset.warn = fresh.dataset.warn || ''; tick(); }
+                if (fresh) {
+                    const scrolls = [...region.querySelectorAll('[data-keep-scroll][id]')].map((el) => [el.id, el.scrollTop]);
+                    region.innerHTML = fresh.innerHTML; region.dataset.warn = fresh.dataset.warn || '';
+                    scrolls.forEach(([id, top]) => { const el = document.getElementById(id); if (el) { el.scrollTop = top; } });
+                    tick();
+                }
                 state = data.state;
             }
         } catch (error) {

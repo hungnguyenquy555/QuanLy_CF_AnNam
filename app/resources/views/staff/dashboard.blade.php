@@ -2,191 +2,165 @@
 @section('title', 'Vận hành · '.$shop['shop_name'])
 @section('topbar', 'Vận hành')
 @include('staff.partials.live-refresh')
+@php
+    $canHandle = in_array(auth()->user()->role, ['owner', 'cashier'], true);
+    $money = fn ($amount) => number_format((int) $amount, 0, ',', '.').' ₫';
+    $preparing = $tickets->whereIn('status', ['pending', 'preparing'])->groupBy('order_batch_id');
+    $ready = $tickets->where('status', 'ready')->groupBy('order_batch_id');
+    $busyTables = $board['total'] - $board['counts']['free'] - $board['counts']['inactive'];
+    $visibleRequests = $canHandle ? $guestRequests : collect();
+    $visibleTakeaways = $canHandle ? $takeaways : collect();
+    $todoCount = $visibleRequests->count() + $batches->count() + $ready->count();
+@endphp
 @section('content')
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3 mb-4">
-    <div>
-        <h1 class="h3 mb-0">Quầy & pha chế</h1>
-        <p class="text-muted mb-0">Theo dõi yêu cầu mới, tiến độ món và bàn đang phục vụ · tự cập nhật khi có thay đổi.</p>
-    </div>
-    <div class="d-flex flex-wrap gap-2">
-        @if(in_array(auth()->user()->role, ['owner','cashier']))
-            <a class="btn btn-primary" href="{{ route('staff.takeaway.new') }}"><i class="bi bi-bag-plus me-1"></i> Đơn mang đi</a>
-        @endif
-        <a class="btn btn-outline-secondary" href="{{ route('staff.kitchen') }}"><i class="bi bi-fire me-1"></i> Màn pha chế</a>
-        <button class="btn btn-outline-secondary" type="button" id="sound-toggle"><i class="bi bi-volume-mute me-1"></i> Bật âm báo</button>
-    </div>
-</div>
+<x-page-header title="Vận hành" subtitle="Tình trạng bàn và việc cần làm ngay, tự cập nhật.">
+    @if(\App\Support\StaffRoles::can(auth()->user()->role, 'kitchen'))<a class="btn btn-outline-secondary" href="{{ route('staff.kitchen') }}"><i class="bi bi-fire me-1"></i> Màn pha chế</a>@endif
+    <button class="btn btn-outline-secondary" type="button" id="sound-toggle"><i class="bi bi-volume-mute me-1"></i> Bật âm báo</button>
+</x-page-header>
 
 <div id="live-region">
-
-@if(in_array(auth()->user()->role, ['owner','cashier']) && ! $shift)
-<div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2">
-    <span><i class="bi bi-exclamation-triangle me-1"></i><strong>Chưa mở ca bán hàng.</strong> Hãy mở ca và nhập tiền đầu ca trước khi thu tiền.</span>
+@if($canHandle && ! $shift)
+<div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
+    <span><i class="bi bi-exclamation-triangle me-1"></i><strong>Chưa mở ca bán hàng.</strong> Mở ca và nhập tiền đầu ca trước khi thu tiền.</span>
     <a class="btn btn-sm btn-warning" href="{{ route('staff.shift') }}">Mở ca</a>
 </div>
 @endif
 
-<div class="row g-3 g-lg-4 mb-4">
-    <div class="col-sm-6 col-xl-4">
-        <div class="card stats-card h-100"><div class="card-body d-flex align-items-center">
-            <div class="stats-icon bg-warning bg-opacity-10 text-warning"><i class="bi bi-hourglass-split"></i></div>
-            <div class="ms-3"><p class="h6 mb-0 text-muted">Yêu cầu chờ xác nhận</p><div class="h3 mb-0">{{ $batches->count() }}</div></div>
-        </div></div>
-    </div>
-    <div class="col-sm-6 col-xl-4">
-        <div class="card stats-card h-100"><div class="card-body d-flex align-items-center">
-            <div class="stats-icon bg-primary bg-opacity-10 text-primary"><i class="bi bi-cup-hot"></i></div>
-            <div class="ms-3"><p class="h6 mb-0 text-muted">Món đang xử lý</p><div class="h3 mb-0">{{ $tickets->count() }}</div></div>
-        </div></div>
-    </div>
-    <div class="col-sm-6 col-xl-4">
-        <div class="card stats-card h-100"><div class="card-body d-flex align-items-center">
-            <div class="stats-icon bg-success bg-opacity-10 text-success"><i class="bi bi-grid-3x3-gap"></i></div>
-            <div class="ms-3"><p class="h6 mb-0 text-muted">Bàn đang phục vụ</p><div class="h3 mb-0">{{ $board['total'] - $board['counts']['free'] - $board['counts']['inactive'] }}</div></div>
-        </div></div>
-    </div>
-</div>
-
-@if(in_array(auth()->user()->role, ['owner','cashier']) && $guestRequests->isNotEmpty())
-<section class="mb-4">
-    <h2 class="h5 mb-3">Khách đang gọi <span class="badge text-bg-danger ms-1">{{ $guestRequests->count() }}</span></h2>
-    <div class="row g-2">
-        @foreach($guestRequests as $guestRequest)
-        <div class="col-md-6 col-xl-4">
-            <div class="alert {{ $guestRequest->type === 'request_bill' ? 'alert-info' : 'alert-warning' }} d-flex justify-content-between align-items-center gap-2 mb-0">
-                <a class="text-reset text-decoration-none" href="{{ route('staff.table', $guestRequest->cafe_table_id) }}">
-                    <i class="bi {{ $guestRequest->type === 'request_bill' ? 'bi-receipt' : 'bi-bell' }} me-1"></i><strong>{{ $guestRequest->table_name }}</strong> · {{ \App\Http\Controllers\TableController::REQUEST_LABELS[$guestRequest->type] }}
-                    <small class="d-block text-muted">{{ \Carbon\Carbon::parse($guestRequest->created_at)->diffForHumans() }}</small>
-                </a>
-                <form method="post" action="{{ route('staff.requests.done', $guestRequest->id) }}">@csrf <button class="btn btn-sm btn-outline-dark text-nowrap">Đã xử lý</button></form>
-            </div>
+<div class="ops-layout">
+    {{-- Floor plan --}}
+    <section class="ops-panel ops-floor" aria-labelledby="floor-title">
+        <header class="ops-panel-head">
+            <h2 id="floor-title"><i class="bi bi-grid-3x3-gap"></i>Sơ đồ bàn</h2>
+            <span class="ops-panel-meta">{{ $busyTables }}/{{ $board['total'] }} bàn có khách</span>
+            <a class="ms-auto small" href="{{ route('staff.floor') }}">Mở toàn màn hình <i class="bi bi-arrows-fullscreen ms-1"></i></a>
+        </header>
+        <div class="ops-panel-body floor-dense">
+            @include('staff.partials.floor-board')
         </div>
-        @endforeach
-    </div>
-</section>
-@endif
+    </section>
 
-@if(in_array(auth()->user()->role, ['owner','cashier']))
-<section class="mb-4">
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <h2 class="h5 mb-0">Yêu cầu mới <span class="badge text-bg-warning ms-1">{{ $batches->count() }}</span></h2>
-        <small class="text-muted">Kiểm tra bàn có khách trước khi xác nhận</small>
-    </div>
-    @if($batches->isEmpty())
-        <div class="empty-state"><i class="bi bi-inbox"></i><strong>Chưa có yêu cầu mới</strong><span>Khi khách gửi món qua QR, yêu cầu sẽ xuất hiện tại đây.</span></div>
-    @else
-    <div class="row g-3">
-        @foreach($batches as $batch)
-        <div class="col-md-6 col-xxl-4">
-            <article class="card h-100">
-                <div class="card-header d-flex justify-content-between align-items-center">
-                    <h3 class="h6 mb-0">{{ $batch->table_name }}</h3>
-                    <span class="badge bg-warning-subtle text-warning-emphasis">Chờ xác nhận</span>
-                </div>
-                <div class="card-body d-flex flex-column">
-                    <p class="text-muted small mb-2"><i class="bi bi-clock me-1"></i>Gửi lúc {{ \Carbon\Carbon::parse($batch->created_at)->format('H:i') }} · Lượt #{{ $batch->id }}</p>
-                    <ul class="list-group list-group-flush mb-3">
-                        @foreach($batchItems[$batch->id] ?? [] as $item)
-                        <li class="list-group-item px-0">
-                            <div class="d-flex justify-content-between gap-2">
-                                <strong>{{ $item->quantity }} × {{ $item->name_snapshot }}@if($item->size_name_snapshot) · Size {{ $item->size_name_snapshot }}@endif</strong>
-                                <span class="text-nowrap">{{ number_format($item->line_total,0,',','.') }} ₫</span>
-                            </div>
-                            @foreach(json_decode($item->toppings_snapshot ?? '[]', true) ?: [] as $topping)<div class="small text-muted">+ {{ $topping['name'] }}</div>@endforeach
-                            @if(\App\Support\OrderItems::optionsLabel($item->options_snapshot ?? null))<div class="small fw-semibold">{{ \App\Support\OrderItems::optionsLabel($item->options_snapshot ?? null) }}</div>@endif
-                            @if($item->note)<div class="small text-muted"><i class="bi bi-chat-left-text me-1"></i>Ghi chú: {{ $item->note }}</div>@endif
-                        </li>
-                        @endforeach
-                    </ul>
-                    <div class="mt-auto d-grid gap-2">
-                        <form method="post" action="/staff/batches/{{ $batch->id }}/confirm">@csrf <button class="btn btn-primary w-100"><i class="bi bi-check2-circle me-1"></i> Xác nhận & chuyển pha chế</button></form>
-                        <form method="post" action="/staff/batches/{{ $batch->id }}/reject" class="input-group">@csrf
-                            <input class="form-control" name="reason" maxlength="255" placeholder="Lý do từ chối" aria-label="Lý do từ chối" required>
-                            <button class="btn btn-outline-danger">Từ chối</button>
-                        </form>
-                    </div>
-                </div>
-            </article>
-        </div>
-        @endforeach
-    </div>
-    @endif
-</section>
-@endif
+    {{-- Work queue, most urgent first --}}
+    <aside class="ops-panel ops-queue" aria-labelledby="queue-title">
+        <header class="ops-panel-head">
+            <h2 id="queue-title"><i class="bi bi-list-check"></i>Việc cần làm</h2>
+            <span class="queue-total {{ $todoCount ? 'has-work' : '' }}">{{ $todoCount }}</span>
+        </header>
+        <div class="ops-panel-body queue-body" id="ops-queue-body" data-keep-scroll>
+            @if($todoCount === 0 && $preparing->isEmpty() && $visibleTakeaways->isEmpty())
+                <div class="queue-clear"><i class="bi bi-check2-circle"></i><strong>Mọi việc đã xong</strong><span>Món mới, khách gọi hay món pha xong sẽ hiện ở đây.</span></div>
+            @endif
 
-<section class="mb-4">
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <h2 class="h5 mb-0">Đang pha & chờ giao <span class="badge text-bg-primary ms-1">{{ $tickets->count() }}</span></h2>
-    </div>
-    @if($tickets->isEmpty())
-        <div class="empty-state"><i class="bi bi-cup"></i><strong>Chưa có món cần xử lý</strong><span>Món đã xác nhận sẽ hiển thị theo thứ tự nhận.</span></div>
-    @else
-    <div class="row g-3">
-        @foreach($tickets as $item)
-        @php
-            $ticketStatus = ['pending'=>'Chờ pha','preparing'=>'Đang pha','ready'=>'Sẵn sàng'][$item->status];
-            $ticketBadge = ['pending'=>'bg-secondary-subtle text-secondary-emphasis','preparing'=>'bg-warning-subtle text-warning-emphasis','ready'=>'bg-success-subtle text-success-emphasis'][$item->status];
-        @endphp
-        <div class="col-sm-6 col-xl-4 col-xxl-3">
-            <article class="card h-100">
-                <div class="card-body d-flex flex-column gap-2">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <h3 class="h6 mb-0">{{ $item->place }}</h3>
-                        <span class="badge {{ $ticketBadge }}">{{ $ticketStatus }}</span>
+            @if($visibleRequests->isNotEmpty())
+            <section class="queue-group" style="--col-color: var(--status-call)">
+                <h3 class="queue-group-head"><span class="dot"></span>Khách đang gọi<span class="count">{{ $visibleRequests->count() }}</span></h3>
+                @foreach($visibleRequests as $guestRequest)
+                <div class="queue-request" style="--col-color: {{ $guestRequest->type === 'request_bill' ? 'var(--status-bill)' : 'var(--status-call)' }}">
+                    <i class="bi {{ $guestRequest->type === 'request_bill' ? 'bi-receipt' : 'bi-bell-fill' }}"></i>
+                    <a href="{{ route('staff.table', $guestRequest->cafe_table_id) }}"><strong>{{ $guestRequest->table_name }}</strong> · {{ \App\Http\Controllers\TableController::REQUEST_LABELS[$guestRequest->type] }}<small>{{ \Carbon\Carbon::parse($guestRequest->created_at)->diffForHumans() }}</small></a>
+                    <form method="post" action="{{ route('staff.requests.done', $guestRequest->id) }}">@csrf <button class="btn btn-sm btn-light text-nowrap">Đã xử lý</button></form>
+                </div>
+                @endforeach
+            </section>
+            @endif
+
+            @if($batches->isNotEmpty())
+            <section class="queue-group" style="--col-color: var(--status-new)">
+                <h3 class="queue-group-head"><span class="dot"></span>Chờ xác nhận<span class="count">{{ $batches->count() }}</span></h3>
+                @foreach($batches as $batch)
+                <article class="ops-card">
+                    <div class="ops-card-head"><strong>{{ $batch->table_name }}</strong><span class="meta"><i class="bi bi-clock me-1"></i>{{ \Carbon\Carbon::parse($batch->created_at)->format('H:i') }} · #{{ $batch->id }}</span></div>
+                    @foreach($batchItems[$batch->id] ?? [] as $item)
+                    <div class="ops-line">
+                        <div class="ops-dish"><x-dish-thumb :product-id="$item->product_id" size="sm" /><div class="min-w-0">
+                            <span class="fw-semibold">{{ $item->quantity }} × {{ $item->name_snapshot }}@if($item->size_name_snapshot) · {{ $item->size_name_snapshot }}@endif</span>
+                            @if(\App\Support\OrderItems::optionsLabel($item->options_snapshot ?? null))<span class="detail strong">{{ \App\Support\OrderItems::optionsLabel($item->options_snapshot ?? null) }}</span>@endif
+                            @foreach(json_decode($item->toppings_snapshot ?? '[]', true) ?: [] as $topping)<span class="detail">+ {{ $topping['name'] }}</span>@endforeach
+                            @if($item->note)<div class="ops-note"><i class="bi bi-chat-left-text me-1"></i>{{ $item->note }}</div>@endif
+                        </div></div>
+                        <span class="text-nowrap num">{{ $money($item->line_total) }}</span>
                     </div>
-                    <p class="mb-0 fw-semibold">{{ $item->quantity }} × {{ $item->name_snapshot }}@if($item->size_name_snapshot) · Size {{ $item->size_name_snapshot }}@endif</p>
-                    @foreach(json_decode($item->toppings_snapshot ?? '[]', true) ?: [] as $topping)<p class="mb-0 small text-muted">+ {{ $topping['name'] }}</p>@endforeach
-                    @if(\App\Support\OrderItems::optionsLabel($item->options_snapshot ?? null))<p class="mb-0 small fw-semibold">{{ \App\Support\OrderItems::optionsLabel($item->options_snapshot ?? null) }}</p>@endif
-                    @if($item->note)<div class="alert alert-info py-2 px-3 small mb-0">Ghi chú: {{ $item->note }}</div>@endif
-                    <div class="mt-auto pt-2 d-flex flex-wrap align-items-center gap-2">
+                    @endforeach
+                    @if($canHandle)
+                    <div class="ops-decision">
+                        <button class="btn btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#reject-{{ $batch->id }}" aria-expanded="false" aria-controls="reject-{{ $batch->id }}"><i class="bi bi-x-lg me-1"></i>Từ chối</button>
+                        <form method="post" action="/staff/batches/{{ $batch->id }}/confirm">@csrf <button class="btn btn-primary w-100" title="Xác nhận và chuyển sang pha chế"><i class="bi bi-check2 me-1"></i>Xác nhận</button></form>
+                    </div>
+                    <form method="post" action="/staff/batches/{{ $batch->id }}/reject" class="collapse mt-2" id="reject-{{ $batch->id }}">@csrf
+                        <div class="input-group input-group-sm">
+                            <input class="form-control" name="reason" maxlength="255" placeholder="Lý do từ chối (khách sẽ thấy)" aria-label="Lý do từ chối" required>
+                            <button class="btn btn-outline-danger">Gửi</button>
+                        </div>
+                    </form>
+                    @else
+                    <p class="small text-muted mb-0 mt-2">Quầy sẽ xác nhận lượt gọi này.</p>
+                    @endif
+                </article>
+                @endforeach
+            </section>
+            @endif
+
+            @if($ready->isNotEmpty())
+            <section class="queue-group" style="--col-color: var(--status-ready)">
+                <h3 class="queue-group-head"><span class="dot"></span>Chờ mang ra<span class="count">{{ $ready->count() }}</span></h3>
+                @foreach($ready as $batchId => $lines)
+                @php $first = $lines->first(); @endphp
+                <article class="ops-card">
+                    <div class="ops-card-head"><strong>{{ $first->place }}</strong><span class="meta">{{ $lines->sum('quantity') }} món đã xong</span></div>
+                    @foreach($lines as $item)
+                    <div class="ops-line align-items-center">
+                        <span class="ops-dish"><x-dish-thumb :product-id="$item->product_id" size="sm" /><span class="fw-semibold">{{ $item->quantity }} × {{ $item->name_snapshot }}@if($item->size_name_snapshot) · {{ $item->size_name_snapshot }}@endif</span></span>
+                        @if($canHandle)
+                        <form method="post" action="/staff/items/{{ $item->id }}/status">@csrf <input type="hidden" name="status" value="served"><button class="btn btn-sm btn-primary text-nowrap"><i class="bi bi-check2-all"></i> {{ $item->channel === 'takeaway' ? 'Giao' : 'Mang ra' }}</button></form>
+                        @endif
+                    </div>
+                    @endforeach
+                </article>
+                @endforeach
+            </section>
+            @endif
+
+            @if($preparing->isNotEmpty())
+            <section class="queue-group" style="--col-color: var(--status-prep)">
+                <h3 class="queue-group-head"><span class="dot"></span>Đang pha<span class="count">{{ $preparing->count() }}</span>@if(\App\Support\StaffRoles::can(auth()->user()->role, 'kitchen'))<a class="queue-link" href="{{ route('staff.kitchen') }}">Màn pha chế</a>@endif</h3>
+                @foreach($preparing as $batchId => $lines)
+                @php $first = $lines->first(); @endphp
+                <article class="ops-card is-quiet">
+                    <div class="ops-card-head"><strong>{{ $first->place }}</strong><span class="meta"><i class="bi bi-stopwatch me-1"></i><span data-since="{{ \Carbon\Carbon::parse($first->confirmed_at ?? $first->ordered_at)->toIso8601String() }}">{{ (int) \Carbon\Carbon::parse($first->confirmed_at ?? $first->ordered_at)->diffInMinutes(now()) }} phút</span></span></div>
+                    @foreach($lines as $item)
+                    <div class="ops-line align-items-center">
+                        <div class="ops-dish"><x-dish-thumb :product-id="$item->product_id" size="sm" /><div class="min-w-0">
+                            <span class="fw-semibold">{{ $item->quantity }} × {{ $item->name_snapshot }}@if($item->size_name_snapshot) · {{ $item->size_name_snapshot }}@endif</span>
+                            @if(\App\Support\OrderItems::optionsLabel($item->options_snapshot ?? null))<span class="detail strong">{{ \App\Support\OrderItems::optionsLabel($item->options_snapshot ?? null) }}</span>@endif
+                            @if($item->note)<div class="ops-note">{{ $item->note }}</div>@endif
+                        </div></div>
                         <form method="post" action="/staff/items/{{ $item->id }}/status">@csrf
-                            @if($item->status==='pending')<input type="hidden" name="status" value="preparing"><button class="btn btn-primary btn-sm"><i class="bi bi-play-fill"></i> Bắt đầu pha</button>
-                            @elseif($item->status==='preparing')<input type="hidden" name="status" value="ready"><button class="btn btn-success btn-sm"><i class="bi bi-check2"></i> Đã pha xong</button>
-                            @elseif(in_array(auth()->user()->role,['owner','cashier']))<input type="hidden" name="status" value="served"><button class="btn btn-outline-primary btn-sm"><i class="bi bi-truck"></i> {{ $item->channel === 'takeaway' ? 'Đã giao khách' : 'Đã mang đến bàn' }}</button>
+                            @if($item->status === 'pending')
+                                <input type="hidden" name="status" value="preparing"><button class="btn btn-sm btn-light text-nowrap"><i class="bi bi-play-fill"></i> Pha</button>
+                            @else
+                                <input type="hidden" name="status" value="ready"><button class="btn btn-sm btn-success text-nowrap"><i class="bi bi-check2"></i> Xong</button>
                             @endif
                         </form>
-                        <a class="btn btn-link btn-sm ms-auto" href="{{ route('staff.print-ticket', $item->order_batch_id) }}" target="_blank"><i class="bi bi-printer"></i> In phiếu pha chế</a>
                     </div>
-                </div>
-            </article>
-        </div>
-        @endforeach
-    </div>
-    @endif
-</section>
+                    @endforeach
+                </article>
+                @endforeach
+            </section>
+            @endif
 
-@if(in_array(auth()->user()->role, ['owner','cashier']) && $takeaways->isNotEmpty())
-<section class="mb-4">
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <h2 class="h5 mb-0">Đơn mang đi đang mở <span class="badge text-bg-info ms-1">{{ $takeaways->count() }}</span></h2>
-    </div>
-    <div class="row g-3">
-        @foreach($takeaways as $takeaway)
-        <div class="col-6 col-md-4 col-xl-3 col-xxl-2">
-            <a class="card table-tile h-100 text-decoration-none" href="{{ route('staff.orders.show', $takeaway->id) }}">
-                <div class="card-body">
-                    <div class="d-flex justify-content-between align-items-start gap-2">
-                        <h3 class="h5 mb-1 text-body">#{{ $takeaway->pickup_number }}</h3>
-                        <span class="badge {{ $takeaway->summary['outstanding'] > 0 ? 'bg-warning-subtle text-warning-emphasis' : 'bg-success-subtle text-success-emphasis' }}">{{ $takeaway->summary['outstanding'] > 0 ? 'Chưa thu đủ' : 'Đã thu' }}</span>
-                    </div>
-                    <small class="text-muted d-block">{{ number_format($takeaway->summary['payable'],0,',','.') }} ₫</small>
-                    <small class="{{ $takeaway->open_items->contains('ready') ? 'text-success fw-semibold' : 'text-muted' }}">
-                        {{ $takeaway->open_items->isEmpty() ? 'Đã giao hết món' : ($takeaway->open_items->contains('ready') ? 'Có món sẵn sàng' : 'Đang pha') }}
-                    </small>
-                </div>
-            </a>
+            @if($visibleTakeaways->isNotEmpty())
+            <section class="queue-group" style="--col-color: var(--brand)">
+                <h3 class="queue-group-head"><span class="dot"></span>Đơn mang đi đang mở<span class="count">{{ $visibleTakeaways->count() }}</span></h3>
+                @foreach($visibleTakeaways as $takeaway)
+                <a class="queue-takeaway" href="{{ route('staff.orders.show', $takeaway->id) }}">
+                    <span class="pickup">#{{ $takeaway->pickup_number }}</span>
+                    <span class="flex-grow-1 min-w-0"><strong>Mang đi #{{ $takeaway->pickup_number }}</strong><small>{{ $money($takeaway->summary['payable']) }} · {{ $takeaway->open_items->isEmpty() ? 'đã giao hết' : ($takeaway->open_items->contains('ready') ? 'có món sẵn sàng' : 'đang pha') }}</small></span>
+                    <span class="badge {{ $takeaway->summary['outstanding'] > 0 ? 'bg-warning-subtle text-warning-emphasis' : 'bg-success-subtle text-success-emphasis' }}">{{ $takeaway->summary['outstanding'] > 0 ? 'Chưa thu đủ' : 'Đã thu' }}</span>
+                </a>
+                @endforeach
+            </section>
+            @endif
         </div>
-        @endforeach
-    </div>
-</section>
-@endif
-
-<section>
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <h2 class="h5 mb-0">Sơ đồ bàn</h2>
-        <a class="small" href="{{ route('staff.floor') }}">Mở toàn màn hình <i class="bi bi-arrows-fullscreen ms-1"></i></a>
-    </div>
-    @include('staff.partials.floor-board')
-</section>
+    </aside>
+</div>
 </div>
 @endsection

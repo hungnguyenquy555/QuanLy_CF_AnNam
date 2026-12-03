@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Support\OrderLedger;
 use App\Support\ShopSettings;
 use App\Support\Stock;
+use App\Support\TableGroup;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,17 +30,18 @@ class KitchenController extends Controller
             ->leftJoin('table_sessions as s', 's.id', '=', 'o.table_session_id')
             ->leftJoin('cafe_tables as t', 't.id', '=', 's.cafe_table_id')
             ->where('b.status', 'confirmed')->where('o.status', 'open')->whereIn('i.status', ['pending', 'preparing', 'ready'])
-            ->select('i.*', 'b.order_id', 'b.confirmed_at', 'b.created_at as ordered_at', 'o.channel', 'o.pickup_number', 't.name as table_name')
+            ->select('i.*', 'b.order_id', 'b.confirmed_at', 'b.created_at as ordered_at', 'o.channel', 'o.pickup_number', 't.name as table_name', 's.id as session_id')
             ->orderBy('b.confirmed_at')->orderBy('b.id')->orderBy('i.id')->get();
         $firstBatchIds = DB::table('order_batches')->where('status', 'confirmed')->whereIn('order_id', $items->pluck('order_id')->unique())
             ->groupBy('order_id')->selectRaw('order_id, min(id) as first_id')->pluck('first_id', 'order_id');
-        $tickets = $items->groupBy('order_batch_id')->map(function ($batchItems) use ($firstBatchIds): object {
+        $partyLabels = TableGroup::labels($items->pluck('session_id'));
+        $tickets = $items->groupBy('order_batch_id')->map(function ($batchItems) use ($firstBatchIds, $partyLabels): object {
             $first = $batchItems->first();
 
             return (object) [
                 'batch_id' => $first->order_batch_id,
                 'order_id' => $first->order_id,
-                'place' => OrderLedger::label($first, $first->table_name),
+                'place' => OrderLedger::label($first, $partyLabels[$first->session_id] ?? $first->table_name),
                 'channel' => $first->channel,
                 'confirmed_at' => $first->confirmed_at ?? $first->ordered_at,
                 'is_add_on' => (int) ($firstBatchIds[$first->order_id] ?? $first->order_batch_id) !== (int) $first->order_batch_id,

@@ -2,16 +2,7 @@
 @section('title', 'Tùy chọn món · '.$shop['shop_name'])
 @section('topbar', 'Tùy chọn món')
 @section('content')
-<nav aria-label="breadcrumb">
-    <ol class="breadcrumb mb-3">
-        <li class="breadcrumb-item"><a href="{{ route('admin.dashboard') }}">Quản trị</a></li>
-        <li class="breadcrumb-item active" aria-current="page">Tùy chọn món</li>
-    </ol>
-</nav>
-<div class="mb-4">
-    <h1 class="h3 mb-0">Tùy chọn đường / đá / nóng-lạnh</h1>
-    <p class="text-muted mb-0">Tùy chọn miễn phí, khách chọn một mức trong mỗi nhóm. Nếu khách không chọn, hệ thống dùng lựa chọn mặc định. Pha chế thấy tùy chọn trên màn pha chế và phiếu in.</p>
-</div>
+<x-page-header title="Tùy chọn món" subtitle="Đường, đá, nóng/lạnh: miễn phí, khách chọn một mức mỗi nhóm. Không chọn thì dùng mức mặc định. Pha chế thấy trên màn pha chế và phiếu in." />
 
 <div class="row g-3 mb-4">
     @foreach($groups as $group)

@@ -2,10 +2,7 @@
 @section('title', 'Xác thực 2 lớp · '.$shop['shop_name'])
 @section('topbar', 'Tài khoản')
 @section('content')
-<div class="mb-4">
-    <h1 class="h3 mb-0">Xác thực 2 lớp</h1>
-    <p class="text-muted mb-0">Sau khi bật, mỗi lần đăng nhập cần thêm mã 6 số từ ứng dụng xác thực trên điện thoại (Google Authenticator, Microsoft Authenticator, 2FAS…).</p>
-</div>
+<x-page-header title="Xác thực 2 lớp" subtitle="Sau khi bật, mỗi lần đăng nhập cần thêm mã 6 số từ ứng dụng xác thực trên điện thoại (Google Authenticator, Microsoft Authenticator, 2FAS…)." />
 
 @if(session('recovery_codes'))
 <div class="card border-warning mb-4" style="max-width:640px">

@@ -11,19 +11,20 @@ use Illuminate\Support\Facades\DB;
 class TableBoard
 {
     /**
-     * Statuses from most to least urgent: label, Bootstrap icon and tile colour.
+     * Statuses from most to least urgent: label, short tile label, Bootstrap icon and tile colour.
      *
-     * @var array<string, array{label: string, icon: string, color: string}>
+     * @var array<string, array{label: string, short: string, icon: string, color: string}>
      */
     public const STATUSES = [
-        'call' => ['label' => 'Gọi nhân viên', 'icon' => 'bi-bell-fill', 'color' => '#dc3545'],
-        'new_order' => ['label' => 'Món mới chờ xác nhận', 'icon' => 'bi-hourglass-split', 'color' => '#fd7e14'],
-        'ready' => ['label' => 'Món chờ mang ra', 'icon' => 'bi-cup-straw', 'color' => '#0aa2c0'],
-        'bill' => ['label' => 'Yêu cầu thanh toán', 'icon' => 'bi-receipt', 'color' => '#0d6efd'],
-        'preparing' => ['label' => 'Đang pha chế', 'icon' => 'bi-fire', 'color' => '#6f42c1'],
-        'serving' => ['label' => 'Đang phục vụ', 'icon' => 'bi-people-fill', 'color' => '#d39e00'],
-        'free' => ['label' => 'Bàn trống', 'icon' => 'bi-check-circle', 'color' => '#198754'],
-        'inactive' => ['label' => 'Tạm ngừng', 'icon' => 'bi-slash-circle', 'color' => '#8c959f'],
+        'call' => ['label' => 'Gọi nhân viên', 'short' => 'Gọi nhân viên', 'icon' => 'bi-bell-fill', 'color' => '#dc3545'],
+        'new_order' => ['label' => 'Món mới chờ xác nhận', 'short' => 'Món mới', 'icon' => 'bi-hourglass-split', 'color' => '#fd7e14'],
+        'ready' => ['label' => 'Món chờ mang ra', 'short' => 'Chờ mang ra', 'icon' => 'bi-cup-straw', 'color' => '#0aa2c0'],
+        'bill' => ['label' => 'Yêu cầu thanh toán', 'short' => 'Gọi thanh toán', 'icon' => 'bi-receipt', 'color' => '#0d6efd'],
+        'preparing' => ['label' => 'Đang pha chế', 'short' => 'Đang pha', 'icon' => 'bi-fire', 'color' => '#6f42c1'],
+        'serving' => ['label' => 'Đang phục vụ', 'short' => 'Có khách', 'icon' => 'bi-people-fill', 'color' => '#d39e00'],
+        'joined' => ['label' => 'Đang ghép bàn', 'short' => 'Ghép bàn', 'icon' => 'bi-link-45deg', 'color' => '#a0522d'],
+        'free' => ['label' => 'Bàn trống', 'short' => 'Trống', 'icon' => 'bi-check-circle', 'color' => '#198754'],
+        'inactive' => ['label' => 'Tạm ngừng', 'short' => 'Tạm ngừng', 'icon' => 'bi-slash-circle', 'color' => '#8c959f'],
     ];
 
     /**
@@ -38,7 +39,7 @@ class TableBoard
             ->leftJoin('table_sessions as s', fn ($join) => $join->on('s.cafe_table_id', '=', 't.id')->whereNull('s.closed_at'))
             ->leftJoin('orders as o', 'o.table_session_id', '=', 's.id')
             ->whereNull('t.deleted_at')
-            ->select('t.id', 't.name', 't.capacity', 't.active', 't.area_id', 's.id as session_id', 's.created_at as session_started_at', 'o.id as order_id', 'o.discount_amount')
+            ->select('t.id', 't.name', 't.capacity', 't.active', 't.area_id', 't.joined_session_id', 's.id as session_id', 's.created_at as session_started_at', 'o.id as order_id', 'o.discount_amount')
             ->orderByRaw('a.sort_order is null')->orderBy('a.sort_order')->orderBy('t.name')->get();
 
         $sessionIds = $tables->pluck('session_id')->filter()->values();
@@ -56,8 +57,13 @@ class TableBoard
         $requests = DB::table('service_requests')->whereIn('table_session_id', $sessionIds)->where('status', 'open')
             ->get(['table_session_id', 'type', 'created_at'])->groupBy('table_session_id');
 
+        $hostBySession = $tables->whereNotNull('session_id')->keyBy('session_id');
+        $joinedBySession = $tables->filter(fn ($table) => ! $table->session_id && $hostBySession->has($table->joined_session_id))->groupBy('joined_session_id');
         $counts = array_fill_keys(array_keys(self::STATUSES), 0);
         foreach ($tables as $table) {
+            $host = ! $table->session_id && $table->joined_session_id ? $hostBySession->get($table->joined_session_id) : null;
+            $table->joined_host = $host?->name;
+            $table->joined_names = $table->session_id ? ($joinedBySession[$table->session_id] ?? collect())->pluck('name')->sort()->values()->all() : [];
             $lines = $table->order_id ? ($itemCounts[$table->order_id] ?? collect())->keyBy('status') : collect();
             $quantity = fn (string $status): int => (int) ($lines[$status]->quantity ?? 0);
             $tableRequests = $table->session_id ? ($requests[$table->session_id] ?? collect()) : collect();
@@ -73,6 +79,7 @@ class TableBoard
             $table->outstanding = max(0, $payable - $netPaid);
             $table->status = match (true) {
                 ! $table->active && ! $table->session_id => 'inactive',
+                $host !== null => 'joined',
                 $tableRequests->contains('type', 'call_staff') => 'call',
                 $table->new_batches > 0 => 'new_order',
                 $table->items_ready > 0 => 'ready',

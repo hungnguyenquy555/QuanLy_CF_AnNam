@@ -13,44 +13,32 @@
         'Tháng trước' => [now()->subMonthNoOverflow()->startOfMonth()->toDateString(), now()->subMonthNoOverflow()->endOfMonth()->toDateString()],
     ];
 @endphp
-<div class="d-flex flex-column flex-lg-row justify-content-between align-items-start gap-3 mb-4">
-    <div>
-        <h1 class="h3 mb-0">Báo cáo bán hàng</h1>
-        <p class="text-muted mb-0">Chỉ tính đơn thật (không tính dữ liệu mẫu). Doanh thu theo thời điểm đơn hoàn tất; tiền thu theo thời điểm thu.</p>
+<x-page-header title="Báo cáo bán hàng" subtitle="Chỉ tính đơn thật. Doanh thu theo lúc đơn hoàn tất; tiền thu theo lúc thu.">
+    <div class="dropdown">
+        <button class="btn btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-download me-1"></i> Xuất CSV</button>
+        <ul class="dropdown-menu dropdown-menu-end">
+            <li><a class="dropdown-item" href="{{ route('admin.reports', ['from' => $from, 'to' => $to, 'export' => 'daily']) }}"><i class="bi bi-calendar3 me-2"></i>Theo ngày</a></li>
+            <li><a class="dropdown-item" href="{{ route('admin.reports', ['from' => $from, 'to' => $to, 'export' => 'products']) }}"><i class="bi bi-cup-hot me-2"></i>Theo món</a></li>
+        </ul>
     </div>
-    <form method="get" class="d-flex flex-wrap gap-2 align-items-end">
-        <div><label class="form-label small mb-1" for="from">Từ ngày</label><input class="form-control form-control-sm" type="date" id="from" name="from" value="{{ $from }}"></div>
-        <div><label class="form-label small mb-1" for="to">Đến ngày</label><input class="form-control form-control-sm" type="date" id="to" name="to" value="{{ $to }}"></div>
-        <button class="btn btn-sm btn-primary">Xem</button>
-    </form>
-</div>
-<div class="d-flex flex-wrap gap-2 mb-4">
-    @foreach($ranges as $label => [$rangeFrom, $rangeTo])
-        <a class="btn btn-sm {{ $rangeFrom === $from && $rangeTo === $to ? 'btn-secondary' : 'btn-outline-secondary' }}" href="{{ route('admin.reports', ['from' => $rangeFrom, 'to' => $rangeTo]) }}">{{ $label }}</a>
-    @endforeach
-    <span class="ms-auto d-flex gap-2">
-        <a class="btn btn-sm btn-outline-success" href="{{ route('admin.reports', ['from' => $from, 'to' => $to, 'export' => 'daily']) }}"><i class="bi bi-filetype-csv me-1"></i>Xuất theo ngày</a>
-        <a class="btn btn-sm btn-outline-success" href="{{ route('admin.reports', ['from' => $from, 'to' => $to, 'export' => 'products']) }}"><i class="bi bi-filetype-csv me-1"></i>Xuất theo món</a>
-    </span>
-</div>
+</x-page-header>
 
-<div class="row g-3 mb-4">
-    @foreach([
-        ['Doanh thu thuần', $summary['net_sales'], 'bi-graph-up-arrow', 'primary', 'Tiền món − giảm giá − hoàn tiền'],
-        ['Tiền mặt thu được', $summary['collected_cash'], 'bi-cash-stack', 'success', 'Đã trừ hoàn tiền mặt'],
-        ['Chuyển khoản thu được', $summary['collected_transfer'], 'bi-bank', 'info', 'Đã trừ hoàn chuyển khoản'],
-        ['Lợi nhuận gộp ước tính', $summary['gross_profit'], 'bi-piggy-bank', 'warning', 'Doanh thu thuần − giá vốn − hao hụt'],
-    ] as [$label, $value, $icon, $color, $hint])
-    <div class="col-sm-6 col-xl-3">
-        <div class="card stats-card h-100"><div class="card-body">
-            <div class="d-flex align-items-center">
-                <div class="stats-icon bg-{{ $color }} bg-opacity-10 text-{{ $color }}"><i class="bi {{ $icon }}"></i></div>
-                <div class="ms-3"><p class="h6 mb-0 text-muted">{{ $label }}</p><div class="h4 mb-0">{{ $money($value) }}</div></div>
-            </div>
-            <small class="text-muted d-block mt-2">{{ $hint }}</small>
-        </div></div>
+<form method="get" class="filter-bar">
+    <div class="chip-row align-self-center me-auto">
+        @foreach($ranges as $label => [$rangeFrom, $rangeTo])
+            <a class="chip {{ $rangeFrom === $from && $rangeTo === $to ? 'is-active' : '' }}" href="{{ route('admin.reports', ['from' => $rangeFrom, 'to' => $rangeTo]) }}">{{ $label }}</a>
+        @endforeach
     </div>
-    @endforeach
+    <div class="filter-field"><label for="from">Từ ngày</label><input class="form-control form-control-sm" type="date" id="from" name="from" value="{{ $from }}"></div>
+    <div class="filter-field"><label for="to">Đến ngày</label><input class="form-control form-control-sm" type="date" id="to" name="to" value="{{ $to }}"></div>
+    <button class="btn btn-sm btn-outline-secondary">Xem</button>
+</form>
+
+<div class="stat-strip">
+    <div class="stat"><span class="stat-label">Doanh thu thuần</span><span class="stat-value">{{ $money($summary['net_sales']) }}</span><span class="stat-note">Tiền món − giảm giá − hoàn tiền</span></div>
+    <div class="stat"><span class="stat-label">Tiền mặt thu được</span><span class="stat-value">{{ $money($summary['collected_cash']) }}</span><span class="stat-note">Đã trừ hoàn tiền mặt</span></div>
+    <div class="stat"><span class="stat-label">Chuyển khoản thu được</span><span class="stat-value">{{ $money($summary['collected_transfer']) }}</span><span class="stat-note">Đã trừ hoàn chuyển khoản</span></div>
+    <div class="stat"><span class="stat-label">Lợi nhuận gộp ước tính</span><span class="stat-value">{{ $money($summary['gross_profit']) }}</span><span class="stat-note">Doanh thu thuần − giá vốn − hao hụt</span></div>
 </div>
 
 <div class="row g-4 mb-4">
@@ -103,14 +91,14 @@
         <div class="card h-100">
             <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-cup-hot me-2"></i>Món bán chạy</h2></div>
             @if($products->isEmpty())
-                <div class="card-body text-muted small">Chưa có món nào trong khoảng này.</div>
+                <div class="card-body text-muted small py-4 text-center">Chưa có món nào trong khoảng này.</div>
             @else
             <div class="table-responsive">
                 <table class="table table-sm align-middle mb-0">
                     <thead><tr><th class="ps-3">Món</th><th class="text-end">SL</th><th class="text-end pe-3">Tiền món</th></tr></thead>
                     <tbody>
                     @foreach($products->take(20) as $product)
-                        <tr><td class="ps-3">{{ $product['name'] }}</td><td class="text-end">{{ $product['quantity'] }}</td><td class="text-end pe-3">{{ $money($product['revenue']) }}</td></tr>
+                        <tr><td class="ps-3"><span class="ops-dish align-items-center"><x-dish-thumb :product-id="$product['product_id']" size="sm" /><span>{{ $product['name'] }}</span></span></td><td class="text-end">{{ $product['quantity'] }}</td><td class="text-end pe-3">{{ $money($product['revenue']) }}</td></tr>
                     @endforeach
                     </tbody>
                 </table>
@@ -130,14 +118,14 @@
         <div class="card">
             <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-clock me-2"></i>Theo giờ hoàn tất đơn</h2></div>
             @if($hours->isEmpty())
-                <div class="card-body text-muted small">Chưa có đơn hoàn tất.</div>
+                <div class="card-body text-muted small py-4 text-center">Chưa có đơn hoàn tất.</div>
             @else
             @php $maxHour = max(1, $hours->max('revenue')); @endphp
             <ul class="list-group list-group-flush">
                 @foreach($hours as $hour => $row)
                 <li class="list-group-item">
                     <div class="d-flex justify-content-between small"><span>{{ sprintf('%02d:00–%02d:59', $hour, $hour) }} · {{ $row['orders'] }} đơn</span><span>{{ $money($row['revenue']) }}</span></div>
-                    <div class="progress mt-1" style="height:6px" role="presentation"><div class="progress-bar" style="width: {{ round($row['revenue'] / $maxHour * 100) }}%"></div></div>
+                    <div class="progress mt-1" style="height:6px" role="presentation"><div class="progress-bar bg-brand" style="width: {{ round($row['revenue'] / $maxHour * 100) }}%"></div></div>
                 </li>
                 @endforeach
             </ul>
@@ -151,7 +139,7 @@
         <div class="card h-100">
             <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-x-octagon me-2"></i>Món bị hủy <span class="badge text-bg-light border ms-1">{{ $cancellations->count() }}</span></h2></div>
             @if($cancellations->isEmpty())
-                <div class="card-body text-muted small">Không có món bị hủy.</div>
+                <div class="card-body text-muted small py-4 text-center">Không có món bị hủy.</div>
             @else
             <div class="table-responsive">
                 <table class="table table-sm align-middle mb-0">
@@ -160,7 +148,7 @@
                     @foreach($cancellations as $item)
                         <tr>
                             <td class="ps-3 text-nowrap">{{ \Carbon\Carbon::parse($item->cancelled_at)->format('d/m H:i') }}</td>
-                            <td>{{ $item->quantity }} × {{ $item->name_snapshot }}@if($item->size_name_snapshot) · {{ $item->size_name_snapshot }}@endif <small class="text-muted">· đơn #{{ $item->order_id }}</small></td>
+                            <td><span class="ops-dish align-items-center"><x-dish-thumb :product-id="$item->product_id" size="xs" /><span>{{ $item->quantity }} × {{ $item->name_snapshot }}@if($item->size_name_snapshot) · {{ $item->size_name_snapshot }}@endif <small class="text-muted">· đơn #{{ $item->order_id }}</small></span></span></td>
                             <td class="text-end">{{ $money($item->line_total) }}</td>
                             <td>{{ $item->cancel_reason }}</td>
                             <td class="pe-3">{{ $item->user_name }}</td>
@@ -176,7 +164,7 @@
         <div class="card h-100">
             <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-percent me-2"></i>Đơn được giảm giá <span class="badge text-bg-light border ms-1">{{ $discountedOrders->count() }}</span></h2></div>
             @if($discountedOrders->isEmpty())
-                <div class="card-body text-muted small">Không có đơn giảm giá.</div>
+                <div class="card-body text-muted small py-4 text-center">Không có đơn giảm giá.</div>
             @else
             <ul class="list-group list-group-flush">
                 @foreach($discountedOrders as $order)

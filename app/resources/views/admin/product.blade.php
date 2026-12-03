@@ -2,26 +2,12 @@
 @section('title', $product->name.' · Thực đơn · '.$shop['shop_name'])
 @section('topbar', 'Thực đơn')
 @section('content')
-<nav aria-label="breadcrumb">
-    <ol class="breadcrumb mb-3">
-        <li class="breadcrumb-item"><a href="{{ route('admin.dashboard') }}">Quản trị</a></li>
-        <li class="breadcrumb-item"><a href="{{ route('admin.products') }}">Thực đơn</a></li>
-        <li class="breadcrumb-item active" aria-current="page">{{ $product->name }}</li>
-    </ol>
-</nav>
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3 mb-4">
-    <div>
-        <small class="text-muted text-uppercase fw-semibold">{{ $product->category }}</small>
-        <h1 class="h3 mb-0">
-            {{ $product->name }}
-            @if($product->is_demo)<span class="badge bg-warning-subtle text-warning-emphasis fs-6 align-middle">Mẫu</span>@endif
-        </h1>
-    </div>
-    <div class="d-flex align-items-center gap-2">
-        <span class="badge fs-6 {{ $product->available ? 'bg-success-subtle text-success-emphasis' : 'bg-secondary-subtle text-secondary-emphasis' }}">{{ $product->available ? 'Đang bán' : 'Tạm hết' }}</span>
-        <a class="btn btn-outline-secondary" href="{{ route('admin.products') }}"><i class="bi bi-arrow-left me-1"></i> Về thực đơn</a>
-    </div>
-</div>
+<x-page-header :title="$product->name" :subtitle="$product->category" :back="['url' => route('admin.products'), 'label' => 'Thực đơn']">
+    <x-slot:meta>
+        <span class="badge {{ $product->available ? 'bg-success-subtle text-success-emphasis' : 'bg-secondary-subtle text-secondary-emphasis' }}">{{ $product->available ? 'Đang bán' : 'Tạm hết' }}</span>
+        @if($product->is_demo)<span class="badge bg-warning-subtle text-warning-emphasis">Mẫu</span>@endif
+    </x-slot:meta>
+</x-page-header>
 
 <div class="row g-4">
     <div class="col-xl-5">
@@ -31,13 +17,13 @@
                 <form method="post" action="/admin/products/{{ $product->id }}/update" enctype="multipart/form-data">@csrf
                     <div class="d-flex gap-3 align-items-start mb-3">
                         @if($product->image_path)
-                            <img src="{{ asset($product->image_path) }}" alt="Ảnh {{ $product->name }}" width="120" height="120" class="rounded object-fit-cover border flex-shrink-0">
+                            <img src="{{ asset($product->image_path) }}" alt="Ảnh {{ $product->name }}" width="96" height="96" class="rounded-3 object-fit-cover border flex-shrink-0">
                         @else
-                            <span class="rounded bg-body-secondary d-inline-flex align-items-center justify-content-center flex-shrink-0 text-muted fs-2" style="width:120px;height:120px"><i class="bi bi-image"></i></span>
+                            <span class="rounded bg-body-secondary d-inline-flex align-items-center justify-content-center flex-shrink-0 text-muted fs-2" style="width:96px;height:96px"><i class="bi bi-image"></i></span>
                         @endif
-                        <div class="flex-grow-1">
+                        <div class="flex-grow-1" style="min-width:0">
                             <label class="form-label" for="product-image">{{ $product->image_path ? 'Đổi ảnh' : 'Thêm ảnh' }}</label>
-                            <input class="form-control" id="product-image" name="image" type="file" accept="image/jpeg,image/png,image/webp">
+                            <input class="form-control form-control-sm" id="product-image" name="image" type="file" accept="image/jpeg,image/png,image/webp">
                             <div class="form-text">JPG, PNG hoặc WebP, tối đa 4 MB. Ảnh vuông hiển thị đẹp nhất.</div>
                             @if($product->image_path)<div class="form-check mt-1"><input class="form-check-input" type="checkbox" name="remove_image" value="1" id="remove-image"><label class="form-check-label small" for="remove-image">Bỏ ảnh hiện tại</label></div>@endif
                         </div>

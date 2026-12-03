@@ -67,7 +67,9 @@
         </div>
         @foreach($items as $item)
         <div class="g-order-line">
-            <div>
+            @php $dishThumb = \App\Support\ProductImage::thumbFor($item->product_id); @endphp
+            <span class="g-line-thumb" aria-hidden="true">@if($dishThumb['image'])<img src="{{ $dishThumb['image'] }}" alt="" loading="lazy">@else{{ $dishThumb['icon'] }}@endif</span>
+            <div class="g-line-text">
                 <strong>{{ $item->quantity }} × {{ $item->name_snapshot }}@if($item->size_name_snapshot) · Size {{ $item->size_name_snapshot }}@endif</strong>
                 @if(\App\Support\OrderItems::optionsLabel($item->options_snapshot ?? null))<small>{{ \App\Support\OrderItems::optionsLabel($item->options_snapshot ?? null) }}</small>@endif
                 @foreach(json_decode($item->toppings_snapshot ?? '[]', true) ?: [] as $topping)<small>+ {{ $topping['name'] }}</small>@endforeach

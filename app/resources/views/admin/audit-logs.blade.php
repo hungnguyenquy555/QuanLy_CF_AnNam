@@ -2,24 +2,20 @@
 @section('title', 'Nhật ký thao tác · '.$shop['shop_name'])
 @section('topbar', 'Nhật ký thao tác')
 @section('content')
-<div class="mb-4">
-    <h1 class="h3 mb-0">Nhật ký thao tác</h1>
-    <p class="text-muted mb-0">Mọi thao tác quan trọng: đăng nhập, thu tiền, giảm giá, hoàn tiền, hủy món, sửa giá, kho… Nhật ký chỉ xem, không sửa hoặc xóa được.</p>
-</div>
-<form method="get" class="card card-body mb-4">
-    <div class="row g-2 align-items-end">
-        <div class="col-md-3"><label class="form-label small mb-1" for="filter-user">Người thực hiện</label>
-            <select class="form-select form-select-sm" id="filter-user" name="user_id"><option value="">Tất cả</option>@foreach($users as $user)<option value="{{ $user->id }}" @selected(($filters['user_id'] ?? null) == $user->id)>{{ $user->name }}</option>@endforeach</select></div>
-        <div class="col-md-3"><label class="form-label small mb-1" for="filter-action">Nhóm thao tác</label>
-            <select class="form-select form-select-sm" id="filter-action" name="action"><option value="">Tất cả</option>@foreach($actionGroups as $group)<option value="{{ $group }}." @selected(($filters['action'] ?? null) === $group.'.')>{{ $group }}</option>@endforeach</select></div>
-        <div class="col-md-2"><label class="form-label small mb-1" for="filter-from">Từ ngày</label><input class="form-control form-control-sm" type="date" id="filter-from" name="from" value="{{ $filters['from'] ?? '' }}"></div>
-        <div class="col-md-2"><label class="form-label small mb-1" for="filter-to">Đến ngày</label><input class="form-control form-control-sm" type="date" id="filter-to" name="to" value="{{ $filters['to'] ?? '' }}"></div>
-        <div class="col-md-2 d-flex gap-2"><button class="btn btn-sm btn-primary flex-fill">Lọc</button><a class="btn btn-sm btn-outline-secondary" href="{{ route('admin.audit-logs') }}">Xóa lọc</a></div>
-    </div>
+<x-page-header title="Nhật ký thao tác" subtitle="Đăng nhập, thu tiền, giảm giá, hoàn tiền, hủy món, sửa giá, kho… Chỉ xem, không sửa hoặc xóa được." />
+<form method="get" class="filter-bar">
+    <div class="filter-field"><label for="filter-user">Người thực hiện</label>
+        <select class="form-select form-select-sm" id="filter-user" name="user_id"><option value="">Tất cả</option>@foreach($users as $user)<option value="{{ $user->id }}" @selected(($filters['user_id'] ?? null) == $user->id)>{{ $user->name }}</option>@endforeach</select></div>
+    <div class="filter-field"><label for="filter-action">Nhóm thao tác</label>
+        <select class="form-select form-select-sm" id="filter-action" name="action"><option value="">Tất cả</option>@foreach($actionGroups as $group)<option value="{{ $group }}." @selected(($filters['action'] ?? null) === $group.'.')>{{ $group }}</option>@endforeach</select></div>
+    <div class="filter-field"><label for="filter-from">Từ ngày</label><input class="form-control form-control-sm" type="date" id="filter-from" name="from" value="{{ $filters['from'] ?? '' }}"></div>
+    <div class="filter-field"><label for="filter-to">Đến ngày</label><input class="form-control form-control-sm" type="date" id="filter-to" name="to" value="{{ $filters['to'] ?? '' }}"></div>
+    <button class="btn btn-sm btn-outline-secondary"><i class="bi bi-funnel me-1"></i> Lọc</button>
+    <a class="btn btn-sm btn-link" href="{{ route('admin.audit-logs') }}">Xóa lọc</a>
 </form>
 <div class="card">
     @if($logs->isEmpty())
-        <div class="card-body text-muted">Không có thao tác nào khớp bộ lọc.</div>
+        <div class="card-body"><div class="empty-state compact"><i class="bi bi-search"></i><span>Không có thao tác nào khớp bộ lọc.</span></div></div>
     @else
     <div class="table-responsive">
         <table class="table table-sm align-middle mb-0">

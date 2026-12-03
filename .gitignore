@@ -1,0 +1,15 @@
+/app/.env
+/app/.env.*
+!/app/.env.example
+/app/vendor/
+/app/node_modules/
+/app/storage/logs/
+/app/storage/framework/
+/app/storage/app/private/
+/app/bootstrap/cache/*.php
+/app/public/build/
+/app/public/hot
+/app/.phpunit.result.cache
+*.log
+Thumbs.db
+.DS_Store

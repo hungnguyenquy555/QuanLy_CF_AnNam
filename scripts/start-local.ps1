@@ -1,0 +1,23 @@
+param([int]$Port = 8000)
+
+$ErrorActionPreference = 'Stop'
+$project = Split-Path -Parent $PSScriptRoot
+$app = Join-Path $project 'app'
+$php = Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages') -Filter php.exe -Recurse -ErrorAction SilentlyContinue |
+    Where-Object FullName -Match 'PHP\.PHP\.8\.4_' | Select-Object -First 1 -ExpandProperty FullName
+if (-not $php) { throw 'PHP 8.4 was not found. Install PHP 8.4 first.' }
+$mysql = 'C:\Program Files\MySQL\MySQL Server 8.4\bin\mysqld.exe'
+$config = Join-Path $env:USERPROFILE '.cache\an-nam-mysql\my.ini'
+if (-not (Test-Path -LiteralPath $mysql) -or -not (Test-Path -LiteralPath $config)) {
+    throw 'Local MySQL setup is missing. See README_AN_NAM.md.'
+}
+if (-not (Get-NetTCPConnection -LocalPort 3307 -State Listen -ErrorAction SilentlyContinue)) {
+    Start-Process -FilePath $mysql -ArgumentList "--defaults-file=$config" -WindowStyle Hidden
+    Start-Sleep -Seconds 2
+}
+if (-not (Get-NetTCPConnection -LocalPort 3307 -State Listen -ErrorAction SilentlyContinue)) {
+    throw 'MySQL did not start on port 3307.'
+}
+Set-Location -LiteralPath $app
+Write-Host "An Nam Cafe is starting at http://127.0.0.1:$Port/login"
+& $php artisan serve --host=127.0.0.1 --port=$Port

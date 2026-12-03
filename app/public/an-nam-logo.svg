@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">Biểu tượng phin cà phê An Nam</title>
+  <rect width="64" height="64" rx="15" fill="#3a241c"/>
+  <rect x="4.5" y="4.5" width="55" height="55" rx="11" fill="none" stroke="#c99b51" stroke-width="1.5"/>
+  <path d="M26 10c-3 3 3 5 0 8m8-8c-3 3 3 5 0 8" fill="none" stroke="#d8ad65" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="M19 23h26m-22-4h18m-20 5 2 14h18l2-14" fill="none" stroke="#f6ebd4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M23 38h18m-9 3v3" fill="none" stroke="#d8ad65" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M20 47h24l-3 8H23l-3-8Z" fill="#f6ebd4"/>
+  <path d="M44 48h2a3 3 0 0 1 0 6h-4" fill="none" stroke="#f6ebd4" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M25 51h14" stroke="#b7794a" stroke-width="1.7" stroke-linecap="round"/>
+</svg>

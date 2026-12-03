@@ -1,0 +1,31 @@
+<?php
+
+return [
+
+    /*
+    |--------------------------------------------------------------------------
+    | Owner two-factor sign-in
+    |--------------------------------------------------------------------------
+    |
+    | When enabled, an owner account must set up an authenticator app before it
+    | can open staff or admin pages. On by default in production.
+    |
+    */
+
+    'require_owner_2fa' => (bool) env('CAFE_REQUIRE_OWNER_2FA', env('APP_ENV') === 'production'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Quick sign-in with test accounts
+    |--------------------------------------------------------------------------
+    |
+    | Shows one-click buttons on the sign-in page for a test owner, cashier
+    | and barista account, to try each role's screens. Anyone who can open
+    | the sign-in page can use them, so keep it off once the shop is live.
+    | It never works in production.
+    |
+    */
+
+    'demo_login' => (bool) env('CAFE_DEMO_LOGIN', false),
+
+];

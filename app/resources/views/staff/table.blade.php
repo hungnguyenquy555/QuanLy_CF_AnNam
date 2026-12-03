@@ -1,43 +1,179 @@
-@extends('layouts.cafe')
-@section('title', $table->name.' · An Nam Cafe')
+@extends('layouts.metis')
+@section('title', $table->name.' · '.$shop['shop_name'])
 @section('topbar', 'Chi tiết bàn')
 @section('content')
-<a class="back-link" href="{{ route('staff.dashboard') }}">← Về màn hình quầy</a>
-<div class="page-head"><div><span class="eyebrow">{{ $table->area ?: 'KHU VỰC CHUNG' }}</span><h1>{{ $table->name }}</h1><p class="muted">Theo dõi món, trạng thái phục vụ và thanh toán của bàn.</p></div><span class="pill {{ $session ? 'pending' : 'ready' }}">{{ $session ? 'Đang phục vụ' : 'Bàn trống' }}</span></div>
-@if(!$session)<div class="empty-state"><span class="empty-mark">▦</span><strong>Bàn đang trống</strong><span>Khách có thể quét QR để gọi món.</span></div>
-@else
-<div class="metrics">
-    <div class="card metric-card"><div><span class="metric-label">Tổng món đã xác nhận</span><span class="metric-value">{{ number_format($total,0,',','.') }} ₫</span></div><span class="metric-icon">▤</span></div>
-    <div class="card metric-card"><div><span class="metric-label">Đã thu</span><span class="metric-value">{{ number_format($paid,0,',','.') }} ₫</span></div><span class="metric-icon green">✓</span></div>
-    <div class="card metric-card"><div><span class="metric-label">Còn phải thu</span><span class="metric-value">{{ number_format($total-$paid,0,',','.') }} ₫</span></div><span class="metric-icon amber">₫</span></div>
+@php
+    $canCollect = in_array(auth()->user()->role, ['owner', 'cashier'], true);
+    $tableSubtitle = ($table->area_name ?: 'Khu vực chung').($table->capacity ? ' · '.$table->capacity.' chỗ' : '')
+        .($session ? ' · Khách vào lúc '.\Carbon\Carbon::parse($session->created_at)->format('H:i') : '');
+    $partyName = $joinedTables->pluck('name')->prepend($table->name)->implode(' + ');
+    $canMove = $canCollect && $session && $freeTables->isNotEmpty();
+    $canJoin = $canCollect && $table->active && $freeTables->isNotEmpty();
+    $canMerge = $canCollect && $session && $servingTables->isNotEmpty();
+    $statusBadge = match (true) {
+        ! $table->active => ['Ngưng nhận khách', 'bg-secondary-subtle text-secondary-emphasis'],
+        (bool) $session => ['Đang phục vụ', 'bg-warning-subtle text-warning-emphasis'],
+        default => ['Bàn trống', 'bg-success-subtle text-success-emphasis'],
+    };
+@endphp
+<x-page-header :title="$partyName" :subtitle="$tableSubtitle" :back="['url' => route('staff.floor'), 'label' => 'Sơ đồ bàn']">
+    <x-slot:meta>
+        <span class="badge {{ $statusBadge[1] }}">{{ $statusBadge[0] }}</span>
+    </x-slot:meta>
+    @if($canMove)<button class="btn btn-outline-secondary" type="button" data-open-dialog="move-dialog"><i class="bi bi-arrow-right-square me-1"></i> Chuyển bàn</button>@endif
+    @if($canJoin)<button class="btn btn-outline-secondary" type="button" data-open-dialog="join-dialog"><i class="bi bi-link-45deg me-1"></i> Ghép bàn</button>@endif
+    @if($canMerge)<button class="btn btn-outline-secondary" type="button" data-open-dialog="merge-dialog"><i class="bi bi-intersect me-1"></i> Gộp hóa đơn</button>@endif
+    @if($canCollect && $table->active)
+        <a class="btn btn-primary" href="{{ route('staff.counter-order', $table->id) }}"><i class="bi bi-plus-lg me-1"></i> Gọi món tại quầy</a>
+    @endif
+</x-page-header>
+
+@if($joinedTables->isNotEmpty())
+<div class="table-toolbar">
+        <div class="party-strip" aria-label="Bàn đang ghép">
+            <span class="party-label"><i class="bi bi-link-45deg"></i> Ghép chung</span>
+            <span class="party-chip is-host">{{ $table->name }} <small>giữ hóa đơn</small></span>
+            @foreach($joinedTables as $joined)
+                <span class="party-chip">{{ $joined->name }}
+                    @if($canCollect)
+                    <form method="post" action="{{ route('staff.tables.unjoin', $joined->id) }}" onsubmit="return confirm(@js('Tách '.$joined->name.' khỏi nhóm? Món đã gọi vẫn ở hóa đơn của '.$table->name.'.'))">@csrf
+                        <button class="party-remove" title="Tách {{ $joined->name }}" aria-label="Tách {{ $joined->name }}"><i class="bi bi-x"></i></button>
+                    </form>
+                    @endif
+                </span>
+            @endforeach
+        </div>
 </div>
-<section class="section"><div class="section-head"><h2>Chi tiết lượt gọi</h2><span class="muted">{{ $batches->count() }} lượt gọi</span></div>
-@foreach($batches as $batch)
-<div class="card" style="margin-bottom:12px">
-    <div class="row"><strong>Lượt #{{ $batch->id }} · {{ \Carbon\Carbon::parse($batch->created_at)->format('H:i') }}</strong><span class="pill {{ $batch->status==='pending'?'pending':($batch->status==='rejected'?'bad':'ready') }}">{{ ['pending'=>'Chờ xác nhận','confirmed'=>'Đã xác nhận','rejected'=>'Đã từ chối'][$batch->status] }}</span></div>
-    @if($batch->status==='confirmed')<a href="{{ route('staff.print-ticket', $batch->id) }}" target="_blank">In phiếu pha chế</a>@endif
-    @if($batch->rejection_reason)<p class="muted">{{ $batch->rejection_reason }}</p>@endif
-    <ul>@foreach($items[$batch->id] ?? [] as $item)<li>{{ $item->quantity }} × {{ $item->name_snapshot }}@if($item->size_name_snapshot) · Size {{ $item->size_name_snapshot }}@endif @foreach(json_decode($item->toppings_snapshot ?? '[]', true) ?: [] as $topping) + {{ $topping['name'] }}@endforeach · {{ number_format($item->line_total,0,',','.') }} ₫ — {{ ['pending'=>'Chờ pha','preparing'=>'Đang pha','ready'=>'Sẵn sàng','served'=>'Đã giao','cancelled'=>'Đã hủy'][$item->status] ?? $item->status }}</li>@endforeach</ul>
-</div>
+@endif
+
+@foreach($guestRequests as $guestRequest)
+    <div class="alert {{ $guestRequest->type === 'request_bill' ? 'alert-info' : 'alert-warning' }} d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span><i class="bi {{ $guestRequest->type === 'request_bill' ? 'bi-receipt' : 'bi-bell' }} me-1"></i><strong>{{ \App\Http\Controllers\TableController::REQUEST_LABELS[$guestRequest->type] }}</strong>@if($guestRequest->cafe_table_id !== $table->id) · {{ $guestRequest->table_name }}@endif · {{ \Carbon\Carbon::parse($guestRequest->created_at)->diffForHumans() }}</span>
+        @if($canCollect)<form method="post" action="{{ route('staff.requests.done', $guestRequest->id) }}">@csrf <button class="btn btn-sm btn-outline-dark">Đã xử lý</button></form>@endif
+    </div>
 @endforeach
-</section>
-@if($order && in_array(auth()->user()->role,['owner','cashier']))<p><a class="button secondary" href="{{ route('staff.print-receipt', $order->id) }}" target="_blank">In phiếu tạm tính / thanh toán</a></p>@endif
-@if(in_array(auth()->user()->role,['owner','cashier']) && $batches->every(fn($batch) => $batch->status === 'rejected'))
-<form method="post" action="/staff/tables/{{ $table->id }}/close-empty" class="section">@csrf <button class="secondary">Giải phóng bàn không có món</button></form>
+
+@if(! $session || ! $order)
+    <div class="empty-state">
+        <i class="bi bi-grid-3x3-gap"></i>
+        <strong>{{ $table->active ? 'Bàn đang trống' : 'Bàn đang ngưng nhận khách' }}</strong>
+        <span>@if($table->active)Khách quét QR để gọi món, hoặc bấm “Gọi món tại quầy”. Khách đông cần thêm chỗ? Bấm “Ghép bàn” để các bàn dùng chung một hóa đơn.@else Chủ quán có thể bật lại bàn trong mục Bàn & mã QR.@endif</span>
+    </div>
+@else
+    @include('staff.partials.order-panel', ['order' => $order, 'context' => $context, 'shift' => $shift, 'table' => $table])
 @endif
-@if(in_array(auth()->user()->role,['owner','cashier']) && $total-$paid>0)
-<section class="section card" style="max-width:560px">
-    <h2>Thanh toán tại quầy</h2>
-    <p class="muted">Chỉ thu khi toàn bộ món đã giao và không còn lượt chờ xác nhận. Chuyển khoản cần đối chiếu tiền thực nhận.</p>
-    <form method="post" action="/staff/orders/{{ $order->id }}/pay" class="stack">
-        @csrf
-        <input type="hidden" name="request_key" value="{{ \Illuminate\Support\Str::uuid() }}">
-        <label>Phương thức <select name="method" id="method"><option value="cash">Tiền mặt</option><option value="transfer">Chuyển khoản</option></select></label>
-        <label>Số tiền còn phải thu (VND) <input type="number" name="amount" value="{{ $total-$paid }}" min="1" required></label>
-        <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" name="transfer_verified" value="1"> Tôi đã đối chiếu tiền chuyển khoản thực nhận (chỉ tích khi chuyển khoản)</label>
-        <button>Ghi nhận thanh toán & đóng bàn</button>
+
+@php
+    $tableChoices = function ($tables) {
+        return $tables->groupBy(fn ($candidate) => $candidate->area_name ?: 'Khu vực chung');
+    };
+@endphp
+
+@if($canMove)
+<dialog class="pick-dialog" id="move-dialog" aria-labelledby="move-title">
+    <form method="post" action="{{ route('staff.tables.move', $table->id) }}" class="pick-form">@csrf
+        <header class="pick-head">
+            <span class="pick-thumb"><i class="bi bi-arrow-right-square"></i></span>
+            <div><h2 id="move-title">Chuyển {{ $partyName }} sang bàn khác</h2><span class="pick-base">Món, tiền đã thu và các bàn ghép đi theo khách.</span></div>
+            <button type="button" class="pick-close" data-close-dialog aria-label="Đóng"><i class="bi bi-x-lg"></i></button>
+        </header>
+        <div class="pick-body">
+            @foreach($tableChoices($freeTables) as $areaName => $areaTables)
+            <section class="pick-section">
+                <h3>{{ $areaName }}</h3>
+                <div class="pick-chips">
+                    @foreach($areaTables as $candidate)
+                        <label class="pick-chip"><input type="radio" name="target_table_id" value="{{ $candidate->id }}" required>{{ $candidate->name }}@if($candidate->capacity)<small>{{ $candidate->capacity }} chỗ</small>@endif</label>
+                    @endforeach
+                </div>
+            </section>
+            @endforeach
+        </div>
+        <footer class="pick-foot">
+            <button type="button" class="btn btn-outline-secondary" data-close-dialog>Hủy</button>
+            <button class="btn btn-primary flex-grow-1"><i class="bi bi-arrow-right me-1"></i> Chuyển bàn</button>
+        </footer>
     </form>
-</section>
+</dialog>
 @endif
+
+@if($canJoin)
+<dialog class="pick-dialog" id="join-dialog" aria-labelledby="join-title">
+    <form method="post" action="{{ route('staff.tables.join', $table->id) }}" class="pick-form" data-need-one>@csrf
+        <header class="pick-head">
+            <span class="pick-thumb"><i class="bi bi-link-45deg"></i></span>
+            <div><h2 id="join-title">Ghép thêm bàn vào {{ $table->name }}</h2><span class="pick-base">Khách quét QR ở bàn ghép sẽ gọi món vào chung hóa đơn của {{ $table->name }}.</span></div>
+            <button type="button" class="pick-close" data-close-dialog aria-label="Đóng"><i class="bi bi-x-lg"></i></button>
+        </header>
+        <div class="pick-body">
+            @foreach($tableChoices($freeTables) as $areaName => $areaTables)
+            <section class="pick-section">
+                <h3>{{ $areaName }}</h3>
+                <div class="pick-chips">
+                    @foreach($areaTables as $candidate)
+                        <label class="pick-chip"><input type="checkbox" name="table_ids[]" value="{{ $candidate->id }}">{{ $candidate->name }}@if($candidate->capacity)<small>{{ $candidate->capacity }} chỗ</small>@endif</label>
+                    @endforeach
+                </div>
+            </section>
+            @endforeach
+            <p class="small text-muted mt-3 mb-0">Chỉ hiện bàn trống. Khi thanh toán xong, các bàn ghép tự trở về bàn trống.</p>
+        </div>
+        <footer class="pick-foot">
+            <button type="button" class="btn btn-outline-secondary" data-close-dialog>Hủy</button>
+            <button class="btn btn-primary flex-grow-1" data-submit-label="Ghép"><i class="bi bi-link-45deg me-1"></i> <span>Ghép bàn</span></button>
+        </footer>
+    </form>
+</dialog>
 @endif
+
+@if($canMerge)
+<dialog class="pick-dialog" id="merge-dialog" aria-labelledby="merge-title">
+    <form method="post" action="{{ route('staff.tables.move', $table->id) }}" class="pick-form" onsubmit="return confirm(@js('Gộp toàn bộ món và tiền đã thu của '.$table->name.' vào bàn đã chọn? Không tách lại được.'))">@csrf
+        <header class="pick-head">
+            <span class="pick-thumb"><i class="bi bi-intersect"></i></span>
+            <div><h2 id="merge-title">Gộp hóa đơn {{ $table->name }} vào bàn đang có khách</h2><span class="pick-base">Dùng khi hai nhóm muốn trả chung. {{ $table->name }} sẽ trở thành bàn trống.</span></div>
+            <button type="button" class="pick-close" data-close-dialog aria-label="Đóng"><i class="bi bi-x-lg"></i></button>
+        </header>
+        <div class="pick-body">
+            @foreach($tableChoices($servingTables) as $areaName => $areaTables)
+            <section class="pick-section">
+                <h3>{{ $areaName }}</h3>
+                <div class="pick-chips">
+                    @foreach($areaTables as $candidate)
+                        <label class="pick-chip"><input type="radio" name="target_table_id" value="{{ $candidate->id }}" required>{{ $candidate->name }}<small>Đang phục vụ</small></label>
+                    @endforeach
+                </div>
+            </section>
+            @endforeach
+        </div>
+        <footer class="pick-foot">
+            <button type="button" class="btn btn-outline-secondary" data-close-dialog>Hủy</button>
+            <button class="btn btn-primary flex-grow-1"><i class="bi bi-intersect me-1"></i> Gộp hóa đơn</button>
+        </footer>
+    </form>
+</dialog>
+@endif
+
+@push('head')
+<script>
+document.addEventListener('click', (event) => {
+    const opener = event.target.closest('[data-open-dialog]');
+    if (opener) { document.getElementById(opener.dataset.openDialog)?.showModal(); return; }
+    const closer = event.target.closest('[data-close-dialog]');
+    if (closer) { closer.closest('dialog')?.close(); return; }
+    if (event.target instanceof HTMLDialogElement) { event.target.close(); }
+});
+document.addEventListener('change', (event) => {
+    const form = event.target.closest('form[data-need-one]');
+    if (! form) { return; }
+    const count = form.querySelectorAll('input[type=checkbox]:checked').length;
+    const label = form.querySelector('[data-submit-label] span');
+    label.textContent = count ? 'Ghép ' + count + ' bàn' : 'Ghép bàn';
+});
+document.addEventListener('submit', (event) => {
+    const form = event.target.closest('form[data-need-one]');
+    if (form && ! form.querySelector('input[type=checkbox]:checked')) { event.preventDefault(); alert('Chọn ít nhất một bàn để ghép.'); }
+});
+</script>
+@endpush
 @endsection

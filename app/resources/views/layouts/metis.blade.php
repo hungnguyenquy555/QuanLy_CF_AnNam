@@ -1,0 +1,150 @@
+@php
+    $currentUser = auth()->user();
+    $roleLabel = \App\Support\StaffRoles::label($currentUser->role);
+    $isOpsPage = request()->is('staff') || request()->is('staff/');
+@endphp
+<!doctype html>
+<html lang="vi" data-bs-theme="light">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>@yield('title', $shop['shop_name'])</title>
+    <link rel="icon" type="image/svg+xml" href="{{ asset('an-nam-logo.svg') }}">
+    <script>try{var t=localStorage.getItem('theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-bs-theme',t)}catch(e){}</script>
+    <link rel="stylesheet" href="{{ asset('vendor/metis/metis-cafe.css') }}">
+    <link rel="stylesheet" href="{{ asset('cafe-metis.css') }}?v={{ filemtime(public_path('cafe-metis.css')) }}">
+    <script type="module" src="{{ asset('vendor/metis/metis-cafe.js') }}"></script>
+    @stack('head')
+</head>
+<body class="admin-layout">
+<a href="#main-content" class="skip-link">Bỏ qua tới nội dung chính</a>
+@php
+    $canSee = fn (string $screen): bool => \App\Support\StaffRoles::can($currentUser->role, $screen);
+    $navGroups = [
+        'Bán hàng' => array_values(array_filter([
+            $canSee('dashboard') ? ['route' => 'staff.dashboard', 'active' => $isOpsPage, 'icon' => 'bi-cup-hot', 'label' => 'Vận hành'] : null,
+            $canSee('floor') ? ['route' => 'staff.floor', 'active' => request()->is('staff/floor*') || request()->is('staff/tables*'), 'icon' => 'bi-grid-3x3-gap', 'label' => 'Sơ đồ bàn'] : null,
+            $canSee('kitchen') ? ['route' => 'staff.kitchen', 'active' => request()->is('staff/kitchen*'), 'icon' => 'bi-fire', 'label' => 'Màn pha chế'] : null,
+            $canSee('orders') ? ['route' => 'staff.orders', 'active' => request()->is('staff/orders*') || request()->is('staff/takeaway*'), 'icon' => 'bi-receipt', 'label' => 'Đơn hàng'] : null,
+            $canSee('shift') ? ['route' => 'staff.shift', 'active' => request()->is('staff/shift*'), 'icon' => 'bi-safe', 'label' => 'Ca & két tiền'] : null,
+        ])),
+        'Quản lý' => $currentUser->role === 'owner' ? [
+            ['route' => 'admin.dashboard', 'active' => request()->is('admin'), 'icon' => 'bi-speedometer2', 'label' => 'Tổng quan'],
+            ['route' => 'admin.reports', 'active' => request()->is('admin/reports*'), 'icon' => 'bi-bar-chart-line', 'label' => 'Báo cáo'],
+            ['route' => 'admin.products', 'active' => request()->is('admin/products*'), 'icon' => 'bi-journal-text', 'label' => 'Thực đơn'],
+            ['route' => 'admin.options', 'active' => request()->is('admin/options*'), 'icon' => 'bi-sliders', 'label' => 'Tùy chọn món'],
+            ['route' => 'admin.inventory', 'active' => request()->is('admin/inventory*'), 'icon' => 'bi-box-seam', 'label' => 'Kho & công thức'],
+            ['route' => 'admin.tables', 'active' => request()->is('admin/tables*'), 'icon' => 'bi-qr-code', 'label' => 'Bàn & mã QR'],
+            ['route' => 'admin.users', 'active' => request()->is('admin/users*'), 'icon' => 'bi-people', 'label' => 'Nhân viên'],
+        ] : [],
+        'Hệ thống' => $currentUser->role === 'owner' ? [
+            ['route' => 'admin.settings', 'active' => request()->is('admin/settings*'), 'icon' => 'bi-gear', 'label' => 'Cấu hình quán'],
+            ['route' => 'admin.audit-logs', 'active' => request()->is('admin/audit-logs*'), 'icon' => 'bi-clock-history', 'label' => 'Nhật ký thao tác'],
+        ] : [],
+    ];
+@endphp
+<div class="admin-app">
+    <div class="admin-wrapper" id="admin-wrapper">
+        <header class="admin-header">
+            <nav class="navbar">
+                <div class="container-fluid">
+                    <button class="hamburger-menu" type="button" data-sidebar-toggle aria-label="Thu gọn / mở thanh bên"><i class="bi bi-list"></i></button>
+                    <a class="header-mobile-brand" href="{{ \App\Support\StaffRoles::home($currentUser->role) }}"><img src="{{ asset('an-nam-logo.svg') }}" alt="" width="30" height="30"><span>{{ $shop['shop_name'] }}</span></a>
+                    <span class="header-title">@yield('topbar', 'Tổng quan')</span>
+                    <div class="header-actions">
+                        @if(in_array($currentUser->role, ['owner', 'cashier'], true) && ! request()->is('staff/takeaway*'))
+                            <a class="btn btn-primary d-none d-sm-inline-flex" href="{{ route('staff.takeaway.new') }}"><i class="bi bi-bag-plus me-1"></i> Đơn mang đi</a>
+                        @endif
+                        <button class="btn btn-outline-secondary header-icon-btn" type="button" data-theme-toggle title="Đổi giao diện sáng / tối" aria-label="Đổi giao diện sáng / tối">
+                            <i class="bi bi-sun theme-icon-light"></i>
+                            <i class="bi bi-moon-stars theme-icon-dark d-none"></i>
+                        </button>
+                        <div class="dropdown">
+                            <button class="btn user-menu-btn d-flex align-items-center" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                <span class="user-initial" aria-hidden="true">{{ mb_strtoupper(mb_substr($currentUser->name, 0, 1)) }}</span>
+                                <span class="d-none d-md-inline text-start lh-sm">
+                                    <span class="d-block fw-semibold small">{{ $currentUser->name }}</span>
+                                    <small class="d-block text-muted" style="font-size:.72rem">{{ $roleLabel }}</small>
+                                </span>
+                                <i class="bi bi-chevron-down small text-muted"></i>
+                            </button>
+                            <ul class="dropdown-menu dropdown-menu-end">
+                                <li><h6 class="dropdown-header">{{ $currentUser->email }}</h6></li>
+                                <li><a class="dropdown-item" href="{{ route('account.password') }}"><i class="bi bi-key me-2"></i>Đổi mật khẩu</a></li>
+                                <li><a class="dropdown-item" href="{{ route('account.two-factor') }}"><i class="bi bi-shield-lock me-2"></i>Xác thực 2 lớp</a></li>
+                                <li><hr class="dropdown-divider"></li>
+                                <li>
+                                    <form action="/logout" method="post">@csrf
+                                        <button class="dropdown-item text-danger" type="submit"><i class="bi bi-box-arrow-right me-2"></i>Đăng xuất</button>
+                                    </form>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </nav>
+        </header>
+
+        <aside class="admin-sidebar" id="admin-sidebar">
+            <a class="sidebar-brand" href="{{ \App\Support\StaffRoles::home($currentUser->role) }}">
+                <img src="{{ asset('an-nam-logo.svg') }}" alt="" width="34" height="34">
+                <span><strong>{{ $shop['shop_name'] }}</strong><small>{{ $roleLabel }}</small></span>
+            </a>
+            <div class="sidebar-content">
+                <nav class="sidebar-nav" aria-label="Điều hướng chính">
+                    @foreach($navGroups as $groupLabel => $links)
+                        @continue($links === [])
+                        <div class="nav-section">{{ $groupLabel }}</div>
+                        <ul class="nav flex-column">
+                            @foreach($links as $link)
+                            <li class="nav-item">
+                                <a class="nav-link {{ $link['active'] ? 'active' : '' }}" href="{{ route($link['route']) }}" @if($link['active']) aria-current="page" @endif>
+                                    <i class="bi {{ $link['icon'] }}"></i><span>{{ $link['label'] }}</span>
+                                </a>
+                            </li>
+                            @endforeach
+                        </ul>
+                    @endforeach
+                </nav>
+            </div>
+        </aside>
+
+        <div class="sidebar-backdrop" aria-hidden="true"></div>
+
+        <main id="main-content" class="admin-main">
+            <div class="container-fluid">
+                @if(session('success'))
+                    <div class="alert alert-success alert-dismissible fade show" role="alert">
+                        <i class="bi bi-check-circle me-2"></i>{{ session('success') }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
+                    </div>
+                @endif
+                @if(session('info'))
+                    <div class="alert alert-info alert-dismissible fade show" role="alert">
+                        <i class="bi bi-link-45deg me-2"></i>{{ session('info') }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
+                    </div>
+                @endif
+                @if(session('warning'))
+                    <div class="alert alert-warning" role="alert"><i class="bi bi-shield-exclamation me-2"></i>{{ session('warning') }}</div>
+                @endif
+                @if($currentUser->role === 'owner' && $currentUser->two_factor_confirmed_at === null && ! request()->is('account/two-factor*'))
+                    <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2" role="alert">
+                        <span><i class="bi bi-shield-exclamation me-2"></i>Chưa bật xác thực 2 lớp cho tài khoản chủ quán.</span>
+                        <a class="btn btn-sm btn-warning" href="{{ route('account.two-factor') }}">Bật ngay</a>
+                    </div>
+                @endif
+                @if($errors->any())
+                    <div class="alert alert-danger" role="alert">
+                        <strong><i class="bi bi-exclamation-triangle me-2"></i>Cần kiểm tra:</strong>
+                        <ul class="mb-0 mt-1">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>
+                    </div>
+                @endif
+                @yield('content')
+            </div>
+        </main>
+    </div>
+</div>
+</body>
+</html>

@@ -64,7 +64,7 @@
 @endif
 
 <div class="row g-4 mb-4">
-    <div class="col-lg-5">
+    <div class="col-xxl-4">
         <div class="card h-100">
             <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-list-check me-2"></i>Tổng hợp</h2></div>
             <ul class="list-group list-group-flush">
@@ -83,11 +83,11 @@
             <div class="card-footer small text-muted">Giá vốn chỉ đúng khi món có công thức và nguyên liệu được nhập kèm giá.</div>
         </div>
     </div>
-    <div class="col-lg-7">
+    <div class="col-xxl-8">
         <div class="card h-100">
             <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-calendar3 me-2"></i>Theo ngày</h2></div>
             <div class="table-responsive">
-                <table class="table table-sm align-middle mb-0">
+                <table class="table table-sm align-middle mb-0 text-nowrap small">
                     <thead><tr><th class="ps-3">Ngày</th><th class="text-end">Đơn</th><th class="text-end">Tiền món</th><th class="text-end">Giảm</th><th class="text-end">Hoàn</th><th class="text-end">Tiền mặt</th><th class="text-end pe-3">Chuyển khoản</th></tr></thead>
                     <tbody>
                     @foreach($days as $day)

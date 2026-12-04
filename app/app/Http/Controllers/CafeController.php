@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Support\CashDrawer;
+use App\Support\DashboardStats;
 use App\Support\OrderItems;
 use App\Support\OrderLedger;
 use App\Support\ProductImage;
@@ -39,7 +40,7 @@ class CafeController extends Controller
             'heroImage' => ProductImage::url($heroPath),
             'heroCredit' => ProductImage::credits([$heroPath])->first(),
             'dishes' => $dishes->reject(fn (object $dish): bool => pathinfo((string) $dish->image_path, PATHINFO_FILENAME) === pathinfo((string) $heroPath, PATHINFO_FILENAME))->take(3)->values(),
-            'demoAccounts' => StaffRoles::demoLoginEnabled() ? StaffRoles::DEMO_ACCOUNTS : [],
+            'demoAccounts' => StaffRoles::quickAccounts(),
         ]);
     }
 
@@ -58,6 +59,7 @@ class CafeController extends Controller
             return back()->withErrors(['email' => 'Tài khoản đã bị khóa. Hãy liên hệ chủ quán.'])->onlyInput('email');
         }
         if ($user->two_factor_confirmed_at !== null) {
+            $request->session()->forget(['two_factor.sms_code', 'two_factor.sms_sent_at']);
             $request->session()->put('two_factor.pending', ['id' => $user->id, 'expires' => now()->addMinutes(TwoFactorController::CHALLENGE_MINUTES)->timestamp]);
 
             return redirect()->route('two-factor.challenge');
@@ -494,7 +496,9 @@ class CafeController extends Controller
         $lowStockIngredients = DB::table('ingredients')->whereRaw('stock_milli - reserved_milli <= low_stock_milli')->orderBy('name')->get();
         $servingTables = $tables->whereIn('id', $openTableIds)->sortBy('name')->values();
 
-        return view('admin.dashboard', compact('todayCash', 'todayTransfer', 'todayOrders', 'tableStats', 'productStats', 'userStats', 'lowStockIngredients', 'servingTables'));
+        $stats = DashboardStats::build();
+
+        return view('admin.dashboard', compact('todayCash', 'todayTransfer', 'todayOrders', 'tableStats', 'productStats', 'userStats', 'lowStockIngredients', 'servingTables', 'stats'));
     }
 
     public function tablesPage(): View

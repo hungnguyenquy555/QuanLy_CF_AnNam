@@ -253,12 +253,14 @@ class OrderController extends Controller
                 : 'Đơn không còn tiền để hoàn.');
             abort_if((int) $data['amount'] > $refundable, 422, 'Số tiền hoàn tối đa là '.number_format($refundable, 0, ',', '.').' ₫.');
             $shift = $data['method'] === 'cash' ? CashDrawer::requireOpen() : CashDrawer::current(true);
+            // Giving back money paid beyond what is owed is not a sale adjustment; only the rest lowers revenue.
+            $revenueAdjustment = max(0, (int) $data['amount'] - $summary['credit']);
             $refundId = DB::table('refunds')->insertGetId([
                 'order_id' => $id, 'cash_shift_id' => $shift?->id, 'user_id' => Auth::id(), 'method' => $data['method'],
-                'amount' => $data['amount'], 'reason' => $data['reason'], 'request_key' => $data['request_key'],
-                'created_at' => now(), 'updated_at' => now(),
+                'amount' => $data['amount'], 'revenue_adjustment' => $revenueAdjustment, 'reason' => $data['reason'],
+                'request_key' => $data['request_key'], 'created_at' => now(), 'updated_at' => now(),
             ]);
-            $this->audit('order.refunded', 'order', $id, ['refund_id' => $refundId, 'method' => $data['method'], 'amount' => (int) $data['amount'], 'reason' => $data['reason']]);
+            $this->audit('order.refunded', 'order', $id, ['refund_id' => $refundId, 'method' => $data['method'], 'amount' => (int) $data['amount'], 'revenue_adjustment' => $revenueAdjustment, 'reason' => $data['reason']]);
         }, 3);
 
         return back()->with('success', 'Đã ghi nhận hoàn tiền '.number_format((int) $data['amount'], 0, ',', '.').' ₫.');

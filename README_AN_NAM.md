@@ -27,6 +27,13 @@ Chạy `php artisan db:seed --class=DemoCafeSeeder` trong thư mục `app` để
 
 Chạy kiểm thử bằng php artisan test trong thư mục app sau khi PHP có extension pdo_sqlite. Nếu chuyển sang máy khác, cài PHP/Composer/MySQL, chạy composer install, tạo app/.env từ app/.env.example, điền MySQL, chạy php artisan key:generate và php artisan migrate. Tạo tài khoản chủ đầu tiên bằng lệnh php artisan cafe:create-owner sau khi đặt hai biến môi trường tiến trình AN_NAM_OWNER_EMAIL và AN_NAM_OWNER_PASSWORD (mật khẩu từ 12 ký tự).
 
+## Sao lưu ra ngoài máy (bắt buộc trước khi vận hành)
+
+1. Chạy `php artisan cafe:backup-key` trong thư mục `app`, dán kết quả vào `CAFE_BACKUP_KEY` trong `app/.env`. Lưu thêm khóa này ở nơi khác (trình quản lý mật khẩu); mất khóa thì không khôi phục được.
+2. Đặt `CAFE_BACKUP_DISK=offsite` và `CAFE_BACKUP_OFFSITE_PATH` trỏ tới thư mục đồng bộ Google Drive/OneDrive hoặc ổ USB (không nằm cùng ổ đĩa với ứng dụng).
+3. `php artisan cafe:backup` sẽ mã hóa bản dump (AES-256-GCM), ghi sang ổ ngoài, đọc lại và giải mã thử. Lệnh báo lỗi nếu chưa cấu hình hai biến trên. Lịch tự chạy 02:30 mỗi ngày, giữ 30 bản ở cả hai nơi.
+4. Khôi phục: `php artisan cafe:backup-decrypt <tệp .sql.gz.enc>` rồi nạp tệp `.sql` vào MySQL. Nên diễn tập khôi phục trên máy thử định kỳ.
+
 ## Quy tắc đang áp dụng
 
 - Khách không cần đăng nhập. Mã QR nhận diện bàn; yêu cầu luôn cần nhân viên kiểm tra bàn có khách và xác nhận.

@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Support\BackupVault;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -10,7 +11,7 @@ use Symfony\Component\Process\Exception\ProcessStartFailedException;
 use Symfony\Component\Process\Process;
 
 #[Signature('cafe:backup {--keep=30 : Số bản sao lưu gần nhất được giữ lại, 0 để giữ tất cả}')]
-#[Description('Sao lưu cơ sở dữ liệu MySQL vào thư mục riêng của ứng dụng')]
+#[Description('Sao lưu MySQL, mã hóa (CAFE_BACKUP_KEY) và gửi bản sao ra ổ ngoài máy (CAFE_BACKUP_DISK)')]
 class CafeBackup extends Command
 {
     /**
@@ -63,12 +64,37 @@ class CafeBackup extends Command
             return self::FAILURE;
         }
 
-        $this->info('Đã sao lưu: '.$path);
-        $this->line('SHA-256: '.hash_file('sha256', $path));
+        $keep = max(0, (int) $this->option('keep'));
+        try {
+            $key = BackupVault::key();
+            if ($key !== null) {
+                $sealed = $path.'.gz.enc';
+                file_put_contents($sealed, BackupVault::encrypt(file_get_contents($path), $key));
+                File::delete($path);
+                $path = $sealed;
+            }
+            $this->info('Đã sao lưu: '.$path);
+            $this->line('SHA-256: '.hash_file('sha256', $path));
+            $removed = $this->pruneOldBackups($directory, $keep);
+            if ($removed > 0) {
+                $this->line('Đã xóa '.$removed.' bản sao lưu cũ.');
+            }
 
-        $removed = $this->pruneOldBackups($directory, max(0, (int) $this->option('keep')));
-        if ($removed > 0) {
-            $this->line('Đã xóa '.$removed.' bản sao lưu cũ.');
+            if ($key === null || BackupVault::disk() === null) {
+                $this->warn('Bản sao lưu chỉ nằm trên máy này'.($key === null ? ' và chưa mã hóa' : '').'. Hãy đặt CAFE_BACKUP_KEY và CAFE_BACKUP_DISK (xem README).');
+
+                return self::FAILURE;
+            }
+            $name = BackupVault::ship($path, $key);
+            $this->info('Đã gửi bản mã hóa ra ổ "'.BackupVault::disk().'": '.$name.' (đã đọc lại và giải mã thử thành công).');
+            $removedRemote = BackupVault::pruneRemote($keep);
+            if ($removedRemote > 0) {
+                $this->line('Đã xóa '.$removedRemote.' bản cũ trên ổ ngoài.');
+            }
+        } catch (\Throwable $exception) {
+            $this->error('Sao lưu ra ngoài thất bại: '.$exception->getMessage());
+
+            return self::FAILURE;
         }
 
         return self::SUCCESS;
@@ -82,7 +108,7 @@ class CafeBackup extends Command
         if ($keep === 0) {
             return 0;
         }
-        $backups = collect(File::glob($directory.DIRECTORY_SEPARATOR.'an-nam-*.sql'))->sort()->values();
+        $backups = collect(File::glob($directory.DIRECTORY_SEPARATOR.'an-nam-*.sql*'))->sort()->values();
         $outdated = $backups->slice(0, max(0, $backups->count() - $keep));
         $outdated->each(fn (string $file) => File::delete($file));
 

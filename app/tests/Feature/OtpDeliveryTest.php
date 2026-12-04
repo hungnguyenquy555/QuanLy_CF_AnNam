@@ -39,7 +39,11 @@ class OtpDeliveryTest extends TestCase
         $this->assertNotNull($owner->two_factor_confirmed_at);
         $this->post('/logout');
 
-        $this->post('/login', ['email' => 'admin@annam.local', 'password' => 'mat-khau-chu-quan-dai'])->assertRedirect(route('two-factor.challenge'));
+        $this->withSession(['two_factor.email_code' => ['user_id' => $owner->id], 'two_factor.email_sent_at' => now()->timestamp])
+            ->post('/login', ['email' => 'admin@annam.local', 'password' => 'mat-khau-chu-quan-dai'])
+            ->assertRedirect(route('two-factor.challenge'))
+            ->assertSessionMissing('two_factor.email_code')
+            ->assertSessionMissing('two_factor.email_sent_at');
         $this->get(route('two-factor.challenge'))->assertOk()->assertSee('ch•••@gmail.com');
         $this->post(route('two-factor.email'))->assertSessionHasNoErrors();
         $this->post('/login/two-factor', ['code' => '111111'])->assertSessionHasErrors('code');

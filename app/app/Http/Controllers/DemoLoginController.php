@@ -35,7 +35,7 @@ class DemoLoginController extends Controller
             return redirect()->route('login')->withErrors(['email' => 'Tài khoản thử "'.$account['name'].'" đã bị khóa hoặc đổi vai trò.']);
         }
         if ($user->two_factor_confirmed_at !== null) {
-            $request->session()->forget(['two_factor.sms_code', 'two_factor.sms_sent_at']);
+            $request->session()->forget(['two_factor.email_code', 'two_factor.email_sent_at']);
             $request->session()->put('two_factor.pending', ['id' => $user->id, 'expires' => now()->addMinutes(TwoFactorController::CHALLENGE_MINUTES)->timestamp]);
 
             return redirect()->route('two-factor.challenge');

@@ -38,7 +38,7 @@
     <div class="stat"><span class="stat-label">Doanh thu thuần</span><span class="stat-value">{{ $money($summary['net_sales']) }}</span><span class="stat-note">Tiền món − giảm giá − hoàn tiền</span></div>
     <div class="stat"><span class="stat-label">Tiền mặt thu được</span><span class="stat-value">{{ $money($summary['collected_cash']) }}</span><span class="stat-note">Đã trừ hoàn tiền mặt</span></div>
     <div class="stat"><span class="stat-label">Chuyển khoản thu được</span><span class="stat-value">{{ $money($summary['collected_transfer']) }}</span><span class="stat-note">Đã trừ hoàn chuyển khoản</span></div>
-    <div class="stat"><span class="stat-label">Lợi nhuận gộp ước tính</span><span class="stat-value">{{ $money($summary['gross_profit']) }}</span><span class="stat-note">Doanh thu thuần − giá vốn − hao hụt</span></div>
+    <div class="stat"><span class="stat-label">Lợi nhuận gộp ước tính</span><span class="stat-value">{{ $money($summary['gross_profit']) }}</span><span class="stat-note">Doanh thu thuần − giá vốn − hao hụt (gồm món hủy sau khi pha)</span></div>
 </div>
 
 @if(count($days) > 1)
@@ -71,11 +71,11 @@
                 <li class="list-group-item d-flex justify-content-between"><span>Đơn hoàn tất</span><strong>{{ $summary['orders'] }}</strong></li>
                 <li class="list-group-item d-flex justify-content-between"><span>Tiền món</span><span>{{ $money($summary['gross']) }}</span></li>
                 <li class="list-group-item d-flex justify-content-between"><span>− Giảm giá</span><span>{{ $money($summary['discounts']) }}</span></li>
-                <li class="list-group-item d-flex justify-content-between"><span>− Hoàn tiền</span><span>{{ $money($summary['refunds']) }}</span></li>
+                <li class="list-group-item d-flex justify-content-between"><span>− Hoàn tiền trừ vào doanh thu</span><span>{{ $money($summary['refunds']) }}</span></li>
                 <li class="list-group-item d-flex justify-content-between fw-semibold"><span>= Doanh thu thuần</span><span>{{ $money($summary['net_sales']) }}</span></li>
                 <li class="list-group-item d-flex justify-content-between"><span>Giá trị trung bình / đơn</span><span>{{ $money($summary['average']) }}</span></li>
-                <li class="list-group-item d-flex justify-content-between"><span>Giá vốn nguyên liệu đã pha</span><span>{{ $money($summary['cogs']) }}</span></li>
-                <li class="list-group-item d-flex justify-content-between text-muted small"><span>trong đó món hủy sau khi pha</span><span>{{ $money($summary['cancelled_after_prep']) }}</span></li>
+                <li class="list-group-item d-flex justify-content-between"><span>Giá vốn món đã bán</span><span>{{ $money($summary['cogs']) }}</span></li>
+                <li class="list-group-item d-flex justify-content-between"><span>Hao hụt do hủy món sau khi pha</span><span>{{ $money($summary['cancelled_after_prep']) }}</span></li>
                 <li class="list-group-item d-flex justify-content-between"><span>Hao hụt ghi nhận</span><span>{{ $money($summary['waste']) }}</span></li>
                 <li class="list-group-item d-flex justify-content-between"><span>Chênh lệch kiểm kê</span><span class="{{ $summary['stocktake'] < 0 ? 'text-danger' : '' }}">{{ $money($summary['stocktake']) }}</span></li>
                 <li class="list-group-item d-flex justify-content-between fw-semibold"><span>Lợi nhuận gộp ước tính</span><span>{{ $money($summary['gross_profit']) }}</span></li>
@@ -117,7 +117,7 @@
             @else
             <div class="table-responsive">
                 <table class="table table-sm align-middle mb-0">
-                    <thead><tr><th class="ps-3">Món</th><th class="text-end">SL</th><th class="text-end pe-3">Tiền món</th></tr></thead>
+                    <thead><tr><th class="ps-3">Món</th><th class="text-end">SL</th><th class="text-end pe-3">Doanh thu (sau giảm giá)</th></tr></thead>
                     <tbody>
                     @foreach($products->take(20) as $product)
                         <tr><td class="ps-3"><span class="ops-dish align-items-center"><x-dish-thumb :product-id="$product['product_id']" size="sm" /><span>{{ $product['name'] }}</span></span></td><td class="text-end">{{ $product['quantity'] }}</td><td class="text-end pe-3">{{ $money($product['revenue']) }}</td></tr>

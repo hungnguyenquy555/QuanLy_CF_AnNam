@@ -47,6 +47,13 @@ return [
             'report' => false,
         ],
 
+        'offsite' => [
+            'driver' => 'local',
+            'root' => env('CAFE_BACKUP_OFFSITE_PATH', storage_path('app/offsite-not-configured')),
+            'throw' => true,
+            'report' => false,
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),

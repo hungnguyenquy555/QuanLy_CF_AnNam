@@ -244,6 +244,31 @@ Artisan::command('cafe:fill-menu-photos {--dry-run : Chỉ liệt kê, không l�
     return 0;
 })->purpose('Give every dish without a photo a matching bundled sample photo, and every category without an icon an emoji');
 
+Artisan::command('cafe:backup-key', function () {
+    $this->line('base64:'.base64_encode(random_bytes(32)));
+    $this->warn('Dán chuỗi trên vào CAFE_BACKUP_KEY trong app/.env và lưu thêm một bản ở nơi khác (ví dụ trình quản lý mật khẩu). Mất khóa là không khôi phục được.');
+})->purpose('Tạo khóa mã hóa bản sao lưu');
+
+Artisan::command('cafe:backup-decrypt {file : Tệp .sql.gz.enc} {--out= : Tệp .sql đầu ra}', function (string $file) {
+    $key = \App\Support\BackupVault::key();
+    if ($key === null || ! is_file($file)) {
+        $this->error($key === null ? 'Chưa đặt CAFE_BACKUP_KEY.' : 'Không thấy tệp '.$file);
+
+        return 1;
+    }
+    $out = $this->option('out') ?: preg_replace('/\.gz\.enc$/', '', $file).'.restored.sql';
+    try {
+        file_put_contents($out, \App\Support\BackupVault::decrypt(file_get_contents($file), $key));
+    } catch (\RuntimeException $exception) {
+        $this->error($exception->getMessage());
+
+        return 1;
+    }
+    $this->info('Đã giải mã: '.$out.' — nạp vào MySQL bằng: mysql -u <user> -p <database> < "'.$out.'"');
+
+    return 0;
+})->purpose('Giải mã một bản sao lưu để khôi phục');
+
 Schedule::command('cafe:backup --keep=30')
     ->dailyAt('02:30')
     ->timezone('Asia/Ho_Chi_Minh')

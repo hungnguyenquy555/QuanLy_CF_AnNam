@@ -8,7 +8,8 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Figures for the owner's overview page: revenue trend, best sellers, payment mix, busy hours and what is
- * happening on the floor right now. Revenue = completed orders' item total minus discount (same rule as reports);
+ * happening on the floor right now. Revenue = completed orders' item total minus discount, minus refunds that lower
+ * revenue on the day they were made (same rule as reports);
  * money collected = successful payments minus refunds. Orders from sample tables are always left out.
  */
 class DashboardStats
@@ -31,8 +32,22 @@ class DashboardStats
             ->whereBetween('completed_at', [$trendStart, $now->endOfDay()])->get(['id', 'discount_amount', 'completed_at']);
         $lines = DB::table('order_items as i')->join('order_batches as b', 'b.id', '=', 'i.order_batch_id')
             ->whereIn('b.order_id', $orders->pluck('id'))->where('b.status', 'confirmed')->where('i.status', '!=', 'cancelled')
-            ->get(['b.order_id', 'i.product_id', 'i.name_snapshot', 'i.quantity', 'i.line_total']);
+            ->get(['i.id', 'b.order_id', 'i.product_id', 'i.name_snapshot', 'i.quantity', 'i.line_total']);
         $grossByOrder = $lines->groupBy('order_id')->map(fn (Collection $rows) => (int) $rows->sum('line_total'));
+        $discountByOrder = $orders->pluck('discount_amount', 'id');
+        $shares = [];
+        foreach ($lines->groupBy('order_id') as $orderId => $rows) {
+            $shares += OrderLedger::allocateDiscount($rows, (int) $discountByOrder[$orderId]);
+        }
+        foreach ($lines as $line) {
+            $line->net = (int) $line->line_total - ($shares[$line->id] ?? 0);
+        }
+        // Same rule as the report: refunds that lower revenue count on the day they were made.
+        $revenueRefunds = DB::table('refunds as r')->join('orders as o', 'o.id', '=', 'r.order_id')
+            ->where('o.is_demo', false)->where('r.revenue_adjustment', '>', 0)
+            ->whereBetween('r.created_at', [$trendStart, $now->endOfDay()])->get(['r.revenue_adjustment', 'r.created_at'])
+            ->groupBy(fn ($refund) => CarbonImmutable::parse($refund->created_at)->toDateString())
+            ->map(fn (Collection $rows) => (int) $rows->sum('revenue_adjustment'));
         foreach ($orders as $order) {
             $order->revenue = max(0, ($grossByOrder[$order->id] ?? 0) - (int) $order->discount_amount);
             $order->at = CarbonImmutable::parse($order->completed_at);
@@ -42,7 +57,7 @@ class DashboardStats
         $trend = [];
         for ($day = $trendStart; $day <= $today; $day = $day->addDay()) {
             $dayOrders = $orders->where('day', $day->toDateString());
-            $trend[] = ['date' => $day, 'revenue' => (int) $dayOrders->sum('revenue'), 'orders' => $dayOrders->count()];
+            $trend[] = ['date' => $day, 'revenue' => (int) $dayOrders->sum('revenue') - ($revenueRefunds[$day->toDateString()] ?? 0), 'orders' => $dayOrders->count()];
         }
         $todayRow = $trend[count($trend) - 1];
         $yesterdayRow = $trend[count($trend) - 2];
@@ -53,7 +68,7 @@ class DashboardStats
         $top = $windowLines->groupBy('product_id')->map(fn (Collection $rows, $productId) => [
             'name' => $rows->first()->name_snapshot,
             'quantity' => (int) $rows->sum('quantity'),
-            'revenue' => (int) $rows->sum('line_total'),
+            'revenue' => (int) $rows->sum('net'),
             'image' => ProductImage::url($images[$productId] ?? null),
         ])->sortByDesc('quantity')->take(5)->values();
 

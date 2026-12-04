@@ -28,4 +28,21 @@ return [
 
     'demo_login' => (bool) env('CAFE_DEMO_LOGIN', false),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Backups (F07)
+    |--------------------------------------------------------------------------
+    |
+    | key: base64 of 32 random bytes (php artisan cafe:backup-key). Backups are
+    | encrypted with it. disk: a filesystem disk outside this computer that
+    | receives a copy, e.g. "offsite" (a synced cloud folder or USB drive set by
+    | CAFE_BACKUP_OFFSITE_PATH) or "s3".
+    |
+    */
+
+    'backup' => [
+        'key' => env('CAFE_BACKUP_KEY'),
+        'disk' => env('CAFE_BACKUP_DISK'),
+    ],
+
 ];

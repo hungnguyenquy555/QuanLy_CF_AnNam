@@ -3,6 +3,8 @@
 namespace App\Providers;
 
 use App\Support\ShopSettings;
+use Carbon\Carbon;
+use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\Paginator;
@@ -27,6 +29,9 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Paginator::useBootstrapFive();
+        // The interface is Vietnamese: relative times read "29 phút trước", not "29 minutes ago".
+        Carbon::setLocale('vi');
+        CarbonImmutable::setLocale('vi');
         $this->configureRateLimiting();
         View::composer('*', function ($view): void {
             $view->with('shop', ShopSettings::all());

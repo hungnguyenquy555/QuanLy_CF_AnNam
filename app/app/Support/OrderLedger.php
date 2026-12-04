@@ -27,7 +27,11 @@ class OrderLedger
     /**
      * Money summary of an order.
      *
-     * @return array{subtotal: int, discount: int, payable: int, paid: int, refunded: int, net_paid: int, outstanding: int, credit: int, status: string}
+     * "payable" is the billed total (subtotal − discount) and never changes after a refund. A refund first gives back
+     * money the guest paid beyond what they owe (credit); only the part above that is a revenue adjustment, which
+     * lowers what the guest owes ("revenue_refunds") so the order stays settled (BR-02).
+     *
+     * @return array{subtotal: int, discount: int, payable: int, revenue_refunds: int, paid: int, refunded: int, net_paid: int, outstanding: int, credit: int, status: string}
      */
     public static function summary(object $order): array
     {
@@ -37,9 +41,13 @@ class OrderLedger
         $discount = min((int) $order->discount_amount, $subtotal);
         $payable = $subtotal - $discount;
         $paid = (int) DB::table('payments')->where('order_id', $order->id)->where('status', 'succeeded')->sum('amount');
-        $refunded = (int) DB::table('refunds')->where('order_id', $order->id)->sum('amount');
+        $refunds = DB::table('refunds')->where('order_id', $order->id)
+            ->selectRaw('COALESCE(SUM(amount), 0) as amount, COALESCE(SUM(revenue_adjustment), 0) as adjustment')->first();
+        $refunded = (int) $refunds->amount;
+        $revenueRefunds = min((int) $refunds->adjustment, $payable);
+        $owed = $payable - $revenueRefunds;
         $netPaid = $paid - $refunded;
-        $outstanding = max(0, $payable - $netPaid);
+        $outstanding = max(0, $owed - $netPaid);
         $status = match (true) {
             $payable === 0 && $paid === 0 => 'none',
             $refunded > 0 && $netPaid <= 0 => 'refunded',
@@ -50,10 +58,42 @@ class OrderLedger
         };
 
         return [
-            'subtotal' => $subtotal, 'discount' => $discount, 'payable' => $payable, 'paid' => $paid,
-            'refunded' => $refunded, 'net_paid' => $netPaid, 'outstanding' => $outstanding,
-            'credit' => max(0, $netPaid - $payable), 'status' => $status,
+            'subtotal' => $subtotal, 'discount' => $discount, 'payable' => $payable, 'revenue_refunds' => $revenueRefunds,
+            'paid' => $paid, 'refunded' => $refunded, 'net_paid' => $netPaid, 'outstanding' => $outstanding,
+            'credit' => max(0, $netPaid - $owed), 'status' => $status,
         ];
+    }
+
+    /**
+     * Split an order-level discount over its lines in proportion to each line total (BR-02). Shares are whole VND;
+     * the rounding remainder goes to the lines with the largest fractional part (then the lowest id), so the shares
+     * always add up to exactly the discount.
+     *
+     * @param  iterable<object>  $lines  objects with id and line_total
+     * @return array<int, int> line id => discount share
+     */
+    public static function allocateDiscount(iterable $lines, int $discount): array
+    {
+        $lines = collect($lines)->sortBy('id')->values();
+        $total = (int) $lines->sum('line_total');
+        $discount = min(max(0, $discount), $total);
+        if ($discount === 0 || $total === 0) {
+            return $lines->mapWithKeys(fn ($line) => [(int) $line->id => 0])->all();
+        }
+        $shares = [];
+        $remainders = [];
+        foreach ($lines as $line) {
+            $exact = $discount * (int) $line->line_total;
+            $shares[(int) $line->id] = intdiv($exact, $total);
+            $remainders[(int) $line->id] = $exact % $total;
+        }
+        $left = $discount - array_sum($shares);
+        uksort($remainders, fn (int $a, int $b) => [$remainders[$b], $a] <=> [$remainders[$a], $b]);
+        foreach (array_slice(array_keys($remainders), 0, $left) as $id) {
+            $shares[$id]++;
+        }
+
+        return $shares;
     }
 
     /**

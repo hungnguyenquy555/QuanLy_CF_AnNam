@@ -19,6 +19,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -1054,6 +1055,79 @@ class CafeFlowTest extends TestCase
         $this->actingAs($owner->fresh())->get('/admin')->assertOk();
     }
 
+    /**
+     * Point mail at a configured Gmail account and collect each 6-digit code that would be emailed.
+     *
+     * @param  array<int, string>  $codes
+     */
+    private function captureEmailCodes(array &$codes): void
+    {
+        config(['mail.default' => 'smtp', 'mail.from.address' => 'annamcafe@gmail.com', 'mail.mailers.smtp.username' => 'annamcafe@gmail.com', 'mail.mailers.smtp.password' => 'app-password']);
+        Mail::shouldReceive('raw')->andReturnUsing(function (string $text) use (&$codes) {
+            preg_match('/\b(\d{6})\b/', $text, $matches);
+            $codes[] = $matches[1];
+
+            return null;
+        });
+    }
+
+    public function test_owner_verifies_email_before_using_one_time_email_codes_at_sign_in(): void
+    {
+        $sentCodes = [];
+        $this->captureEmailCodes($sentCodes);
+        $secret = Totp::generateSecret();
+        $owner = User::factory()->create(['role' => 'owner', 'email' => 'mail-owner@example.test', 'password' => 'correct-horse-battery']);
+        $owner->forceFill(['two_factor_secret' => Crypt::encryptString($secret), 'two_factor_confirmed_at' => now()])->save();
+
+        $this->actingAs($owner)->post('/account/two-factor/email', ['otp_email' => 'chuquan@gmail.com', 'current_password' => 'wrong', 'code' => Totp::code($secret, Totp::step())])->assertSessionHasErrors('current_password');
+        $this->actingAs($owner)->post('/account/two-factor/email', ['otp_email' => 'chuquan@gmail.com', 'current_password' => 'correct-horse-battery', 'code' => '000000'])->assertSessionHasErrors('code');
+        $this->actingAs($owner)->post('/account/two-factor/email', ['otp_email' => 'chuquan@gmail.com', 'current_password' => 'correct-horse-battery', 'code' => Totp::code($secret, Totp::step())])->assertSessionHas('success');
+        $this->assertNull($owner->fresh()->two_factor_email);
+        $this->post('/account/two-factor/email/verify', ['code' => '000000'])->assertSessionHasErrors('code');
+        $this->post('/account/two-factor/email/verify', ['code' => $sentCodes[0]])->assertSessionHas('success');
+        $this->assertSame('chuquan@gmail.com', $owner->fresh()->two_factor_email);
+        $this->get('/account/two-factor')->assertOk()->assertSee('chuquan@gmail.com')->assertDontSee('SMS');
+
+        $this->post('/logout');
+        $this->post('/login', ['email' => $owner->email, 'password' => 'correct-horse-battery'])->assertRedirect('/login/two-factor');
+        $this->get('/login/two-factor')->assertSee('ch•••@gmail.com');
+        $this->post('/login/two-factor/email')->assertSessionHas('success');
+        $this->post('/login/two-factor/email')->assertSessionHasErrors('code');
+        $this->post('/login/two-factor', ['code' => '000000'])->assertSessionHasErrors('code');
+        $this->post('/login/two-factor', ['code' => $sentCodes[1]])->assertRedirect('/staff');
+        $this->assertAuthenticatedAs($owner);
+        $this->post('/logout');
+        $this->post('/login', ['email' => $owner->email, 'password' => 'correct-horse-battery']);
+        $this->post('/login/two-factor', ['code' => $sentCodes[1]])->assertSessionHasErrors('code');
+        $this->assertGuest();
+    }
+
+    public function test_email_can_be_the_first_factor_setup_without_scanning_a_qr_code(): void
+    {
+        $owner = User::factory()->create(['role' => 'owner', 'password' => 'correct-horse-battery']);
+        $data = ['otp_email' => 'chuquan@gmail.com', 'current_password' => 'correct-horse-battery'];
+        config(['mail.default' => 'log']);
+        $this->actingAs($owner)->get('/account/two-factor')->assertOk()->assertSee('Máy chủ chưa có hộp thư gửi mã');
+        $this->post('/account/two-factor/email', $data)->assertSessionHasErrors('otp_email');
+        $this->assertNull($owner->fresh()->two_factor_confirmed_at);
+
+        $sentCodes = [];
+        $this->captureEmailCodes($sentCodes);
+        $this->post('/account/two-factor/email', $data)->assertSessionHas('success');
+        $this->assertNull($owner->fresh()->two_factor_confirmed_at);
+        $this->post('/account/two-factor/email/verify', ['code' => $sentCodes[0]])->assertSessionHas('recovery_codes');
+        $recoveryCodes = session('recovery_codes');
+        $this->assertCount(8, $recoveryCodes);
+        $this->assertNull($owner->fresh()->two_factor_secret);
+        $this->assertNotNull($owner->fresh()->two_factor_confirmed_at);
+        $this->post('/account/two-factor/email/remove', ['current_password' => $data['current_password'], 'code' => $recoveryCodes[0]])->assertSessionHasErrors('code');
+        $this->assertNotNull($owner->fresh()->two_factor_email);
+        $this->post('/logout');
+        $this->post('/login', ['email' => $owner->email, 'password' => $data['current_password']])->assertRedirect('/login/two-factor');
+        $this->post('/login/two-factor', ['code' => $recoveryCodes[1]])->assertRedirect('/staff');
+        $this->assertAuthenticatedAs($owner);
+    }
+
     public function test_daily_report_counts_real_sales_cost_and_exports_csv(): void
     {
         [$tableId, $productId] = $this->setupCafe();
@@ -1288,7 +1362,7 @@ class CafeFlowTest extends TestCase
 
         config(['cafe.demo_login' => true]);
         $this->get('/login')->assertOk()->assertSee('Đăng nhập nhanh để thử')
-            ->assertSee('/login/demo/owner', false)->assertSee('/login/demo/cashier', false)->assertSee('/login/demo/barista', false);
+            ->assertSee('/login/demo/cashier', false)->assertSee('/login/demo/barista', false);
         $this->post('/login/demo/manager')->assertNotFound();
 
         $this->post('/login/demo/barista')->assertRedirect('/staff/kitchen');
@@ -1310,10 +1384,29 @@ class CafeFlowTest extends TestCase
         $this->get('/admin')->assertForbidden();
         $this->post('/logout');
 
+        $this->post('/login/demo/owner')->assertRedirect('/login')->assertSessionHasErrors('email');
+        $this->assertGuest();
+        $this->assertDatabaseMissing('users', ['email' => 'admin@annam.local']);
+        $admin = User::factory()->create(['email' => 'admin@annam.local', 'role' => 'owner']);
+        $this->get('/login')->assertSee('/login/demo/owner', false);
         $this->post('/login/demo/owner')->assertRedirect('/staff');
-        $this->get('/staff')->assertOk()->assertSee('/staff/kitchen', false)->assertSee('/admin/settings', false);
-        $this->get('/staff/kitchen')->assertOk();
+        $this->assertAuthenticatedAs($admin);
         $this->post('/logout');
+        $admin->forceFill(['two_factor_secret' => Crypt::encryptString('JBSWY3DPEHPK3PXP'), 'two_factor_confirmed_at' => now()])->save();
+        $this->get('/login')->assertSee('/login/demo/owner', false);
+        $this->post('/login/demo/owner')->assertRedirect(route('two-factor.challenge'));
+        $this->assertGuest();
+
+        $this->artisan('cafe:reset-owner-2fa')
+            ->expectsQuestion('Mật khẩu mới', 'mat-khau-moi-rat-dai')
+            ->expectsQuestion('Nhập lại mật khẩu mới', 'mat-khau-moi-rat-dai')
+            ->assertSuccessful();
+        $this->assertNull($admin->fresh()->two_factor_confirmed_at);
+        $this->post('/login', ['email' => 'admin@annam.local', 'password' => 'mat-khau-moi-rat-dai'])->assertRedirect('/staff');
+        $this->get('/staff')->assertOk()->assertSee('/admin/settings', false);
+        $this->post('/logout');
+        $this->get('/login')->assertSee('/login/demo/owner', false);
+        $this->assertDatabaseMissing('users', ['email' => 'demo.chuquan@annam.test']);
 
         $this->post('/login/demo/barista')->assertRedirect('/staff/kitchen');
         $this->assertSame(1, DB::table('users')->where('email', 'demo.phache@annam.test')->count());
@@ -1321,6 +1414,10 @@ class CafeFlowTest extends TestCase
         DB::table('users')->where('email', 'demo.phache@annam.test')->update(['active' => false]);
         $this->post('/login/demo/barista')->assertRedirect('/login')->assertSessionHasErrors('email');
         $this->assertGuest();
+
+        $retired = User::factory()->create(['email' => StaffRoles::RETIRED_DEMO_OWNER, 'role' => 'owner']);
+        $this->artisan('cafe:retire-demo-owner')->assertSuccessful();
+        $this->assertDatabaseMissing('users', ['id' => $retired->id]);
 
         $this->assertTrue(StaffRoles::demoLoginEnabled());
         $this->app->detectEnvironment(fn (): string => 'production');

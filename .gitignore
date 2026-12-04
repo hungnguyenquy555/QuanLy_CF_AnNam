@@ -13,3 +13,5 @@
 *.log
 Thumbs.db
 .DS_Store
+*(1)*
+/_tep_trung/

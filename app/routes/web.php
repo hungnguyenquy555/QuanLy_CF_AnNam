@@ -24,9 +24,13 @@ Route::post('/login/demo/{role}', [DemoLoginController::class, 'store'])->middle
 Route::post('/logout', [CafeController::class, 'logout'])->middleware('auth');
 Route::get('/login/two-factor', [TwoFactorController::class, 'challengePage'])->name('two-factor.challenge');
 Route::post('/login/two-factor', [TwoFactorController::class, 'challenge'])->middleware('throttle:login');
+Route::post('/login/two-factor/email', [TwoFactorController::class, 'sendChallengeEmail'])->middleware('throttle:3,1')->name('two-factor.email');
 Route::get('/account/two-factor', [TwoFactorController::class, 'setupPage'])->middleware('auth')->name('account.two-factor');
 Route::post('/account/two-factor', [TwoFactorController::class, 'enable'])->middleware(['auth', 'throttle:5,1'])->name('account.two-factor.enable');
 Route::post('/account/two-factor/disable', [TwoFactorController::class, 'disable'])->middleware(['auth', 'throttle:5,1'])->name('account.two-factor.disable');
+Route::post('/account/two-factor/email', [TwoFactorController::class, 'sendEmailVerification'])->middleware(['auth', 'throttle:3,1'])->name('account.two-factor.email');
+Route::post('/account/two-factor/email/verify', [TwoFactorController::class, 'verifyEmail'])->middleware(['auth', 'throttle:5,1'])->name('account.two-factor.email.verify');
+Route::post('/account/two-factor/email/remove', [TwoFactorController::class, 'removeEmail'])->middleware(['auth', 'throttle:5,1'])->name('account.two-factor.email.remove');
 Route::get('/account/password', [CafeController::class, 'passwordPage'])->middleware('auth')->name('account.password');
 Route::post('/account/password', [CafeController::class, 'changePassword'])->middleware(['auth', 'throttle:5,1']);
 Route::get('/qr/{token}', [CafeController::class, 'menu'])->name('qr.menu');

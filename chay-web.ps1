@@ -1,0 +1,29 @@
+# Chay An Nam Cafe tren may nay de kiem tra bang trinh duyet: http://127.0.0.1:8001
+# Dung SQLite (app\database\database.sqlite) co du lieu mau. Khong dung MySQL that.
+$ErrorActionPreference = 'Continue'
+$app = Join-Path $PSScriptRoot 'app'
+$php = Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages') -Filter php.exe -Recurse -ErrorAction SilentlyContinue |
+    Where-Object FullName -Match 'PHP\.PHP\.8\.4_' | Select-Object -First 1 -ExpandProperty FullName
+if (-not $php) { $php = (Get-Command php -ErrorAction SilentlyContinue).Source }
+if (-not $php) { Write-Host 'Khong tim thay PHP 8.4.'; Read-Host 'Nhan Enter de dong'; exit 1 }
+Write-Host "PHP: $php"
+
+# Bat cac extension con thieu (pdo_sqlite, sqlite3, mbstring, openssl, fileinfo, bcmath) chi cho phien nay.
+$loaded = (& $php -m) | ForEach-Object { $_.Trim().ToLower() }
+$need = 'pdo_sqlite','sqlite3','mbstring','openssl','fileinfo','bcmath','curl' | Where-Object { $loaded -notcontains $_ }
+$iniDir = Join-Path $PSScriptRoot '.php-ini'
+New-Item -ItemType Directory -Force -Path $iniDir | Out-Null
+$ext = Join-Path (Split-Path -Parent $php) 'ext'
+$lines = @()
+if ($need.Count -gt 0) { $lines += "extension_dir=`"$ext`""; $need | ForEach-Object { $lines += "extension=$_" } }
+Set-Content -LiteralPath (Join-Path $iniDir 'an-nam.ini') -Value $lines -Encoding Ascii
+$env:PHP_INI_SCAN_DIR = $iniDir
+if ($need.Count -gt 0) { Write-Host ('Bat them extension: ' + ($need -join ', ')) }
+
+Set-Location -LiteralPath $app
+& $php artisan optimize:clear | Out-Null
+Write-Host ''
+Write-Host 'An Nam Cafe dang chay tai http://127.0.0.1:8001/login'
+Write-Host 'Tai khoan thu: owner@annam.test / thungan@annam.test / phache@annam.test - mat khau MatKhauThu-2026'
+Write-Host 'Dong cua so nay de tat may chu.'
+& $php artisan serve --host=127.0.0.1 --port=8001

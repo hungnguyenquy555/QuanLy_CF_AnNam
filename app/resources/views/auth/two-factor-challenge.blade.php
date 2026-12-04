@@ -29,7 +29,7 @@
             <div class="auth-heading">
                 <span class="badge text-bg-light border mb-2">Bước 2 / 2</span>
                 <h1>Nhập mã xác thực</h1>
-                <p>Mở ứng dụng xác thực trên điện thoại và nhập mã 6 số. Mất điện thoại? Nhập một mã khôi phục.</p>
+                <p>{{ $otpEmail ? 'Bấm gửi mã bên dưới rồi nhập mã 6 số nhận được. Bạn cũng có thể dùng ứng dụng xác thực hoặc mã khôi phục.' : 'Nhập mã từ ứng dụng xác thực hoặc mã khôi phục.' }}</p>
             </div>
 
             @if($errors->any())
@@ -49,6 +49,11 @@
                 </div>
                 <button type="submit" class="btn btn-primary w-100">Xác nhận</button>
             </form>
+            @if($otpEmail)
+                <form method="post" action="{{ route('two-factor.email') }}" class="mt-3">@csrf
+                    <button class="btn btn-outline-secondary w-100"><i class="bi bi-envelope me-1"></i>Gửi mã qua email {{ $otpEmail }}</button>
+                </form>
+            @endif
             <p class="small mt-3"><a href="{{ route('login') }}">← Đăng nhập bằng tài khoản khác</a></p>
         </div>
 

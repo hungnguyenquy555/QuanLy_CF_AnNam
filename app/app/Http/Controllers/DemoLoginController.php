@@ -20,7 +20,11 @@ class DemoLoginController extends Controller
     {
         abort_unless(StaffRoles::demoLoginEnabled() && isset(StaffRoles::DEMO_ACCOUNTS[$role]), 404);
         $account = StaffRoles::DEMO_ACCOUNTS[$role];
-        $user = User::query()->where('email', $account['email'])->first() ?? User::query()->forceCreate([
+        $user = User::query()->where('email', $account['email'])->first();
+        if (($account['existing'] ?? false) && ! $user) {
+            return redirect()->route('login')->withErrors(['email' => 'Hãy đăng nhập '.$account['email'].' bằng email và mật khẩu.']);
+        }
+        $user ??= User::query()->forceCreate([
             'name' => $account['name'],
             'email' => $account['email'],
             'password' => Hash::make(Str::random(48)),
@@ -31,6 +35,7 @@ class DemoLoginController extends Controller
             return redirect()->route('login')->withErrors(['email' => 'Tài khoản thử "'.$account['name'].'" đã bị khóa hoặc đổi vai trò.']);
         }
         if ($user->two_factor_confirmed_at !== null) {
+            $request->session()->forget(['two_factor.sms_code', 'two_factor.sms_sent_at']);
             $request->session()->put('two_factor.pending', ['id' => $user->id, 'expires' => now()->addMinutes(TwoFactorController::CHALLENGE_MINUTES)->timestamp]);
 
             return redirect()->route('two-factor.challenge');

@@ -38,6 +38,7 @@ class User extends Authenticatable
             'password' => 'hashed',
             'active' => 'boolean',
             'two_factor_confirmed_at' => 'datetime',
+            'two_factor_email_verified_at' => 'datetime',
         ];
     }
 }

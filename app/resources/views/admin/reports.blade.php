@@ -41,6 +41,28 @@
     <div class="stat"><span class="stat-label">Lợi nhuận gộp ước tính</span><span class="stat-value">{{ $money($summary['gross_profit']) }}</span><span class="stat-note">Doanh thu thuần − giá vốn − hao hụt</span></div>
 </div>
 
+@if(count($days) > 1)
+@php
+    $dn = count($days);
+    $dmax = max(array_map(fn ($d) => $d['gross'] - $d['discounts'], $days)) ?: 0;
+    $every = (int) ceil($dn / 12);
+    $dayPoints = collect($days)->map(fn ($d, $i) => [
+        'value' => $d['gross'] - $d['discounts'],
+        'tip' => \Carbon\Carbon::parse($d['date'])->format('d/m').' · '.$money($d['gross'] - $d['discounts']).' · '.$d['orders'].' đơn',
+        'axis' => ($dn - 1 - $i) % $every === 0 ? \Carbon\Carbon::parse($d['date'])->format('d/m') : null,
+        'label' => $dmax > 0 && ($d['gross'] - $d['discounts']) === $dmax ? ($dmax >= 1000000 ? rtrim(rtrim(number_format($dmax / 1000000, 1, ',', '.'), '0'), ',').' tr' : number_format($dmax / 1000, 0, ',', '.').'k') : null,
+        'strong' => $dmax > 0 && ($d['gross'] - $d['discounts']) === $dmax,
+    ])->all();
+@endphp
+<div class="card viz-card mb-4">
+    <div class="card-header d-flex justify-content-between align-items-baseline flex-wrap gap-2">
+        <h2 class="h6 mb-0"><i class="bi bi-bar-chart-line me-2"></i>Doanh thu theo ngày</h2>
+        <span class="small text-muted">Di chuột lên cột để xem số đơn · cột đậm là ngày cao nhất</span>
+    </div>
+    <div class="card-body"><x-bar-chart :points="$dayPoints" :width="1100" :height="240" label="Biểu đồ cột doanh thu thuần theo ngày"/></div>
+</div>
+@endif
+
 <div class="row g-4 mb-4">
     <div class="col-lg-5">
         <div class="card h-100">

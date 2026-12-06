@@ -124,9 +124,12 @@ final class ProductImportExportService
         $validCount = 0;
         $errorCount = 0;
 
-        foreach ($rawRows as $index => $raw) {
+        foreach (array_values($rawRows) as $index => $raw) {
             $rowNum = $index + 2;
             $errors = [];
+            if (! is_array($raw)) {
+                $raw = [];
+            }
 
             $sku = $this->catalogService->normalizeSku((string) ($raw['sku'] ?? ''));
             $name = trim((string) ($raw['name'] ?? ''));
@@ -436,12 +439,12 @@ final class ProductImportExportService
             $bom = $data['bomMap'][$pid] ?? ['available' => true, 'has_recipe' => false];
 
             $line = [
-                (string) ($product->sku ?: 'SP-'.$pid),
-                (string) $product->name,
-                (string) $product->category,
+                $this->safeCell((string) ($product->sku ?: 'SP-'.$pid)),
+                $this->safeCell((string) $product->name),
+                $this->safeCell((string) $product->category),
                 (string) (int) $product->price,
-                $status,
-                (string) ($product->station_code ?? ''),
+                $this->safeCell($status),
+                $this->safeCell((string) ($product->station_code ?? '')),
                 $bom['has_recipe'] ? ($bom['available'] ? 'Đủ nguyên liệu' : 'Thiếu nguyên liệu') : 'Chưa gắn công thức',
             ];
 
@@ -519,9 +522,11 @@ final class ProductImportExportService
         if (isset($xml->sheetData->row)) {
             foreach ($xml->sheetData->row as $row) {
                 $line = [];
+                $nextIdx = 0;
                 foreach ($row->c as $cell) {
                     $ref = (string) $cell['r'];
-                    $colIdx = $this->colIndexFromRef($ref);
+                    $colIdx = $ref !== '' ? $this->colIndexFromRef($ref) : $nextIdx;
+                    $nextIdx = $colIdx + 1;
                     $type = (string) $cell['t'];
                     $val = '';
                     if ($type === 's') {
@@ -546,6 +551,18 @@ final class ProductImportExportService
         }
 
         return $matrix;
+    }
+
+    /**
+     * Neutralise spreadsheet formula injection (CSV/XLSX) for user-entered text cells.
+     */
+    private function safeCell(string $value): string
+    {
+        if ($value !== '' && in_array($value[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+            return "'".$value;
+        }
+
+        return $value;
     }
 
     private function normalizeHeader(string $header): string

@@ -136,7 +136,7 @@ class D02_ProductController extends DomainController
             'price' => 'required|integer|min:0|max:100000000',
             'available' => 'required|boolean',
             'sold_out_reason' => 'nullable|string|max:255',
-            'sold_out_until' => 'nullable|string|max:40',
+            'sold_out_until' => 'nullable|date',
             'price_change_reason' => 'nullable|string|max:255',
             'effective_at' => 'nullable|date',
             'short_description' => 'nullable|string|max:255',
@@ -269,7 +269,7 @@ class D02_ProductController extends DomainController
         $data = $request->validate([
             'available' => 'required|boolean',
             'sold_out_reason' => 'nullable|string|max:255',
-            'sold_out_until' => 'nullable|string|max:40',
+            'sold_out_until' => 'nullable|date',
         ]);
 
         $this->catalogService->toggleAvailability(
@@ -380,13 +380,26 @@ class D02_ProductController extends DomainController
     {
         $this->requirePermission('catalog.edit');
         $data = $request->validate([
-            'ordered_ids' => 'required|array',
+            'ordered_ids' => 'required_without:positions|array',
             'ordered_ids.*' => 'integer',
+            'positions' => 'required_without:ordered_ids|array',
+            'positions.*' => 'nullable|integer|min:0|max:1000',
             'alt_texts' => 'nullable|array',
             'alt_texts.*' => 'nullable|string|max:160',
         ]);
 
-        $this->mediaService->reorderImages($id, $data['ordered_ids'], $data['alt_texts'] ?? []);
+        $orderedIds = $data['ordered_ids'] ?? [];
+        if ($orderedIds === [] && ! empty($data['positions'])) {
+            // Form-based ordering: positions[imageId] => desired position (stable on ties).
+            $positions = [];
+            foreach ($data['positions'] as $imageId => $position) {
+                $positions[] = ['id' => (int) $imageId, 'pos' => (int) ($position ?? 0)];
+            }
+            usort($positions, fn (array $a, array $b): int => [$a['pos'], $a['id']] <=> [$b['pos'], $b['id']]);
+            $orderedIds = array_column($positions, 'id');
+        }
+
+        $this->mediaService->reorderImages($id, $orderedIds, $data['alt_texts'] ?? []);
 
         return back()->with('success', 'Đã cập nhật thứ tự và mô tả ảnh.');
     }
@@ -599,8 +612,16 @@ class D02_ProductController extends DomainController
             $rawRows = $this->importExportService->parseUploadedFile($request->file('file'));
         } elseif (! empty($validated['rows_json'])) {
             $decoded = json_decode((string) $validated['rows_json'], true);
-            abort_unless(is_array($decoded), 422, 'Dữ liệu dòng import không hợp lệ.');
-            $rawRows = $decoded;
+            abort_unless(is_array($decoded) && array_is_list($decoded), 422, 'Dữ liệu dòng import không hợp lệ.');
+            foreach ($decoded as $row) {
+                abort_unless(is_array($row), 422, 'Dữ liệu dòng import không hợp lệ.');
+                $cleanRow = [];
+                foreach ($row as $column => $value) {
+                    abort_unless(is_string($column) && (is_scalar($value) || $value === null), 422, 'Dữ liệu dòng import không hợp lệ.');
+                    $cleanRow[$column] = (string) $value;
+                }
+                $rawRows[] = $cleanRow;
+            }
         } else {
             abort(422, 'Vui lòng tải tệp CSV/Excel hoặc thực hiện xem trước trước khi xác nhận.');
         }

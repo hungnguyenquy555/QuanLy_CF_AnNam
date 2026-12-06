@@ -450,6 +450,73 @@ class CategoryManagementTest extends TestCase
             ->assertStatus(422);
     }
 
+    public function test_d01_validation_messages_are_vietnamese(): void
+    {
+        $owner = $this->makeStaff('owner');
+
+        $this->actingAs($owner)
+            ->postJson('/mgmt/d01', [
+                'name' => str_repeat('A', 81),
+                'sort_order' => -1,
+                'image_alt' => str_repeat('x', 161),
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('errors.name.0', 'Tên danh mục không được vượt quá 80 ký tự.')
+            ->assertJsonPath('errors.sort_order.0', 'Thứ tự hiển thị không được nhỏ hơn 0.')
+            ->assertJsonPath('errors.image_alt.0', 'Mô tả ảnh (alt text) không được vượt quá 160 ký tự.');
+
+        $this->assertSame(0, DB::table('categories')->count());
+    }
+
+    public function test_d01_03_delete_blocked_by_legacy_product_label_and_hide_keeps_products(): void
+    {
+        $owner = $this->makeStaff('owner');
+        $catId = DB::table('categories')->insertGetId([
+            'name' => 'Bánh mì', 'code' => 'BREAD', 'slug' => 'banh-mi', 'sort_order' => 1, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $productId = DB::table('products')->insertGetId([
+            'name' => 'Bánh mì que',
+            'category' => 'Bánh mì',
+            'price' => 15000,
+            'available' => true,
+            'sort_order' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        // Sản phẩm cũ chỉ tham chiếu bằng nhãn tên vẫn chặn xóa.
+        $this->actingAs($owner)
+            ->postJson('/mgmt/d01/'.$catId.'/delete')
+            ->assertStatus(409);
+
+        // Ẩn danh mục: không xóa danh mục hay sản phẩm, vẫn ghi audit.
+        $this->actingAs($owner)
+            ->postJson('/mgmt/d01/'.$catId.'/toggle-active', ['active' => false])
+            ->assertOk()
+            ->assertJsonPath('data.active', false);
+
+        $this->assertDatabaseHas('categories', ['id' => $catId, 'active' => false]);
+        $this->assertDatabaseHas('products', ['id' => $productId, 'category' => 'Bánh mì']);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'category.visibility_changed', 'subject_id' => $catId]);
+    }
+
+    public function test_d01_edit_page_renders_and_missing_category_returns_404(): void
+    {
+        $manager = $this->makeStaff('manager');
+        $catId = DB::table('categories')->insertGetId([
+            'name' => 'Trà nóng', 'code' => 'HOT-TEA', 'slug' => 'tra-nong', 'sort_order' => 1, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->actingAs($manager)
+            ->get('/mgmt/d01/'.$catId.'/edit')
+            ->assertOk()
+            ->assertSee('Chỉnh sửa danh mục: Trà nóng')
+            ->assertSee(route('d01.update', $catId), false);
+
+        $this->actingAs($manager)->get('/mgmt/d01/999999/edit')->assertNotFound();
+        $this->actingAs($manager)->postJson('/mgmt/d01/999999/toggle-active')->assertNotFound();
+    }
+
     public function test_d01_rbac_server_side_allows_owner_and_manager_and_blocks_barista_waiter_accountant(): void
     {
         $owner = $this->makeStaff('owner');

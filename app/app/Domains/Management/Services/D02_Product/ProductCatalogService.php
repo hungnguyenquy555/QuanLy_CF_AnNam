@@ -579,24 +579,22 @@ final class ProductCatalogService
     public function deleteProduct(int $id, ?int $actorId = null): void
     {
         $actorId ??= Auth::guard('web')->id();
-        DB::transaction(function () use ($id, $actorId): void {
+        $filesToForget = DB::transaction(function () use ($id, $actorId): array {
             $product = DB::table('products')->where('id', $id)->lockForUpdate()->first();
             abort_unless($product !== null, 404, 'Không tìm thấy sản phẩm.');
 
             $hasOrders = DB::table('order_items')->where('product_id', $id)->exists();
             $hasCombos = DB::table('combo_items')->where('product_id', $id)->exists();
+            $hasPriceHistory = DB::table('product_price_histories')->where('product_id', $id)->exists();
             abort_if(
-                $hasOrders || $hasCombos,
+                $hasOrders || $hasCombos || $hasPriceHistory,
                 409,
-                'Sản phẩm đã có lịch sử đơn hàng hoặc nằm trong combo, không thể xóa cứng. Vui lòng dùng Ngừng kinh doanh.'
+                'Sản phẩm đã có lịch sử đơn hàng, lịch sử giá hoặc nằm trong combo, không thể xóa cứng. Vui lòng dùng Ngừng kinh doanh.'
             );
 
             $galleryPaths = DB::table('product_images')->where('product_id', $id)->pluck('path')->all();
             if ($product->image_path) {
                 $galleryPaths[] = $product->image_path;
-            }
-            foreach (array_unique($galleryPaths) as $path) {
-                ProductImage::forget($path);
             }
 
             DB::table('products')->where('id', $id)->delete();
@@ -612,7 +610,14 @@ final class ProductCatalogService
                 null,
                 $actorId
             );
+
+            return array_values(array_unique($galleryPaths));
         });
+
+        // Files are removed only after the DB delete has committed, so a rollback never loses images.
+        foreach ($filesToForget as $path) {
+            ProductImage::forget($path);
+        }
     }
 
     /**
@@ -687,11 +692,17 @@ final class ProductCatalogService
 
                 $mode = (string) ($row['price_mode'] ?? 'absolute');
                 if ($mode === 'delta') {
-                    $delta = (int) ($row['price_delta'] ?? 0);
+                    $deltaRaw = $row['price_delta'] ?? null;
+                    if ($deltaRaw === null || $deltaRaw === '') {
+                        $deltaRaw = $row['price'] ?? 0;
+                    }
+                    $delta = (int) $deltaRaw;
                     $price = (int) $product->price + $delta;
                     abort_if($price < 0, 422, 'Giá size sau chênh lệch không được âm.');
                 } else {
-                    $price = (int) ($row['price'] ?? 0);
+                    $rawPrice = $row['price'] ?? null;
+                    abort_if($rawPrice === null || $rawPrice === '', 422, 'Vui lòng nhập giá bán cho size '.$name.'.');
+                    $price = (int) $rawPrice;
                     abort_if($price < 0, 422, 'Giá size không được âm.');
                 }
 
@@ -1309,7 +1320,8 @@ final class ProductCatalogService
                 break;
 
             case 'adjust_price_fixed':
-                $newPrice = (int) ($input['price_value'] ?? -1);
+                $rawFixed = trim((string) ($input['price_value'] ?? ''));
+                $newPrice = preg_match('/^\d+$/', $rawFixed) ? (int) $rawFixed : -1;
                 if ($newPrice < 0 || $newPrice > 100000000) {
                     $base['valid'] = false;
                     $base['error'] = 'Giá mới không hợp lệ.';
@@ -1320,8 +1332,13 @@ final class ProductCatalogService
                 break;
 
             case 'adjust_price_delta':
-                $delta = (int) ($input['price_value'] ?? 0);
-                $newPrice = (int) $product->price + $delta;
+                $rawDelta = trim((string) ($input['price_value'] ?? ''));
+                if (! preg_match('/^-?\d+$/', $rawDelta)) {
+                    $base['valid'] = false;
+                    $base['error'] = 'Số tiền điều chỉnh phải là số nguyên VND.';
+                    break;
+                }
+                $newPrice = (int) $product->price + (int) $rawDelta;
                 if ($newPrice < 0 || $newPrice > 100000000) {
                     $base['valid'] = false;
                     $base['error'] = 'Giá sau điều chỉnh bị âm hoặc vượt giới hạn.';
@@ -1333,14 +1350,17 @@ final class ProductCatalogService
 
             case 'adjust_price_percent':
                 $pct = trim((string) ($input['price_value'] ?? '0'));
-                if (! is_numeric($pct)) {
+                if (! preg_match('/^-?\d{1,4}(\.\d{1,4})?$/', $pct)) {
                     $base['valid'] = false;
                     $base['error'] = 'Phần trăm điều chỉnh không hợp lệ.';
                     break;
                 }
                 $factor = bcadd('1', bcdiv($pct, '100', 6), 6);
-                $computed = bcmul((string) $product->price, $factor, 0);
-                $newPrice = (int) $computed;
+                $exact = bcmul((string) (int) $product->price, $factor, 6);
+                // Round half-up to whole VND (BR-02: integer VND, no float); negative results are rejected below.
+                $newPrice = bccomp($exact, '0', 6) >= 0
+                    ? (int) bcadd($exact, '0.5', 0)
+                    : (int) bcsub($exact, '0.5', 0);
                 if ($newPrice < 0 || $newPrice > 100000000) {
                     $base['valid'] = false;
                     $base['error'] = 'Giá sau phần trăm bị âm hoặc vượt giới hạn.';

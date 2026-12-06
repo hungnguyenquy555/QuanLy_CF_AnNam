@@ -113,6 +113,10 @@
                             <label class="form-label" for="sold_out_reason">Lý do tạm hết (nếu khóa)</label>
                             <input class="form-control" id="sold_out_reason" name="sold_out_reason" maxlength="255" value="{{ old('sold_out_reason', $product->sold_out_reason) }}">
                         </div>
+                        <div class="col-sm-6">
+                            <label class="form-label" for="sold_out_until">Tạm hết đến (nếu cần)</label>
+                            <input class="form-control" id="sold_out_until" name="sold_out_until" type="datetime-local" value="{{ old('sold_out_until', isset($saleHours['sold_out_until']) ? \Illuminate\Support\Str::replace(' ', 'T', (string) $saleHours['sold_out_until']) : '') }}">
+                        </div>
 
                         <div class="col-sm-4">
                             <label class="form-label" for="sort_order">Thứ tự</label>
@@ -281,15 +285,16 @@
                 @if($canEdit)
                     <form method="post" action="{{ route('d02.sizes.save', $product->id) }}" class="row g-2 align-items-end border-top pt-3">
                         @csrf
-                        <div class="col-sm-3"><label class="form-label small">Tên size mới</label><input class="form-control form-control-sm" name="sizes[0][name]" placeholder="L" required></div>
+                        <div class="col-sm-2"><label class="form-label small" for="new-size-name">Tên size mới</label><input class="form-control form-control-sm" id="new-size-name" name="sizes[0][name]" placeholder="L" required></div>
                         <div class="col-sm-3">
-                            <label class="form-label small">Cách tính</label>
-                            <select class="form-select form-select-sm" name="sizes[0][price_mode]">
+                            <label class="form-label small" for="new-size-mode">Cách tính</label>
+                            <select class="form-select form-select-sm" id="new-size-mode" name="sizes[0][price_mode]">
                                 <option value="absolute">Giá tuyệt đối</option>
                                 <option value="delta">Chênh lệch giá gốc</option>
                             </select>
                         </div>
-                        <div class="col-sm-3"><label class="form-label small">Giá / Chênh lệch</label><input class="form-control form-control-sm" name="sizes[0][price]" type="number" value="0"></div>
+                        <div class="col-sm-2"><label class="form-label small" for="new-size-price">Giá tuyệt đối</label><input class="form-control form-control-sm" id="new-size-price" name="sizes[0][price]" type="number" min="0" placeholder="{{ (int) $product->price }}"></div>
+                        <div class="col-sm-2"><label class="form-label small" for="new-size-delta">Chênh lệch (±)</label><input class="form-control form-control-sm" id="new-size-delta" name="sizes[0][price_delta]" type="number" placeholder="5000"></div>
                         <div class="col-sm-3 d-grid"><button class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> Thêm size</button></div>
                     </form>
                 @endif
@@ -345,6 +350,23 @@
                             </div>
                         @endforeach
                     </div>
+                    @if($canEdit && $images->count() > 0)
+                        <form method="post" action="{{ route('d02.images.reorder', $product->id) }}" class="mb-3 border-top pt-3">
+                            @csrf
+                            <div class="small fw-semibold mb-2">Sắp xếp thứ tự & alt text</div>
+                            @foreach($images as $img)
+                                <div class="row g-2 align-items-center mb-1">
+                                    <div class="col-3 col-sm-2">
+                                        <input class="form-control form-control-sm" type="number" min="0" max="1000" name="positions[{{ $img->id }}]" value="{{ $loop->iteration }}" aria-label="Vị trí ảnh {{ $loop->iteration }}">
+                                    </div>
+                                    <div class="col-9 col-sm-10">
+                                        <input class="form-control form-control-sm" name="alt_texts[{{ $img->id }}]" maxlength="160" value="{{ $img->alt_text }}" placeholder="Mô tả ảnh (alt)" aria-label="Alt ảnh {{ $loop->iteration }}">
+                                    </div>
+                                </div>
+                            @endforeach
+                            <button class="btn btn-sm btn-outline-primary mt-1">Lưu thứ tự ảnh</button>
+                        </form>
+                    @endif
                 @else
                     <p class="text-muted small">Chưa có ảnh trong bộ ảnh.</p>
                 @endif

@@ -199,6 +199,8 @@ class D01_CategoryController extends DomainController
             'channels' => ['nullable', 'array'],
             'channels.*' => ['string', Rule::in(array_keys(CategoryService::AVAILABLE_CHANNELS))],
         ], [
+            'channels.array' => 'Danh sách kênh bán hàng không hợp lệ.',
+            'channels.*.string' => 'Kênh bán hàng được chọn không hợp lệ.',
             'channels.*.in' => 'Kênh bán hàng được chọn không hợp lệ.',
         ])->validate();
 
@@ -225,6 +227,7 @@ class D01_CategoryController extends DomainController
         $data = Validator::make($request->all(), [
             'parent_id' => ['nullable', 'integer', 'exists:categories,id'],
         ], [
+            'parent_id.integer' => 'Danh mục cha không hợp lệ.',
             'parent_id.exists' => 'Danh mục cha được chọn không tồn tại.',
         ])->validate();
 
@@ -255,6 +258,8 @@ class D01_CategoryController extends DomainController
                 'ordered_ids.*' => ['integer', 'exists:categories,id'],
             ], [
                 'ordered_ids.required' => 'Vui lòng cung cấp danh sách thứ tự danh mục.',
+                'ordered_ids.array' => 'Danh sách thứ tự danh mục không hợp lệ.',
+                'ordered_ids.*.integer' => 'Mã danh mục trong danh sách thứ tự không hợp lệ.',
                 'ordered_ids.*.exists' => 'Có danh mục không tồn tại trong danh sách.',
             ])->validate();
 
@@ -267,6 +272,9 @@ class D01_CategoryController extends DomainController
                 'orders.required' => 'Vui lòng nhập thứ tự hiển thị cần lưu.',
                 'orders.*.integer' => 'Thứ tự hiển thị phải là số nguyên.',
                 'orders.*.min' => 'Thứ tự hiển thị không được nhỏ hơn 0.',
+                'orders.*.max' => 'Thứ tự hiển thị không được vượt quá 100000.',
+                'orders.*.required' => 'Vui lòng nhập thứ tự hiển thị cho từng danh mục.',
+                'orders.array' => 'Dữ liệu thứ tự hiển thị không hợp lệ.',
             ])->validate();
 
             $this->categories->reorder($data['orders'], asOrderedIds: false);
@@ -334,8 +342,29 @@ class D01_CategoryController extends DomainController
 
         $messages = [
             'name.required' => 'Vui lòng nhập tên danh mục.',
+            'name.string' => 'Tên danh mục không hợp lệ.',
+            'name.max' => 'Tên danh mục không được vượt quá 80 ký tự.',
             'name.unique' => 'Tên danh mục đã tồn tại.',
+            'code.string' => 'Mã danh mục không hợp lệ.',
+            'code.max' => 'Mã danh mục không được vượt quá 40 ký tự.',
             'code.unique' => 'Mã danh mục đã tồn tại.',
+            'slug.string' => 'Slug danh mục không hợp lệ.',
+            'slug.max' => 'Slug danh mục không được vượt quá 120 ký tự.',
+            'parent_id.integer' => 'Danh mục cha không hợp lệ.',
+            'icon.string' => 'Biểu tượng không hợp lệ.',
+            'icon.max' => 'Biểu tượng không được vượt quá 16 ký tự.',
+            'description.string' => 'Mô tả danh mục không hợp lệ.',
+            'description.max' => 'Mô tả danh mục không được vượt quá 255 ký tự.',
+            'image.uploaded' => 'Không tải được ảnh danh mục, vui lòng thử lại.',
+            'image_alt.string' => 'Mô tả ảnh không hợp lệ.',
+            'image_alt.max' => 'Mô tả ảnh (alt text) không được vượt quá 160 ký tự.',
+            'sort_order.integer' => 'Thứ tự hiển thị phải là số nguyên.',
+            'sort_order.min' => 'Thứ tự hiển thị không được nhỏ hơn 0.',
+            'sort_order.max' => 'Thứ tự hiển thị không được vượt quá 100000.',
+            'active.boolean' => 'Trạng thái hiển thị không hợp lệ.',
+            'is_featured.boolean' => 'Trạng thái nổi bật không hợp lệ.',
+            'channels.array' => 'Danh sách kênh bán hàng không hợp lệ.',
+            'channels.*.string' => 'Kênh bán hàng không hợp lệ.',
             'code.regex' => 'Mã danh mục chỉ gồm chữ, số, dấu gạch ngang (-) hoặc gạch dưới (_).',
             'slug.unique' => 'Slug danh mục đã tồn tại.',
             'slug.regex' => 'Slug danh mục chỉ gồm chữ thường không dấu, số và dấu gạch ngang (-).',

@@ -464,7 +464,6 @@ final class VoucherService
             );
 
             $attachments = $this->listAttachments($id);
-            DB::table('document_records')->where('file_path', 'd08://voucher-meta/'.$id)->delete();
             DB::table('finance_vouchers')->where('id', $id)->delete();
 
             AuditService::record(
@@ -930,38 +929,36 @@ final class VoucherService
         $today = now()->toDateString();
         $catNames = DB::table('finance_categories')->pluck('name', 'code');
 
-        return DB::table('document_records as d')
-            ->leftJoin('users as u', 'u.id', '=', 'd.uploaded_by')
-            ->select('d.*', 'u.name as creator_name')
-            ->where('d.file_path', 'like', 'd08://recurring/%')
-            ->orderByDesc('d.id')
+        return DB::table('finance_recurring_templates as r')
+            ->leftJoin('users as u', 'u.id', '=', 'r.created_by')
+            ->select('r.*', 'u.name as creator_name')
+            ->orderByDesc('r.id')
             ->get()
             ->map(function (object $row) use ($today, $catNames): object {
-                $meta = json_decode((string) ($row->structured_data ?? '{}'), true) ?: [];
-                $nextDue = (string) ($meta['next_due_date'] ?? $today);
-                $active = (bool) ($meta['active'] ?? true);
+                $nextDue = substr((string) $row->next_due_date, 0, 10);
+                $active = (bool) $row->active;
 
                 return (object) [
                     'id' => (int) $row->id,
-                    'code' => (string) ($meta['code'] ?? ('DK-'.$row->id)),
+                    'code' => (string) $row->code,
                     'title' => (string) $row->title,
-                    'direction' => (string) ($meta['direction'] ?? 'out'),
-                    'direction_label' => FinanceCategoryService::DIRECTIONS[$meta['direction'] ?? 'out'] ?? '',
-                    'category_code' => (string) ($meta['category_code'] ?? ''),
-                    'category_name' => (string) ($catNames[$meta['category_code'] ?? ''] ?? ($meta['category_code'] ?? '')),
-                    'amount' => (int) ($meta['amount'] ?? 0),
-                    'amount_formatted' => MoneyService::formatVnd((int) ($meta['amount'] ?? 0)),
-                    'fund' => (string) ($meta['fund'] ?? 'bank'),
-                    'fund_label' => self::FUNDS[$meta['fund'] ?? 'bank'] ?? '',
-                    'frequency' => (string) ($meta['frequency'] ?? 'monthly'),
-                    'frequency_label' => self::FREQUENCIES[$meta['frequency'] ?? 'monthly'] ?? '',
+                    'direction' => (string) $row->direction,
+                    'direction_label' => FinanceCategoryService::DIRECTIONS[$row->direction] ?? '',
+                    'category_code' => (string) $row->category_code,
+                    'category_name' => (string) ($catNames[$row->category_code] ?? $row->category_code),
+                    'amount' => (int) $row->amount,
+                    'amount_formatted' => MoneyService::formatVnd((int) $row->amount),
+                    'fund' => (string) $row->fund,
+                    'fund_label' => self::FUNDS[$row->fund] ?? '',
+                    'frequency' => (string) $row->frequency,
+                    'frequency_label' => self::FREQUENCIES[$row->frequency] ?? '',
                     'next_due_date' => $nextDue,
                     'is_due' => $active && $nextDue <= $today,
-                    'counterparty' => (string) ($meta['counterparty'] ?? ''),
-                    'description' => (string) ($meta['description'] ?? $row->title),
+                    'counterparty' => (string) ($row->counterparty ?? ''),
+                    'description' => (string) ($row->description ?? $row->title),
                     'active' => $active,
-                    'generated_count' => (int) ($meta['generated_count'] ?? 0),
-                    'last_generated_at' => $meta['last_generated_at'] ?? null,
+                    'generated_count' => (int) $row->generated_count,
+                    'last_generated_at' => $row->last_generated_at,
                     'creator_name' => $row->creator_name,
                 ];
             });
@@ -1010,16 +1007,21 @@ final class VoucherService
                 'last_generated_at' => null,
             ];
 
-            $id = (int) DB::table('document_records')->insertGetId([
-                'kind' => 'other',
+            $id = (int) DB::table('finance_recurring_templates')->insertGetId([
+                'code' => $code,
                 'title' => mb_substr($payload['title'], 0, 160),
-                'file_path' => 'd08://recurring/'.$code,
-                'mime_type' => 'application/json',
-                'status' => 'reviewed',
-                'structured_data' => json_encode($structured, JSON_UNESCAPED_UNICODE),
-                'uploaded_by' => (int) $actor->id,
-                'reviewed_by' => (int) $actor->id,
-                'reviewed_at' => now(),
+                'direction' => $payload['direction'],
+                'category_code' => $payload['category_code'],
+                'amount' => $payload['amount'],
+                'fund' => $payload['fund'],
+                'frequency' => $payload['frequency'],
+                'next_due_date' => $payload['next_due_date'],
+                'counterparty' => $payload['counterparty'] !== '' ? mb_substr($payload['counterparty'], 0, 120) : null,
+                'description' => $payload['description'] !== '' ? mb_substr($payload['description'], 0, 255) : null,
+                'active' => true,
+                'generated_count' => 0,
+                'branch_id' => $branchId,
+                'created_by' => (int) $actor->id,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
@@ -1060,19 +1062,12 @@ final class VoucherService
     public function toggleRecurring(int $id, object $actor): object
     {
         DB::transaction(function () use ($id, $actor): void {
-            $row = DB::table('document_records')
-                ->where('id', $id)
-                ->where('file_path', 'like', 'd08://recurring/%')
-                ->lockForUpdate()
-                ->first();
+            $row = DB::table('finance_recurring_templates')->where('id', $id)->lockForUpdate()->first();
             abort_unless($row !== null, 404, 'Không tìm thấy khoản định kỳ.');
 
-            $meta = json_decode((string) ($row->structured_data ?? '{}'), true) ?: [];
-            $nextActive = ! (bool) ($meta['active'] ?? true);
-            $meta['active'] = $nextActive;
-
-            DB::table('document_records')->where('id', $id)->update([
-                'structured_data' => json_encode($meta, JSON_UNESCAPED_UNICODE),
+            $nextActive = ! (bool) $row->active;
+            DB::table('finance_recurring_templates')->where('id', $id)->update([
+                'active' => $nextActive,
                 'updated_at' => now(),
             ]);
 
@@ -1095,17 +1090,12 @@ final class VoucherService
     public function generateRecurringDraft(int $id, object $actor, ?string $idempotencyKey = null): object
     {
         $execute = function () use ($id, $actor): array {
-            $row = DB::table('document_records')
-                ->where('id', $id)
-                ->where('file_path', 'like', 'd08://recurring/%')
-                ->lockForUpdate()
-                ->first();
+            $row = DB::table('finance_recurring_templates')->where('id', $id)->lockForUpdate()->first();
             abort_unless($row !== null, 404, 'Không tìm thấy khoản định kỳ.');
+            abort_unless((bool) $row->active, 409, 'Khoản định kỳ đang tạm ngưng.');
 
-            $meta = json_decode((string) ($row->structured_data ?? '{}'), true) ?: [];
-            abort_unless((bool) ($meta['active'] ?? true), 409, 'Khoản định kỳ đang tạm ngưng.');
-
-            $dueDate = (string) ($meta['next_due_date'] ?? now()->toDateString());
+            $meta = (array) $row;
+            $dueDate = substr((string) $row->next_due_date, 0, 10);
             $sourceKey = 'd08:rec:'.$id.':'.$dueDate;
 
             $existingId = DB::table('finance_vouchers')->where('source_key', $sourceKey)->value('id');
@@ -1152,11 +1142,10 @@ final class VoucherService
             ], (int) $actor->id);
 
             $meta['next_due_date'] = $this->advanceDate($dueDate, (string) ($meta['frequency'] ?? 'monthly'));
-            $meta['generated_count'] = (int) ($meta['generated_count'] ?? 0) + 1;
-            $meta['last_generated_at'] = now()->toIso8601String();
-
-            DB::table('document_records')->where('id', $id)->update([
-                'structured_data' => json_encode($meta, JSON_UNESCAPED_UNICODE),
+            DB::table('finance_recurring_templates')->where('id', $id)->update([
+                'next_due_date' => $meta['next_due_date'],
+                'generated_count' => (int) $row->generated_count + 1,
+                'last_generated_at' => now(),
                 'updated_at' => now(),
             ]);
 
@@ -1361,48 +1350,89 @@ final class VoucherService
             return [];
         }
 
-        $paths = array_map(fn (int $id): string => 'd08://voucher-meta/'.$id, $voucherIds);
-        $records = DB::table('document_records')
-            ->whereIn('file_path', $paths)
-            ->get(['file_path', 'structured_data']);
+        $columns = array_merge(array_keys(self::META_COLUMNS), self::META_INT_COLUMNS, self::META_TIMESTAMP_COLUMNS, ['recurring_template_id', 'extra']);
+        $rows = DB::table('finance_vouchers')->whereIn('id', $voucherIds)->get(array_merge(['id'], $columns));
 
         $map = [];
-        foreach ($records as $rec) {
-            $id = (int) substr((string) $rec->file_path, strlen('d08://voucher-meta/'));
-            $decoded = json_decode((string) ($rec->structured_data ?? '{}'), true);
-            $map[$id] = is_array($decoded) ? $decoded : [];
+        foreach ($rows as $row) {
+            $meta = json_decode((string) ($row->extra ?? '{}'), true) ?: [];
+            foreach (self::META_COLUMNS as $column => $length) {
+                if ($row->{$column} !== null && $row->{$column} !== '') {
+                    $meta[$column] = (string) $row->{$column};
+                }
+            }
+            foreach (self::META_INT_COLUMNS as $column) {
+                if ($row->{$column} !== null) {
+                    $meta[$column] = (int) $row->{$column};
+                }
+            }
+            foreach (self::META_TIMESTAMP_COLUMNS as $column) {
+                if ($row->{$column} !== null) {
+                    $meta[$column] = CarbonImmutable::parse((string) $row->{$column})->toIso8601String();
+                }
+            }
+            if ($row->recurring_template_id !== null) {
+                $meta['recurring_id'] = (int) $row->recurring_template_id;
+            }
+            foreach (['occurred_at', 'paid_at'] as $dateColumn) {
+                if (isset($meta[$dateColumn])) {
+                    $meta[$dateColumn] = substr($meta[$dateColumn], 0, 10);
+                }
+            }
+            $map[(int) $row->id] = $meta;
         }
 
         return $map;
     }
 
     /**
+     * Voucher metadata columns on finance_vouchers (chief contract D08, 2026-12-06) => max length.
+     *
+     * @var array<string, int>
+     */
+    private const META_COLUMNS = [
+        'voucher_code' => 40, 'nature' => 30, 'occurred_at' => 10, 'paid_at' => 10, 'counterparty' => 120,
+        'expense_period' => 30, 'invoice_no' => 60, 'campaign_code' => 60, 'equipment_name' => 120,
+        'shipping_scope' => 30, 'reason' => 255, 'reject_reason' => 255, 'reversal_mode' => 20,
+    ];
+
+    /**
+     * @var list<string>
+     */
+    private const META_INT_COLUMNS = ['branch_id', 'approved_by', 'rejected_by', 'reversal_of_id', 'reversed_by_id'];
+
+    /**
+     * @var list<string>
+     */
+    private const META_TIMESTAMP_COLUMNS = ['approved_at', 'rejected_at'];
+
+    /**
+     * Persist the full metadata of a voucher: known keys go to their columns, anything else to finance_vouchers.extra.
+     *
      * @param  array<string, mixed>  $meta
      */
     private function saveVoucherMeta(int $voucherId, string $voucherCode, array $meta, int $actorId): void
     {
-        $path = 'd08://voucher-meta/'.$voucherId;
-        $payload = [
-            'kind' => 'other',
-            'title' => mb_substr('Phiếu '.$voucherCode, 0, 160),
-            'mime_type' => 'application/json',
-            'status' => 'reviewed',
-            'structured_data' => json_encode($meta, JSON_UNESCAPED_UNICODE),
-            'updated_at' => now(),
-        ];
-
-        $existingId = DB::table('document_records')->where('file_path', $path)->value('id');
-        if ($existingId) {
-            DB::table('document_records')->where('id', $existingId)->update($payload);
-        } else {
-            DB::table('document_records')->insert($payload + [
-                'file_path' => $path,
-                'uploaded_by' => $actorId,
-                'reviewed_by' => $actorId,
-                'reviewed_at' => now(),
-                'created_at' => now(),
-            ]);
+        $meta['voucher_code'] ??= $voucherCode;
+        $update = ['updated_at' => now()];
+        foreach (self::META_COLUMNS as $column => $length) {
+            $value = $meta[$column] ?? null;
+            $update[$column] = $value === null || $value === '' ? null : mb_substr((string) $value, 0, $length);
+            unset($meta[$column]);
         }
+        foreach (self::META_INT_COLUMNS as $column) {
+            $update[$column] = isset($meta[$column]) && $meta[$column] !== '' ? (int) $meta[$column] : null;
+            unset($meta[$column]);
+        }
+        foreach (self::META_TIMESTAMP_COLUMNS as $column) {
+            $update[$column] = ! empty($meta[$column]) ? CarbonImmutable::parse((string) $meta[$column]) : null;
+            unset($meta[$column]);
+        }
+        $update['recurring_template_id'] = isset($meta['recurring_id']) ? (int) $meta['recurring_id'] : null;
+        unset($meta['recurring_id']);
+        $update['extra'] = $meta === [] ? null : json_encode($meta, JSON_UNESCAPED_UNICODE);
+
+        DB::table('finance_vouchers')->where('id', $voucherId)->update($update);
     }
 
     /**

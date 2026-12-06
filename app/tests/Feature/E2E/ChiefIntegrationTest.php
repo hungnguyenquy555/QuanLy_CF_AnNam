@@ -2,8 +2,10 @@
 
 namespace Tests\Feature\E2E;
 
+use App\Domains\Management\Services\D07_Payroll\PayrollRuleService;
 use App\Domains\Operations\Services\C04_Inventory\StocktakeScheduleService;
 use App\Domains\Shared\InventoryService;
+use App\Domains\Shared\RbacService;
 use App\Models\User;
 use App\Support\OrderLedger;
 use App\Support\Stock;
@@ -140,6 +142,63 @@ class ChiefIntegrationTest extends TestCase
         $this->actingAs($manager)->get('/ops/c04/stocktakes')->assertOk()->assertSee('Lịch kiểm kê định kỳ')->assertSee('Hằng tháng');
         $this->actingAs($manager)->postJson('/ops/c04/stocktake-schedules/'.$scheduleId.'/deactivate')->assertOk();
         $this->assertSame(0, $service->openDue(CarbonImmutable::parse('2027-01-15')));
+    }
+
+    public function test_d07_payroll_rules_and_period_entries_live_in_dedicated_tables(): void
+    {
+        $branchId = RbacService::defaultBranchId();
+        $owner = User::factory()->create(['role' => 'owner', 'branch_id' => $branchId, 'active' => true, 'two_factor_confirmed_at' => now()]);
+        $barista = User::factory()->create(['role' => 'barista', 'branch_id' => $branchId, 'active' => true]);
+        DB::table('employees')->insert(['user_id' => $barista->id, 'branch_id' => $branchId, 'code' => 'NV-CHIEF', 'full_name' => 'Pha chế Chief', 'department' => 'barista', 'employment_type' => 'full_time', 'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
+        $auditBefore = DB::table('audit_logs')->count();
+
+        $this->actingAs($owner)->postJson('/mgmt/d07/rules/rates', ['request_key' => (string) Str::uuid(), 'user_id' => $barista->id, 'pay_basis' => 'hourly', 'hourly_rate' => 30000, 'overtime_multiplier_pct' => 150, 'effective_date' => '2026-12-01'])->assertCreated();
+        $this->actingAs($owner)->postJson('/mgmt/d07/rules/rates', ['request_key' => (string) Str::uuid(), 'user_id' => $barista->id, 'pay_basis' => 'hourly', 'hourly_rate' => 50000, 'overtime_multiplier_pct' => 200, 'effective_date' => '2027-01-01'])->assertCreated();
+        $this->actingAs($owner)->postJson('/mgmt/d07/rules/bonuses', ['request_key' => (string) Str::uuid(), 'period' => '2026-12', 'branch_id' => $branchId, 'user_id' => $barista->id, 'amount' => 100000, 'reason' => 'Thưởng tháng 12'])->assertCreated();
+        $this->actingAs($owner)->postJson('/mgmt/d07/rules/advances', ['request_key' => (string) Str::uuid(), 'period' => '2026-12', 'branch_id' => $branchId, 'user_id' => $barista->id, 'amount' => 70000])->assertCreated();
+
+        $this->assertSame(2, DB::table('payroll_employee_rules')->where('scope', 'employee')->where('user_id', $barista->id)->count());
+        $this->assertDatabaseHas('payroll_period_entries', ['kind' => 'bonus', 'period' => '2026-12', 'user_id' => $barista->id, 'amount' => 100000, 'reason' => 'Thưởng tháng 12', 'status' => 'active']);
+        $this->assertSame(4, DB::table('audit_logs')->count() - $auditBefore, 'Mỗi thao tác vẫn ghi đúng một dòng audit.');
+
+        $rules = app(PayrollRuleService::class);
+        $this->assertSame(30000, $rules->resolveEffectiveRateForUser($barista->id, $branchId, '2026-12-31')['hourly_rate']);
+        $this->assertSame(50000, $rules->resolveEffectiveRateForUser($barista->id, $branchId, '2027-01-31')['hourly_rate']);
+        $this->assertSame(70000, $rules->advanceBalanceForUser($barista->id, $branchId, '2026-12')['remaining_advance']);
+
+        $bonusId = (int) DB::table('payroll_period_entries')->where('kind', 'bonus')->value('id');
+        $this->actingAs($owner)->postJson('/mgmt/d07/rules/entries/'.$bonusId.'/cancel', ['reason' => 'Nhập nhầm'])->assertOk();
+        $this->actingAs($owner)->postJson('/mgmt/d07/rules/entries/'.$bonusId.'/cancel', ['reason' => 'Lần hai'])->assertStatus(409);
+        $this->assertDatabaseHas('payroll_period_entries', ['id' => $bonusId, 'status' => 'cancelled', 'cancelled_by' => $owner->id]);
+        $this->assertCount(0, $rules->listPeriodEntries('2026-12', $branchId)['bonuses']);
+    }
+
+    public function test_d08_voucher_metadata_and_recurring_templates_use_real_columns(): void
+    {
+        $owner = User::factory()->create(['role' => 'owner', 'branch_id' => RbacService::defaultBranchId(), 'active' => true, 'two_factor_confirmed_at' => now()]);
+        $this->actingAs($owner)->postJson('/mgmt/d08/categories/seed-defaults')->assertOk();
+
+        $this->postJson('/mgmt/d08/vouchers', [
+            'direction' => 'out', 'category_code' => 'UTILITIES', 'amount' => 750000, 'fund' => 'bank',
+            'description' => 'Tiền điện tháng 12', 'counterparty' => 'EVN', 'invoice_no' => 'HD-001', 'occurred_at' => '2026-12-05', 'action' => 'post',
+        ])->assertSuccessful();
+        $voucher = DB::table('finance_vouchers')->orderByDesc('id')->first();
+        $this->assertSame('posted', $voucher->status);
+        $this->assertStringStartsWith('PC', (string) $voucher->voucher_code);
+        $this->assertSame(['EVN', 'HD-001', '2026-12-05'], [$voucher->counterparty, $voucher->invoice_no, substr((string) $voucher->occurred_at, 0, 10)]);
+        $this->assertSame((int) $owner->id, (int) $voucher->approved_by);
+        $this->assertSame(0, DB::table('document_records')->where('file_path', 'like', 'd08://%')->count());
+
+        $this->postJson('/mgmt/d08/recurring', [
+            'title' => 'Thuê mặt bằng', 'direction' => 'out', 'category_code' => 'RENT', 'amount' => 10000000, 'fund' => 'bank',
+            'frequency' => 'monthly', 'next_due_date' => now()->toDateString(),
+        ])->assertCreated();
+        $templateId = (int) DB::table('finance_recurring_templates')->value('id');
+        $this->postJson('/mgmt/d08/recurring/generate-due')->assertCreated();
+        $draft = DB::table('finance_vouchers')->where('recurring_template_id', $templateId)->first();
+        $this->assertSame('draft', $draft->status);
+        $this->assertSame(1, (int) DB::table('finance_recurring_templates')->where('id', $templateId)->value('generated_count'));
+        $this->assertSame(now()->addMonthNoOverflow()->toDateString(), substr((string) DB::table('finance_recurring_templates')->where('id', $templateId)->value('next_due_date'), 0, 10));
     }
 
     public function test_round_vnd_rounds_half_away_from_zero_without_float(): void

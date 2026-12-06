@@ -163,12 +163,34 @@ class PayrollRuleService
                 ]);
             }
 
-            $entryId = AuditService::record(
+            $entryId = (int) DB::table('payroll_employee_rules')->insertGetId([
+                'scope' => 'employee',
+                'branch_id' => $branchId,
+                'user_id' => $userId,
+                'employee_id' => DB::table('employees')->where('id', $staff->employee_id)->exists() ? (int) $staff->employee_id : null,
+                'pay_basis' => $payBasis,
+                'hourly_rate' => $hourlyRate,
+                'shift_rate' => $shiftRate,
+                'shift_rates' => json_encode($shiftRates),
+                'monthly_salary' => $monthlySalary,
+                'standard_days' => $standardDays,
+                'standard_hours' => $standardHours,
+                'monthly_proration' => $monthlyProration,
+                'overtime_multiplier_pct' => $otPct,
+                'effective_date' => $effectiveDate,
+                'note' => $note !== null ? mb_substr($note, 0, 255) : null,
+                'created_by' => $actorId,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            AuditService::record(
                 'd07.rate_rule_saved',
-                'employee',
-                (int) $staff->employee_id,
+                'payroll_employee_rule',
+                $entryId,
                 [
                     'user_id' => $userId,
+                    'employee_id' => (int) $staff->employee_id,
                     'pay_basis' => $payBasis,
                     'effective_date' => $effectiveDate,
                     'overtime_multiplier_pct' => $otPct,
@@ -246,10 +268,23 @@ class PayrollRuleService
                 'effective_date' => $effectiveDate,
             ];
 
-            $entryId = AuditService::record(
+            $entryId = (int) DB::table('payroll_employee_rules')->insertGetId([
+                'scope' => 'branch',
+                'branch_id' => $branchId,
+                'overtime_multiplier_pct' => $otPct,
+                'standard_days' => $standardDays,
+                'standard_hours' => $standardHours,
+                'deduction_cap_pct' => $deductionCapPct,
+                'effective_date' => $effectiveDate,
+                'created_by' => $actorId,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            AuditService::record(
                 'd07.overtime_policy_saved',
-                'payroll_policy',
-                $branchId,
+                'payroll_employee_rule',
+                $entryId,
                 ['effective_date' => $effectiveDate, 'overtime_multiplier_pct' => $otPct],
                 null,
                 $snapshot,
@@ -303,10 +338,12 @@ class PayrollRuleService
                 'note' => $note,
             ];
 
-            $entryId = AuditService::record(
+            $entryId = $this->storeEntry('allowance', $snapshot, $actorId);
+
+            AuditService::record(
                 'd07.allowance_saved',
-                'payroll_allowance',
-                $userId ?? $branchId,
+                'payroll_period_entry',
+                $entryId,
                 ['period' => $period, 'allowance_type' => $allowanceType, 'amount' => $amount, 'min_shifts' => $minShifts],
                 null,
                 $snapshot,
@@ -381,10 +418,12 @@ class PayrollRuleService
                 'approved_by_name' => $approverName,
             ];
 
-            $entryId = AuditService::record(
+            $entryId = $this->storeEntry('bonus', $snapshot, $actorId);
+
+            AuditService::record(
                 'd07.bonus_saved',
-                'payroll_bonus',
-                $userId,
+                'payroll_period_entry',
+                $entryId,
                 ['period' => $basePeriod, 'amount' => $amount, 'approved_by' => $approvedBy],
                 null,
                 $snapshot,
@@ -449,7 +488,7 @@ class PayrollRuleService
             abort_if($effectiveCap < 1 || $effectiveCap > 100, 422, 'Giới hạn trần khấu trừ (%) phải từ 1 đến 100.');
 
             // Kiểm tra trần khấu trừ so với thu nhập ước tính/mức lương nền nếu có số tham chiếu > 0
-            $existingTotal = $this->sumUserPeriodEntries('d07.deduction_saved', $basePeriod, $branchId, $userId);
+            $existingTotal = $this->sumUserPeriodEntries('deduction', $basePeriod, $branchId, $userId);
             $referenceBase = $estimatedGrossForCheck ?? ((int) $staff->monthly_salary > 0 ? (int) $staff->monthly_salary : null);
             if ($referenceBase !== null && $referenceBase > 0) {
                 $maxAllowed = InventoryService::roundVnd(bcdiv(bcmul((string) $referenceBase, (string) $effectiveCap, 4), '100', 4));
@@ -474,10 +513,12 @@ class PayrollRuleService
                 'approved_by_name' => $approverName,
             ];
 
-            $entryId = AuditService::record(
+            $entryId = $this->storeEntry('deduction', $snapshot, $actorId);
+
+            AuditService::record(
                 'd07.deduction_saved',
-                'payroll_deduction',
-                $userId,
+                'payroll_period_entry',
+                $entryId,
                 ['period' => $basePeriod, 'amount' => $amount, 'max_percent_cap' => $effectiveCap, 'approved_by' => $approvedBy],
                 null,
                 $snapshot,
@@ -543,10 +584,12 @@ class PayrollRuleService
                 'advanced_at' => (string) ($data['advanced_at'] ?? now()->toDateString()),
             ];
 
-            $entryId = AuditService::record(
+            $entryId = $this->storeEntry('advance', $snapshot, $actorId);
+
+            AuditService::record(
                 'd07.advance_saved',
-                'payroll_advance',
-                $userId,
+                'payroll_period_entry',
+                $entryId,
                 ['period' => $basePeriod, 'amount' => $amount],
                 null,
                 $snapshot,
@@ -612,10 +655,12 @@ class PayrollRuleService
                 'note' => $note,
             ];
 
-            $entryId = AuditService::record(
+            $entryId = $this->storeEntry('tip_pool', $snapshot, $actorId);
+
+            AuditService::record(
                 'd07.tip_pool_saved',
-                'payroll_tip_pool',
-                $branchId,
+                'payroll_period_entry',
+                $entryId,
                 ['period' => $basePeriod, 'total_amount' => $totalAmount, 'distribution_rule' => $rule],
                 null,
                 $snapshot,
@@ -653,44 +698,37 @@ class PayrollRuleService
     }
 
     /**
-     * Hủy hiệu lực một khoản phụ cấp/thưởng/khấu trừ/tạm ứng/tip chưa khóa bằng chứng từ bù (không xóa audit_logs).
+     * Hủy hiệu lực một khoản phụ cấp/thưởng/khấu trừ/tạm ứng/tip bằng trạng thái `cancelled` (không xóa dòng, có audit).
      */
     public function cancelRuleEntry(int $entryId, ?string $reason, int $actorId): void
     {
         DB::transaction(function () use ($entryId, $reason, $actorId): void {
-            $log = DB::table('audit_logs')->where('id', $entryId)->first();
-            abort_unless($log !== null, 404, 'Không tìm thấy khoản quy tắc lương cần hủy.');
-            abort_unless(
-                in_array($log->action, [
-                    'd07.allowance_saved',
-                    'd07.bonus_saved',
-                    'd07.deduction_saved',
-                    'd07.advance_saved',
-                    'd07.tip_pool_saved',
-                ], true),
-                422,
-                'Không thể hủy loại bản ghi này.'
-            );
+            $entry = DB::table('payroll_period_entries')->where('id', $entryId)->lockForUpdate()->first();
+            abort_unless($entry !== null, 404, 'Không tìm thấy khoản quy tắc lương cần hủy.');
 
-            if ($log->branch_id !== null) {
-                RbacService::requireBranchAccess((int) $log->branch_id);
+            if ($entry->branch_id !== null) {
+                RbacService::requireBranchAccess((int) $entry->branch_id);
             }
+            abort_if($entry->status === 'cancelled', 409, 'Khoản quy tắc này đã được hủy trước đó.');
 
-            $alreadyCancelled = DB::table('audit_logs')
-                ->where('action', 'd07.entry_cancelled')
-                ->where('subject_id', $entryId)
-                ->exists();
-            abort_if($alreadyCancelled, 409, 'Khoản quy tắc này đã được hủy trước đó.');
+            $cleanReason = $reason !== null && trim($reason) !== '' ? trim($reason) : 'Hủy khoản quy tắc trước khi chốt bảng lương';
+            DB::table('payroll_period_entries')->where('id', $entryId)->update([
+                'status' => 'cancelled',
+                'cancelled_by' => $actorId,
+                'cancelled_at' => now(),
+                'cancel_reason' => mb_substr($cleanReason, 0, 255),
+                'updated_at' => now(),
+            ]);
 
             AuditService::record(
                 'd07.entry_cancelled',
-                'payroll_entry',
+                'payroll_period_entry',
                 $entryId,
-                ['cancelled_action' => $log->action],
+                ['cancelled_action' => 'd07.'.$entry->kind.'_saved'],
                 ['active' => true],
                 ['active' => false],
-                $reason !== null && trim($reason) !== '' ? trim($reason) : 'Hủy khoản quy tắc trước khi chốt bảng lương',
-                $log->branch_id !== null ? (int) $log->branch_id : null,
+                $cleanReason,
+                $entry->branch_id !== null ? (int) $entry->branch_id : null,
                 $actorId
             );
         }, 3);
@@ -706,50 +744,29 @@ class PayrollRuleService
         $employee = DB::table('employees')->where('user_id', $userId)->first();
         $policy = $this->resolveBranchPolicy($branchId, $asOfDate);
 
-        $logs = DB::table('audit_logs')
-            ->where('action', 'd07.rate_rule_saved')
+        $rule = DB::table('payroll_employee_rules')
+            ->where('scope', 'employee')
             ->where('branch_id', $branchId)
+            ->where('user_id', $userId)
+            ->where('effective_date', '<=', $asOfDate)
+            ->orderByDesc('effective_date')
             ->orderByDesc('id')
-            ->get();
+            ->first();
 
-        $candidates = [];
-        foreach ($logs as $log) {
-            $data = json_decode((string) ($log->after_snapshot ?? '{}'), true);
-            if (! is_array($data) || (int) ($data['user_id'] ?? 0) !== $userId) {
-                continue;
-            }
-            $effDate = (string) ($data['effective_date'] ?? '1970-01-01');
-            if ($effDate <= $asOfDate) {
-                $candidates[] = [
-                    'entry_id' => (int) $log->id,
-                    'effective_date' => $effDate,
-                    'data' => $data,
-                ];
-            }
-        }
-
-        if ($candidates !== []) {
-            usort($candidates, static function (array $a, array $b): int {
-                $cmp = strcmp($b['effective_date'], $a['effective_date']);
-
-                return $cmp !== 0 ? $cmp : ($b['entry_id'] <=> $a['entry_id']);
-            });
-
-            $chosen = $candidates[0]['data'];
-
+        if ($rule !== null) {
             return [
-                'entry_id' => $candidates[0]['entry_id'],
+                'entry_id' => (int) $rule->id,
                 'user_id' => $userId,
-                'pay_basis' => (string) ($chosen['pay_basis'] ?? 'hourly'),
-                'hourly_rate' => (int) ($chosen['hourly_rate'] ?? 0),
-                'shift_rate' => (int) ($chosen['shift_rate'] ?? 0),
-                'shift_rates' => is_array($chosen['shift_rates'] ?? null) ? $chosen['shift_rates'] : [],
-                'monthly_salary' => (int) ($chosen['monthly_salary'] ?? 0),
-                'standard_days' => (int) ($chosen['standard_days'] ?? $policy['standard_days']),
-                'standard_hours' => (int) ($chosen['standard_hours'] ?? $policy['standard_hours']),
-                'monthly_proration' => (string) ($chosen['monthly_proration'] ?? 'days'),
-                'overtime_multiplier_pct' => (int) ($chosen['overtime_multiplier_pct'] ?? $policy['overtime_multiplier_pct']),
-                'effective_date' => (string) ($chosen['effective_date'] ?? $asOfDate),
+                'pay_basis' => (string) ($rule->pay_basis ?? 'hourly'),
+                'hourly_rate' => (int) $rule->hourly_rate,
+                'shift_rate' => (int) $rule->shift_rate,
+                'shift_rates' => json_decode((string) ($rule->shift_rates ?? '[]'), true) ?: [],
+                'monthly_salary' => (int) $rule->monthly_salary,
+                'standard_days' => (int) ($rule->standard_days ?? $policy['standard_days']),
+                'standard_hours' => (int) ($rule->standard_hours ?? $policy['standard_hours']),
+                'monthly_proration' => (string) ($rule->monthly_proration ?? 'days'),
+                'overtime_multiplier_pct' => (int) ($rule->overtime_multiplier_pct ?? $policy['overtime_multiplier_pct']),
+                'effective_date' => substr((string) $rule->effective_date, 0, 10),
             ];
         }
 
@@ -784,38 +801,21 @@ class PayrollRuleService
      */
     public function resolveBranchPolicy(int $branchId, string $asOfDate): array
     {
-        $logs = DB::table('audit_logs')
-            ->where('action', 'd07.overtime_policy_saved')
+        $policy = DB::table('payroll_employee_rules')
+            ->where('scope', 'branch')
             ->where('branch_id', $branchId)
+            ->where('effective_date', '<=', $asOfDate)
+            ->orderByDesc('effective_date')
             ->orderByDesc('id')
-            ->get();
+            ->first();
 
-        $candidates = [];
-        foreach ($logs as $log) {
-            $data = json_decode((string) ($log->after_snapshot ?? '{}'), true);
-            if (! is_array($data)) {
-                continue;
-            }
-            $effDate = (string) ($data['effective_date'] ?? '1970-01-01');
-            if ($effDate <= $asOfDate) {
-                $candidates[] = ['id' => (int) $log->id, 'effective_date' => $effDate, 'data' => $data];
-            }
-        }
-
-        if ($candidates !== []) {
-            usort($candidates, static function (array $a, array $b): int {
-                $cmp = strcmp($b['effective_date'], $a['effective_date']);
-
-                return $cmp !== 0 ? $cmp : ($b['id'] <=> $a['id']);
-            });
-            $top = $candidates[0]['data'];
-
+        if ($policy !== null) {
             return [
-                'overtime_multiplier_pct' => (int) ($top['overtime_multiplier_pct'] ?? self::DEFAULT_OVERTIME_MULTIPLIER_PCT),
-                'standard_days' => (int) ($top['standard_days'] ?? self::DEFAULT_STANDARD_DAYS),
-                'standard_hours' => (int) ($top['standard_hours'] ?? self::DEFAULT_STANDARD_HOURS),
-                'deduction_cap_pct' => (int) ($top['deduction_cap_pct'] ?? self::DEFAULT_DEDUCTION_CAP_PCT),
-                'effective_date' => (string) ($top['effective_date'] ?? $asOfDate),
+                'overtime_multiplier_pct' => (int) ($policy->overtime_multiplier_pct ?? self::DEFAULT_OVERTIME_MULTIPLIER_PCT),
+                'standard_days' => (int) ($policy->standard_days ?? self::DEFAULT_STANDARD_DAYS),
+                'standard_hours' => (int) ($policy->standard_hours ?? self::DEFAULT_STANDARD_HOURS),
+                'deduction_cap_pct' => (int) ($policy->deduction_cap_pct ?? self::DEFAULT_DEDUCTION_CAP_PCT),
+                'effective_date' => substr((string) $policy->effective_date, 0, 10),
             ];
         }
 
@@ -842,65 +842,64 @@ class PayrollRuleService
      */
     public function listPeriodEntries(string $basePeriod, int $branchId): array
     {
-        $cancelledIds = DB::table('audit_logs')
-            ->where('action', 'd07.entry_cancelled')
-            ->pluck('subject_id')
-            ->map(fn ($id): int => (int) $id)
-            ->all();
-        $cancelledMap = array_flip($cancelledIds);
-
         $usersById = DB::table('users as u')
             ->leftJoin('employees as e', 'e.user_id', '=', 'u.id')
             ->select(['u.id', 'u.name', 'e.code as employee_code', 'e.full_name'])
             ->get()
             ->keyBy('id');
 
-        $fetch = function (string $action, ?callable $periodFilter = null) use ($branchId, $cancelledMap, $usersById): Collection {
-            $logs = DB::table('audit_logs')
-                ->where('action', $action)
-                ->where('branch_id', $branchId)
-                ->orderByDesc('id')
-                ->get();
+        $decorate = function (array $data, int $entryId, mixed $createdAt) use ($usersById): object {
+            $uid = isset($data['user_id']) && $data['user_id'] !== null ? (int) $data['user_id'] : null;
+            $uObj = $uid !== null ? $usersById->get($uid) : null;
 
-            $items = [];
-            foreach ($logs as $log) {
-                if (isset($cancelledMap[(int) $log->id])) {
-                    continue;
-                }
-                $data = json_decode((string) ($log->after_snapshot ?? '{}'), true);
-                if (! is_array($data)) {
-                    continue;
-                }
-                if ($periodFilter !== null && ! $periodFilter($data)) {
-                    continue;
-                }
-                $uid = isset($data['user_id']) && $data['user_id'] !== null ? (int) $data['user_id'] : null;
-                $uObj = $uid !== null ? $usersById->get($uid) : null;
-                $items[] = (object) ($data + [
-                    'entry_id' => (int) $log->id,
-                    'created_at' => $log->created_at,
-                    'user_display_name' => $uObj ? ($uObj->full_name ?: $uObj->name) : ($uid ? 'NV#'.$uid : 'Toàn cơ sở'),
-                    'employee_code' => $uObj->employee_code ?? null,
-                ]);
-            }
-
-            return collect($items);
+            return (object) ($data + [
+                'entry_id' => $entryId,
+                'created_at' => $createdAt,
+                'user_display_name' => $uObj ? ($uObj->full_name ?: $uObj->name) : ($uid ? 'NV#'.$uid : 'Toàn cơ sở'),
+                'employee_code' => $uObj->employee_code ?? null,
+            ]);
         };
 
-        $rates = $fetch('d07.rate_rule_saved');
-        $allowances = $fetch('d07.allowance_saved', static fn (array $d): bool => ($d['period'] ?? '') === $basePeriod || ($d['period'] ?? '') === 'all');
-        $bonuses = $fetch('d07.bonus_saved', static fn (array $d): bool => ($d['period'] ?? '') === $basePeriod);
-        $deductions = $fetch('d07.deduction_saved', static fn (array $d): bool => ($d['period'] ?? '') === $basePeriod);
-        $advances = $fetch('d07.advance_saved', static fn (array $d): bool => ($d['period'] ?? '') <= $basePeriod);
-        $tipPools = $fetch('d07.tip_pool_saved', static fn (array $d): bool => ($d['period'] ?? '') === $basePeriod);
+        $rates = DB::table('payroll_employee_rules')
+            ->where('scope', 'employee')
+            ->where('branch_id', $branchId)
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn (object $rule): object => $decorate([
+                'user_id' => (int) $rule->user_id,
+                'employee_id' => $rule->employee_id !== null ? (int) $rule->employee_id : null,
+                'branch_id' => (int) $rule->branch_id,
+                'pay_basis' => (string) $rule->pay_basis,
+                'hourly_rate' => (int) $rule->hourly_rate,
+                'shift_rate' => (int) $rule->shift_rate,
+                'shift_rates' => json_decode((string) ($rule->shift_rates ?? '[]'), true) ?: [],
+                'monthly_salary' => (int) $rule->monthly_salary,
+                'standard_days' => (int) $rule->standard_days,
+                'standard_hours' => (int) $rule->standard_hours,
+                'monthly_proration' => (string) $rule->monthly_proration,
+                'overtime_multiplier_pct' => (int) $rule->overtime_multiplier_pct,
+                'effective_date' => substr((string) $rule->effective_date, 0, 10),
+                'note' => $rule->note,
+            ], (int) $rule->id, $rule->created_at));
+
+        $fetch = function (string $kind, callable $periodScope) use ($branchId, $decorate): Collection {
+            $query = DB::table('payroll_period_entries')
+                ->where('kind', $kind)
+                ->where('branch_id', $branchId)
+                ->where('status', 'active')
+                ->orderByDesc('id');
+            $periodScope($query);
+
+            return $query->get()->map(fn (object $entry): object => $decorate(self::entryToArray($entry), (int) $entry->id, $entry->created_at));
+        };
 
         return [
             'rates' => $rates,
-            'allowances' => $allowances,
-            'bonuses' => $bonuses,
-            'deductions' => $deductions,
-            'advances' => $advances,
-            'tip_pools' => $tipPools,
+            'allowances' => $fetch('allowance', fn ($query) => $query->whereIn('period', [$basePeriod, 'all'])),
+            'bonuses' => $fetch('bonus', fn ($query) => $query->where('period', $basePeriod)),
+            'deductions' => $fetch('deduction', fn ($query) => $query->where('period', $basePeriod)),
+            'advances' => $fetch('advance', fn ($query) => $query->where('period', '<=', $basePeriod)),
+            'tip_pools' => $fetch('tip_pool', fn ($query) => $query->where('period', $basePeriod)),
         ];
     }
 
@@ -911,32 +910,13 @@ class PayrollRuleService
      */
     public function advanceBalanceForUser(int $userId, int $branchId, string $upToBasePeriod): array
     {
-        $cancelledIds = DB::table('audit_logs')
-            ->where('action', 'd07.entry_cancelled')
-            ->pluck('subject_id')
-            ->map(fn ($id): int => (int) $id)
-            ->all();
-        $cancelledMap = array_flip($cancelledIds);
-
-        $advLogs = DB::table('audit_logs')
-            ->where('action', 'd07.advance_saved')
+        $totalAdvanced = (int) DB::table('payroll_period_entries')
+            ->where('kind', 'advance')
+            ->where('status', 'active')
             ->where('branch_id', $branchId)
-            ->where('subject_id', $userId)
-            ->get();
-
-        $totalAdvanced = 0;
-        foreach ($advLogs as $log) {
-            if (isset($cancelledMap[(int) $log->id])) {
-                continue;
-            }
-            $data = json_decode((string) ($log->after_snapshot ?? '{}'), true);
-            if (! is_array($data)) {
-                continue;
-            }
-            if ((string) ($data['period'] ?? '') <= $upToBasePeriod) {
-                $totalAdvanced += max(0, (int) ($data['amount'] ?? 0));
-            }
-        }
+            ->where('user_id', $userId)
+            ->where('period', '<=', $upToBasePeriod)
+            ->sum('amount');
 
         $deducted = (int) DB::table('payroll_items as pi')
             ->join('payroll_runs as pr', 'pr.id', '=', 'pi.payroll_run_id')
@@ -952,6 +932,53 @@ class PayrollRuleService
             'total_deducted' => $deducted,
             'remaining_advance' => $remaining,
         ];
+    }
+
+    /**
+     * Map a payroll_period_entries row back to the snapshot shape the payroll engine and views use.
+     *
+     * @return array<string, mixed>
+     */
+    public static function entryToArray(object $entry): array
+    {
+        $base = [
+            'period' => (string) $entry->period,
+            'branch_id' => $entry->branch_id !== null ? (int) $entry->branch_id : null,
+            'user_id' => $entry->user_id !== null ? (int) $entry->user_id : null,
+        ];
+        $approver = fn (): array => [
+            'approved_by' => $entry->approved_by !== null ? (int) $entry->approved_by : null,
+            'approved_by_name' => $entry->approved_by !== null ? (string) (DB::table('users')->where('id', $entry->approved_by)->value('name') ?? 'Quản trị') : null,
+        ];
+
+        return match ($entry->kind) {
+            'allowance' => $base + [
+                'allowance_type' => (string) $entry->allowance_type,
+                'title' => (string) $entry->title,
+                'amount' => (int) $entry->amount,
+                'min_shifts' => (int) $entry->min_shifts,
+                'max_late_count' => $entry->max_late_count !== null ? (int) $entry->max_late_count : null,
+                'note' => $entry->note,
+            ],
+            'bonus' => $base + ['amount' => (int) $entry->amount, 'reason' => (string) $entry->reason] + $approver(),
+            'deduction' => $base + [
+                'amount' => (int) $entry->amount,
+                'basis' => (string) $entry->reason,
+                'max_percent_cap' => (int) $entry->max_percent_cap,
+            ] + $approver(),
+            'advance' => $base + [
+                'amount' => (int) $entry->amount,
+                'note' => $entry->note,
+                'advanced_at' => $entry->advanced_at !== null ? substr((string) $entry->advanced_at, 0, 10) : null,
+            ],
+            'tip_pool' => $base + [
+                'total_amount' => (int) $entry->amount,
+                'distribution_rule' => (string) $entry->distribution_rule,
+                'eligible_user_ids' => array_map('intval', json_decode((string) ($entry->eligible_user_ids ?? '[]'), true) ?: []),
+                'note' => $entry->note,
+            ],
+            default => $base + ['amount' => (int) $entry->amount],
+        };
     }
 
     /**
@@ -1042,34 +1069,48 @@ class PayrollRuleService
         return $normalized;
     }
 
-    private function sumUserPeriodEntries(string $action, string $basePeriod, int $branchId, int $userId): int
+    private function sumUserPeriodEntries(string $kind, string $basePeriod, int $branchId, int $userId): int
     {
-        $cancelledIds = DB::table('audit_logs')
-            ->where('action', 'd07.entry_cancelled')
-            ->pluck('subject_id')
-            ->map(fn ($id): int => (int) $id)
-            ->all();
-        $cancelledMap = array_flip($cancelledIds);
-
-        $logs = DB::table('audit_logs')
-            ->where('action', $action)
+        return (int) DB::table('payroll_period_entries')
+            ->where('kind', $kind)
+            ->where('status', 'active')
             ->where('branch_id', $branchId)
-            ->where('subject_id', $userId)
-            ->get();
+            ->where('user_id', $userId)
+            ->where('period', $basePeriod)
+            ->sum('amount');
+    }
 
-        $total = 0;
-        foreach ($logs as $log) {
-            if (isset($cancelledMap[(int) $log->id])) {
-                continue;
-            }
-            $data = json_decode((string) ($log->after_snapshot ?? '{}'), true);
-            if (! is_array($data) || ($data['period'] ?? '') !== $basePeriod) {
-                continue;
-            }
-            $total += max(0, (int) ($data['amount'] ?? 0));
-        }
+    /**
+     * Insert one allowance / bonus / deduction / advance / tip pool row from its snapshot (D07.05..D07.09).
+     *
+     * @param  array<string, mixed>  $snapshot
+     */
+    private function storeEntry(string $kind, array $snapshot, int $actorId): int
+    {
+        $text = fn (?string $value, int $length): ?string => $value !== null && trim($value) !== '' ? mb_substr(trim($value), 0, $length) : null;
 
-        return $total;
+        return (int) DB::table('payroll_period_entries')->insertGetId([
+            'kind' => $kind,
+            'period' => (string) $snapshot['period'],
+            'branch_id' => $snapshot['branch_id'] ?? null,
+            'user_id' => $snapshot['user_id'] ?? null,
+            'amount' => (int) ($kind === 'tip_pool' ? $snapshot['total_amount'] : $snapshot['amount']),
+            'allowance_type' => $snapshot['allowance_type'] ?? null,
+            'title' => $text($snapshot['title'] ?? null, 120),
+            'min_shifts' => (int) ($snapshot['min_shifts'] ?? 0),
+            'max_late_count' => $snapshot['max_late_count'] ?? null,
+            'reason' => $text($snapshot['reason'] ?? $snapshot['basis'] ?? null, 255),
+            'max_percent_cap' => $snapshot['max_percent_cap'] ?? null,
+            'approved_by' => $snapshot['approved_by'] ?? null,
+            'distribution_rule' => $snapshot['distribution_rule'] ?? null,
+            'eligible_user_ids' => isset($snapshot['eligible_user_ids']) ? json_encode(array_values($snapshot['eligible_user_ids'])) : null,
+            'advanced_at' => $snapshot['advanced_at'] ?? null,
+            'note' => $text($snapshot['note'] ?? null, 255),
+            'status' => 'active',
+            'created_by' => $actorId,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
     }
 
     private function assertActiveEmployeeByUserId(int $userId): object

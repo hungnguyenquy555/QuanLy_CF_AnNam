@@ -218,49 +218,17 @@ final class CategoryService
             $sortOrder = $payload['sort_order'] ?? ((int) DB::table('categories')->max('sort_order') + 1);
             $imagePath = $image ? $this->storeImage($image) : null;
 
-            $id = DB::transaction(function () use ($payload, $slug, $code, $sortOrder, $imagePath): int {
-                $id = (int) DB::table('categories')->insertGetId([
-                    'code' => $code,
-                    'slug' => $slug,
-                    'parent_id' => $payload['parent_id'],
-                    'name' => $payload['name'],
-                    'icon' => $payload['icon'],
-                    'description' => $payload['description'],
-                    'image_path' => $imagePath,
-                    'image_alt' => $payload['image_alt'],
-                    'sort_order' => $sortOrder,
-                    'active' => $payload['active'],
-                    'is_featured' => $payload['is_featured'],
-                    'channels' => json_encode($payload['channels'], JSON_UNESCAPED_UNICODE),
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]);
+            try {
+                $id = DB::transaction(function () use ($payload, $slug, $code, $sortOrder, $imagePath): int {
+                    $shifted = $this->makeRoomForSortOrder($sortOrder);
 
-                AuditService::record(
-                    action: 'category.created',
-                    subjectType: 'category',
-                    subjectId: $id,
-                    details: [
-                        'name' => $payload['name'],
-                        'code' => $code,
-                        'slug' => $slug,
-                        'channels' => $payload['channels'],
-                    ],
-                    after: [
-                        'id' => $id,
-                        'name' => $payload['name'],
-                        'code' => $code,
-                        'slug' => $slug,
-                        'parent_id' => $payload['parent_id'],
-                        'sort_order' => $sortOrder,
-                        'active' => $payload['active'],
-                        'is_featured' => $payload['is_featured'],
-                    ],
-                    branchId: RbacService::defaultBranchId(),
-                );
+                    return $this->insertCategory($payload, $slug, $code, $sortOrder, $imagePath, $shifted);
+                });
+            } catch (\Throwable $exception) {
+                $this->forgetImage($imagePath);
 
-                return $id;
-            });
+                throw $exception;
+            }
 
             return [
                 'resource_type' => 'category',
@@ -283,6 +251,82 @@ final class CategoryService
         $result = $execute();
 
         return $this->findOrFail((int) $result['resource_id']);
+    }
+
+    /**
+     * Ghi bản ghi danh mục mới và audit (gọi bên trong DB::transaction()).
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private function insertCategory(array $payload, string $slug, string $code, int $sortOrder, ?string $imagePath, int $shifted): int
+    {
+        $id = (int) DB::table('categories')->insertGetId([
+            'code' => $code,
+            'slug' => $slug,
+            'parent_id' => $payload['parent_id'],
+            'name' => $payload['name'],
+            'icon' => $payload['icon'],
+            'description' => $payload['description'],
+            'image_path' => $imagePath,
+            'image_alt' => $payload['image_alt'],
+            'sort_order' => $sortOrder,
+            'active' => $payload['active'],
+            'is_featured' => $payload['is_featured'],
+            'channels' => json_encode($payload['channels'], JSON_UNESCAPED_UNICODE),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        AuditService::record(
+            action: 'category.created',
+            subjectType: 'category',
+            subjectId: $id,
+            details: [
+                'name' => $payload['name'],
+                'code' => $code,
+                'slug' => $slug,
+                'channels' => $payload['channels'],
+                'sort_order_shifted' => $shifted,
+            ],
+            after: [
+                'id' => $id,
+                'name' => $payload['name'],
+                'code' => $code,
+                'slug' => $slug,
+                'parent_id' => $payload['parent_id'],
+                'sort_order' => $sortOrder,
+                'active' => $payload['active'],
+                'is_featured' => $payload['is_featured'],
+            ],
+            branchId: RbacService::defaultBranchId(),
+        );
+
+        return $id;
+    }
+
+    /**
+     * D01.07: Giữ thứ tự hiển thị không xung đột khi gán một vị trí cụ thể.
+     * Nếu vị trí đã có danh mục khác, dời các danh mục từ vị trí đó trở xuống thêm 1 (giữ thứ tự tương đối).
+     * Phải gọi bên trong DB::transaction(). Trả về số danh mục bị dời.
+     */
+    private function makeRoomForSortOrder(int $position, ?int $exceptId = null): int
+    {
+        $collides = DB::table('categories')
+            ->where('sort_order', $position)
+            ->when($exceptId !== null, fn ($query) => $query->where('id', '!=', $exceptId))
+            ->exists();
+
+        if (! $collides) {
+            return 0;
+        }
+
+        return DB::table('categories')
+            ->where('sort_order', '>=', $position)
+            ->when($exceptId !== null, fn ($query) => $query->where('id', '!=', $exceptId))
+            ->update([
+                'sort_order' => DB::raw('sort_order + 1'),
+                'updated_at' => now(),
+            ]);
     }
 
     /**
@@ -357,27 +401,42 @@ final class CategoryService
             'updated_at' => now(),
         ];
 
-        DB::transaction(function () use ($id, $existing, $updatePayload, $name): void {
-            DB::table('categories')->where('id', $id)->update($updatePayload);
+        try {
+            DB::transaction(function () use ($id, $existing, $updatePayload, $name, $sortOrder): void {
+                $shifted = $sortOrder !== (int) $existing->sort_order
+                    ? $this->makeRoomForSortOrder($sortOrder, $id)
+                    : 0;
 
-            // Giữ khóa category_id trên products, chỉ đồng bộ nhãn cache category.
-            if ($existing->name !== $name) {
-                DB::table('products')
-                    ->where('category_id', $id)
-                    ->update(['category' => $name, 'updated_at' => now()]);
+                DB::table('categories')->where('id', $id)->update($updatePayload);
+
+                // Giữ khóa category_id trên products, chỉ đồng bộ nhãn cache category.
+                if ($existing->name !== $name) {
+                    DB::table('products')
+                        ->where('category_id', $id)
+                        ->update(['category' => $name, 'updated_at' => now()]);
+                }
+
+                $diff = AuditService::diff($existing, $updatePayload);
+                AuditService::record(
+                    action: 'category.updated',
+                    subjectType: 'category',
+                    subjectId: $id,
+                    details: [
+                        'changes' => $diff,
+                        'sort_order_shifted' => $shifted,
+                    ],
+                    before: (array) $existing,
+                    after: ['id' => $id] + $updatePayload,
+                    branchId: RbacService::defaultBranchId(),
+                );
+            });
+        } catch (\Throwable $exception) {
+            if ($image !== null) {
+                $this->forgetImage($newImage);
             }
 
-            $diff = AuditService::diff($existing, $updatePayload);
-            AuditService::record(
-                action: 'category.updated',
-                subjectType: 'category',
-                subjectId: $id,
-                details: ['changes' => $diff],
-                before: (array) $existing,
-                after: ['id' => $id] + $updatePayload,
-                branchId: RbacService::defaultBranchId(),
-            );
-        });
+            throw $exception;
+        }
 
         if ($oldImage !== $newImage) {
             $this->forgetImage($oldImage);

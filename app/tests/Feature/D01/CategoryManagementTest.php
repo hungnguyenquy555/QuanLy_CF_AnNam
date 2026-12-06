@@ -324,6 +324,41 @@ class CategoryManagementTest extends TestCase
         $this->assertSame(3, (int) DB::table('categories')->where('id', $id2)->value('sort_order'));
     }
 
+    public function test_d01_07_create_and_update_shift_existing_sort_orders_without_collision(): void
+    {
+        $owner = $this->makeStaff('owner');
+
+        $id1 = DB::table('categories')->insertGetId(['name' => 'Vị trí 1', 'code' => 'V1', 'slug' => 'vi-tri-1', 'sort_order' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        $id2 = DB::table('categories')->insertGetId(['name' => 'Vị trí 2', 'code' => 'V2', 'slug' => 'vi-tri-2', 'sort_order' => 2, 'created_at' => now(), 'updated_at' => now()]);
+
+        // Tạo mới chèn vào vị trí 1 -> đẩy V1->2, V2->3.
+        $this->actingAs($owner)
+            ->post('/mgmt/d01', [
+                'name' => 'Chèn đầu',
+                'sort_order' => 1,
+            ])
+            ->assertRedirect('/mgmt/d01');
+
+        $insertedId = (int) DB::table('categories')->where('name', 'Chèn đầu')->value('id');
+        $this->assertSame(1, (int) DB::table('categories')->where('id', $insertedId)->value('sort_order'));
+        $this->assertSame(2, (int) DB::table('categories')->where('id', $id1)->value('sort_order'));
+        $this->assertSame(3, (int) DB::table('categories')->where('id', $id2)->value('sort_order'));
+
+        // Cập nhật danh mục cuối ($id2) lên vị trí 2 -> đẩy $id1 thành 3, không trùng thứ tự.
+        $this->actingAs($owner)
+            ->post('/mgmt/d01/'.$id2, [
+                'name' => 'Vị trí 2',
+                'sort_order' => 2,
+            ])
+            ->assertRedirect('/mgmt/d01');
+
+        $orders = DB::table('categories')->orderBy('sort_order')->pluck('sort_order', 'id')->all();
+        $this->assertSame(1, (int) $orders[$insertedId]);
+        $this->assertSame(2, (int) $orders[$id2]);
+        $this->assertSame(3, (int) $orders[$id1]);
+        $this->assertCount(count(array_unique(array_values($orders))), $orders);
+    }
+
     public function test_d01_08_toggle_featured_category(): void
     {
         $owner = $this->makeStaff('owner');

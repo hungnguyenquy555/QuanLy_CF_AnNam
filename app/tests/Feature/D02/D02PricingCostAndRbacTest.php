@@ -228,10 +228,12 @@ class D02PricingCostAndRbacTest extends TestCase
             ->assertOk()
             ->assertJson(['estimated_cost' => 15000]);
 
-        // Manager (no inventory.cost_view) gets 403 on cost endpoint & cost card hidden on edit view
-        $this->actingAs($manager)
-            ->getJson('/mgmt/d02/'.$productId.'/cost')
-            ->assertForbidden();
+        // Manager & Warehouse (no inventory.cost_view) get 403 on cost endpoint & cost card hidden on edit view
+        foreach ([$manager, User::factory()->create(['role' => 'warehouse'])] as $nonCostRole) {
+            $this->actingAs($nonCostRole)
+                ->getJson('/mgmt/d02/'.$productId.'/cost')
+                ->assertForbidden();
+        }
 
         $this->actingAs($manager)
             ->get('/mgmt/d02/'.$productId)
@@ -258,7 +260,7 @@ class D02PricingCostAndRbacTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        foreach (['cashier', 'barista', 'waiter', 'marketing'] as $role) {
+        foreach (['cashier', 'barista', 'waiter', 'warehouse', 'marketing'] as $role) {
             $user = User::factory()->create(['role' => $role]);
             $this->actingAs($user)->get('/mgmt/d02')->assertForbidden();
             $this->actingAs($user)->post('/mgmt/d02', [

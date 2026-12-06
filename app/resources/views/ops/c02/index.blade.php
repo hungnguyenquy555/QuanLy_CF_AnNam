@@ -8,6 +8,7 @@
     use App\Domains\Shared\RbacService;
 
     $canManage = RbacService::allowed('inventory.manage');
+    $canViewCost = $canViewCost ?? RbacService::allowed('inventory.cost_view');
     $qty = fn (int $milli): string => IngredientUnitService::format($milli);
 @endphp
 
@@ -40,11 +41,13 @@
         <span class="stat-value">{{ $summary['expiring_or_expired'] }}</span>
         <span class="stat-note">lô hết hạn / sắp hết hạn</span>
     </div>
-    <div class="stat">
-        <span class="stat-label">Giá trị tồn kho</span>
-        <span class="stat-value">{{ MoneyService::formatVnd($summary['total_value_vnd']) }}</span>
-        <span class="stat-note">theo giá vốn bình quân</span>
-    </div>
+    @if($canViewCost)
+        <div class="stat">
+            <span class="stat-label">Giá trị tồn kho</span>
+            <span class="stat-value">{{ MoneyService::formatVnd((int) $summary['total_value_vnd']) }}</span>
+            <span class="stat-note">theo giá vốn bình quân</span>
+        </div>
+    @endif
 </div>
 
 <ul class="nav page-tabs" role="tablist" id="c02-tabs">
@@ -230,8 +233,10 @@
                                 <th>Nhóm & phân loại</th>
                                 <th class="text-end">Tồn / Khả dụng</th>
                                 <th class="text-end">Min / Max</th>
-                                <th class="text-end">Giá vốn BQ</th>
-                                <th class="text-end">Giá trị tồn</th>
+                                @if($canViewCost)
+                                    <th class="text-end">Giá vốn BQ</th>
+                                    <th class="text-end">Giá trị tồn</th>
+                                @endif
                                 <th>Lưu trữ & Hạn</th>
                                 <th class="pe-3 text-end">Thao tác</th>
                             </tr>
@@ -252,7 +257,7 @@
                                                     <code>{{ $ing->code ?: 'CHƯA-CÓ-MÃ' }}</code>
                                                     · ĐV: {{ $ing->unit }}
                                                     @if($ing->purchase_unit)
-                                                        · 1 {{ $ing->purchase_unit }} = {{ rtrim(rtrim(number_format((float) $ing->purchase_factor, 3, ',', '.'), '0'), ',') }} {{ $ing->unit }}
+                                                        · 1 {{ $ing->purchase_unit }} = {{ IngredientUnitService::formatDecimal($ing->purchase_factor, 3) }} {{ $ing->unit }}
                                                     @endif
                                                 </div>
                                             </div>
@@ -276,12 +281,14 @@
                                         <div>Min: {{ $qty($ing->effective_low_milli) }}</div>
                                         <div class="text-muted">Max: {{ $ing->effective_max_milli !== null ? $qty($ing->effective_max_milli) : '—' }}</div>
                                     </td>
-                                    <td class="text-end text-nowrap">
-                                        {{ number_format((float) $ing->avg_cost, 2, ',', '.') }} ₫/{{ $ing->unit }}
-                                    </td>
-                                    <td class="text-end text-nowrap fw-semibold">
-                                        {{ MoneyService::formatVnd($ing->stock_value_vnd) }}
-                                    </td>
+                                    @if($canViewCost)
+                                        <td class="text-end text-nowrap">
+                                            {{ IngredientUnitService::formatDecimal($ing->avg_cost) }} ₫/{{ $ing->unit }}
+                                        </td>
+                                        <td class="text-end text-nowrap fw-semibold">
+                                            {{ MoneyService::formatVnd((int) $ing->stock_value_vnd) }}
+                                        </td>
+                                    @endif
                                     <td class="small">
                                         <div>{{ $ing->storage_location ?: 'Chưa gán vị trí' }}</div>
                                         @if($ing->storage_condition)

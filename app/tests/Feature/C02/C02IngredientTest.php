@@ -248,6 +248,10 @@ class C02IngredientTest extends TestCase
 
     public function test_c02_12_13_purchase_unit_conversion_moving_average_and_idempotency(): void
     {
+        // SRS §2: manager sees cost only when granted ("Mặc định không") -> grant inventory.cost_view explicitly.
+        DB::table('role_permissions')->insert([
+            'role' => 'manager', 'permission' => 'inventory.cost_view', 'allowed' => true, 'created_at' => now(), 'updated_at' => now(),
+        ]);
         $manager = $this->createUser('manager');
         $this->actingAs($manager);
 

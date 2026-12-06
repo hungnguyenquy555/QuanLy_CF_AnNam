@@ -748,7 +748,7 @@ final class IngredientService
 
             $unitLabel = $unitChoice === 'purchase' ? (string) $ingredient->purchase_unit : (string) $ingredient->unit;
             $resolvedLotCode = $lotCode ?: 'LO-'.now()->format('Ymd').'-'.strtoupper(Str::random(4));
-            $reason = 'Nhập '.rtrim(rtrim(str_replace('.', ',', $qtyInput), '0'), ',').' '.$unitLabel
+            $reason = 'Nhập '.IngredientUnitService::formatDecimal($qtyInput, 3).' '.$unitLabel
                 .' (= '.IngredientUnitService::format($quantityMilli).' '.$ingredient->unit.')'
                 .' · '.number_format($totalCost, 0, ',', '.').' ₫'
                 .($note ? ' · '.$note : '');

@@ -9,14 +9,17 @@
     use Illuminate\Support\Str;
 
     $canManage = RbacService::allowed('inventory.manage');
+    $canViewCost = $canViewCost ?? RbacService::allowed('inventory.cost_view');
     $qty = fn (int $milli): string => IngredientUnitService::format($milli);
     $availableMilli = (int) $ingredient->stock_milli - (int) $ingredient->reserved_milli;
     $today = now()->toDateString();
     $soonDate = now()->addDays(7)->toDateString();
-    $stockValueVnd = (int) bcadd(bcmul(IngredientUnitService::toDecimal((int) $ingredient->stock_milli), (string) ($ingredient->avg_cost ?? '0'), 4), '0.5', 0);
+    $stockValueVnd = $canViewCost
+        ? (int) bcadd(bcmul(IngredientUnitService::toDecimal((int) $ingredient->stock_milli), (string) ($ingredient->avg_cost ?? '0'), 4), '0.5', 0)
+        : null;
 @endphp
 
-<x-page-header :title="$ingredient->name" :subtitle="'Mã: '.($ingredient->code ?: 'Chưa có').' · Đơn vị cơ sở: '.$ingredient->unit.($ingredient->purchase_unit ? ' · Đơn vị mua: 1 '.$ingredient->purchase_unit.' = '.rtrim(rtrim(number_format((float) $ingredient->purchase_factor, 3, ',', '.'), '0'), ',').' '.$ingredient->unit : '')">
+<x-page-header :title="$ingredient->name" :subtitle="'Mã: '.($ingredient->code ?: 'Chưa có').' · Đơn vị cơ sở: '.$ingredient->unit.($ingredient->purchase_unit ? ' · Đơn vị mua: 1 '.$ingredient->purchase_unit.' = '.IngredientUnitService::formatDecimal($ingredient->purchase_factor, 3).' '.$ingredient->unit : '')">
     <a class="btn btn-outline-secondary" href="{{ route('c02.index') }}"><i class="bi bi-arrow-left me-1"></i> Danh sách</a>
     @if($canManage)
         <form class="d-inline" method="post" action="{{ route('c02.ingredients.toggle', $ingredient->id) }}">
@@ -52,15 +55,17 @@
         <span class="stat-value">{{ $qty($availableMilli) }} {{ $ingredient->unit }}</span>
         <span class="stat-note">Ngưỡng tối thiểu: {{ $qty((int) $ingredient->low_stock_milli) }}</span>
     </div>
+    @if($canViewCost)
+        <div class="stat">
+            <span class="stat-label">Giá vốn bình quân</span>
+            <span class="stat-value">{{ IngredientUnitService::formatDecimal($ingredient->avg_cost) }} ₫</span>
+            <span class="stat-note">trên 1 {{ $ingredient->unit }}</span>
+        </div>
+    @endif
     <div class="stat">
-        <span class="stat-label">Giá vốn bình quân</span>
-        <span class="stat-value">{{ number_format((float) $ingredient->avg_cost, 2, ',', '.') }} ₫</span>
-        <span class="stat-note">trên 1 {{ $ingredient->unit }}</span>
-    </div>
-    <div class="stat">
-        <span class="stat-label">Giá trị tồn</span>
-        <span class="stat-value">{{ MoneyService::formatVnd($stockValueVnd) }}</span>
-        <span class="stat-note">Tối đa: {{ $ingredient->max_stock_milli !== null ? $qty((int) $ingredient->max_stock_milli).' '.$ingredient->unit : 'Không giới hạn' }}</span>
+        <span class="stat-label">{{ $canViewCost ? 'Giá trị tồn' : 'Tồn tối đa' }}</span>
+        <span class="stat-value">{{ $canViewCost ? MoneyService::formatVnd($stockValueVnd) : ($ingredient->max_stock_milli !== null ? $qty((int) $ingredient->max_stock_milli).' '.$ingredient->unit : 'Không giới hạn') }}</span>
+        <span class="stat-note">{{ $canViewCost ? 'Tối đa: '.($ingredient->max_stock_milli !== null ? $qty((int) $ingredient->max_stock_milli).' '.$ingredient->unit : 'Không giới hạn') : 'ngưỡng chống nhập dư' }}</span>
     </div>
 </div>
 
@@ -129,7 +134,7 @@
                     </div>
                     <div class="col-md-3">
                         <label class="form-label small mb-1" for="edit-purchase-factor">Hệ số quy đổi</label>
-                        <input class="form-control form-control-sm" id="edit-purchase-factor" name="purchase_factor" type="number" min="0.001" step="0.001" value="{{ $ingredient->purchase_factor ? (float) $ingredient->purchase_factor : '' }}" @disabled(! $canManage)>
+                        <input class="form-control form-control-sm" id="edit-purchase-factor" name="purchase_factor" type="number" min="0.001" step="0.001" value="{{ $ingredient->purchase_factor !== null ? $ingredient->purchase_factor : '' }}" @disabled(! $canManage)>
                     </div>
                     <div class="col-md-3">
                         <label class="form-label small mb-1" for="edit-shelf-life">Hạn dùng (ngày)</label>
@@ -221,7 +226,7 @@
 
         <div class="col-lg-6">
             <div class="card h-100">
-                <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-truck me-2"></i>Nhập hàng & cập nhật giá vốn bình quân (C02.12–C02.15)</h2></div>
+                <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-truck me-2"></i>{{ $canViewCost ? 'Nhập hàng & cập nhật giá vốn bình quân' : 'Nhập hàng theo lô' }} (C02.12–C02.15)</h2></div>
                 <div class="card-body">
                     <form method="post" action="{{ route('c02.ingredients.purchase', $ingredient->id) }}" class="row g-2">
                         @csrf
@@ -373,13 +378,15 @@
             @if($semiFinishedRecipe)
                 <div class="mb-3">
                     <strong>Sản lượng mẻ:</strong> {{ $qty($semiFinishedRecipe['yield_milli']) }} {{ $ingredient->unit }}
-                    · <strong>Giá vốn ước tính/mẻ:</strong> {{ MoneyService::formatVnd($semiFinishedRecipe['batch_cost_vnd']) }}
+                    @if($canViewCost)
+                        · <strong>Giá vốn ước tính/mẻ:</strong> {{ MoneyService::formatVnd($semiFinishedRecipe['batch_cost_vnd']) }}
+                    @endif
                     @if($semiFinishedRecipe['instructions'])
                         <div class="small text-muted mt-1">Hướng dẫn: {{ $semiFinishedRecipe['instructions'] }}</div>
                     @endif
                     <ul class="mt-2 mb-0">
                         @foreach($semiFinishedRecipe['components'] as $comp)
-                            <li>{{ $comp['name'] }}: {{ $qty($comp['quantity_milli']) }} {{ $comp['unit'] }} ({{ MoneyService::formatVnd($comp['line_cost_vnd']) }})</li>
+                            <li>{{ $comp['name'] }}: {{ $qty($comp['quantity_milli']) }} {{ $comp['unit'] }}@if($canViewCost) ({{ MoneyService::formatVnd($comp['line_cost_vnd']) }})@endif</li>
                         @endforeach
                     </ul>
                 </div>
@@ -430,7 +437,9 @@
                         <th>Loại</th>
                         <th>Kho</th>
                         <th class="text-end">Thay đổi</th>
-                        <th class="text-end">Đơn giá vốn / {{ $ingredient->unit }}</th>
+                        @if($canViewCost)
+                            <th class="text-end">Đơn giá vốn / {{ $ingredient->unit }}</th>
+                        @endif
                         <th>Diễn giải</th>
                         <th class="pe-3">Người thao tác</th>
                     </tr>
@@ -444,9 +453,11 @@
                             <td class="text-end text-nowrap {{ $mv->change_milli >= 0 ? 'text-success' : 'text-danger' }}">
                                 {{ $mv->change_milli >= 0 ? '+' : '−' }}{{ $qty(abs((int) $mv->change_milli)) }} {{ $ingredient->unit }}
                             </td>
-                            <td class="text-end text-nowrap">
-                                {{ $mv->unit_cost !== null ? number_format((float) $mv->unit_cost, 2, ',', '.').' ₫' : '—' }}
-                            </td>
+                            @if($canViewCost)
+                                <td class="text-end text-nowrap">
+                                    {{ $mv->unit_cost !== null ? IngredientUnitService::formatDecimal($mv->unit_cost).' ₫' : '—' }}
+                                </td>
+                            @endif
                             <td class="small">{{ $mv->reason }}</td>
                             <td class="pe-3 small">{{ $mv->user_name ?: 'Hệ thống' }}</td>
                         </tr>

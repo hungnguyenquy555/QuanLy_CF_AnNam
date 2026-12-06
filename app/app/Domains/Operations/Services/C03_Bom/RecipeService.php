@@ -52,7 +52,7 @@ class RecipeService
         $products = DB::table('products')->orderBy('category')->orderBy('sort_order')->orderBy('name')->get();
         $sizes = DB::table('product_sizes')->orderBy('sort_order')->orderBy('id')->get()->groupBy('product_id');
         $lineCounts = DB::table('product_recipes')
-            ->select('product_id', 'product_size_id', DB::raw('count(*) as lines'), DB::raw('max(version) as version'))
+            ->select('product_id', 'product_size_id', DB::raw('count(*) as line_total'), DB::raw('max(version) as live_version'))
             ->groupBy('product_id', 'product_size_id')->get()
             ->keyBy(fn ($row) => RecipeCostingService::variantKey((int) $row->product_id, $row->product_size_id !== null ? (int) $row->product_size_id : null));
         $drafts = DB::table('recipe_versions')->get()
@@ -74,8 +74,8 @@ class RecipeService
                     'product' => $product,
                     'size' => $size,
                     'key' => $key,
-                    'line_count' => (int) ($live->lines ?? 0),
-                    'version' => $live ? (int) $live->version : null,
+                    'line_count' => (int) ($live->line_total ?? 0),
+                    'version' => $live ? (int) $live->live_version : null,
                     'pending' => $drafts->get($key, collect())->values()->all(),
                 ];
             }
@@ -420,8 +420,10 @@ class RecipeService
         abort_unless($product, 404, 'Không tìm thấy sản phẩm.');
         $this->assertSizeBelongs($productId, $sizeId);
         $current = $this->currentPayload($productId, $sizeId);
+        $linesSizeId = $sizeId;
         if ($sizeId !== null && $current['version'] === null) {
             $current = $this->currentPayload($productId, null);
+            $linesSizeId = null;
         }
 
         return [
@@ -433,7 +435,7 @@ class RecipeService
             'sla_seconds' => $current['sla_seconds'],
             'station_code' => $current['station_code'] ?? $product->station_code ?? null,
             'media' => array_values(array_map(fn (array $m, int $i): array => ['index' => $i, 'name' => $m['name'], 'mime' => $m['mime']], $current['media'], array_keys($current['media']))),
-            'lines' => $this->liveLines($productId, $sizeId),
+            'lines' => $this->liveLines($productId, $linesSizeId),
         ];
     }
 

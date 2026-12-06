@@ -59,6 +59,27 @@ final class IngredientUnitService
     }
 
     /**
+     * Format a DECIMAL unit cost / factor string for Vietnamese display without float (e.g. "1234.5600" -> "1.234,56").
+     */
+    public static function formatDecimal(string|int|null $value, int $scale = 2): string
+    {
+        $clean = trim((string) ($value ?? '0'));
+        if ($clean === '' || preg_match('/^-?\d+(\.\d+)?$/', $clean) !== 1) {
+            $clean = '0';
+        }
+
+        $negative = str_starts_with($clean, '-');
+        $abs = ltrim($clean, '-');
+        $half = '0.'.str_repeat('0', $scale).'5';
+        $rounded = bcadd($abs, $half, $scale);
+        [$intPart, $fraction] = array_pad(explode('.', $rounded, 2), 2, '');
+        $grouped = strrev(implode('.', str_split(strrev($intPart), 3)));
+        $fraction = rtrim($fraction, '0');
+
+        return ($negative && bccomp($rounded, '0', $scale) !== 0 ? '-' : '').$grouped.($fraction !== '' ? ','.$fraction : '');
+    }
+
+    /**
      * Classify unit dimension: mass, volume, count, or custom.
      */
     public static function dimension(string $unit): string

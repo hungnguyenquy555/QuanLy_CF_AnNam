@@ -35,9 +35,7 @@ final class RecipeAccess
     public static function canViewCost(): bool
     {
         return RbacService::allowed('inventory.cost_view')
-            || RbacService::allowed('reports.profit')
-            || RbacService::allowed('recipes.cost_view')
-            || RbacService::hasAnyRole(['owner', 'manager']);
+            || RbacService::allowed('recipes.cost_view');
     }
 
     public static function canViewInstructions(): bool

@@ -32,6 +32,12 @@ class C02_IngredientController extends DomainController
             'q', 'category', 'warehouse_id', 'status', 'stock_state', 'expiry', 'type',
         ]);
         $data = $this->ingredients->listAndFilter($filters);
+        $canViewCost = $this->canViewCost();
+
+        if (! $canViewCost) {
+            $data['ingredients'] = $data['ingredients']->map(fn (object $ing): object => $this->redactIngredient($ing));
+            $data['summary']['total_value_vnd'] = null;
+        }
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -42,7 +48,7 @@ class C02_IngredientController extends DomainController
             ]);
         }
 
-        return view('ops.c02.index', $data + ['filters' => $filters]);
+        return view('ops.c02.index', $data + ['filters' => $filters, 'canViewCost' => $canViewCost]);
     }
 
     /**
@@ -151,7 +157,7 @@ class C02_IngredientController extends DomainController
         $created = $this->ingredients->create($data, $request->file('image'));
 
         if ($request->expectsJson()) {
-            return response()->json(['ingredient' => $created, 'message' => 'Đã thêm nguyên liệu.'], 201);
+            return response()->json(['ingredient' => $this->costSafeIngredient($created), 'message' => 'Đã thêm nguyên liệu.'], 201);
         }
 
         return redirect()->route('c02.ingredients.show', $created->id)
@@ -166,12 +172,17 @@ class C02_IngredientController extends DomainController
         $this->authorizeView();
 
         $detail = $this->ingredients->findDetail($id);
+        $canViewCost = $this->canViewCost();
+
+        if (! $canViewCost) {
+            $detail = $this->redactDetail($detail);
+        }
 
         if ($request->expectsJson()) {
             return response()->json($detail);
         }
 
-        return view('ops.c02.show', $detail);
+        return view('ops.c02.show', $detail + ['canViewCost' => $canViewCost]);
     }
 
     /**
@@ -210,7 +221,7 @@ class C02_IngredientController extends DomainController
         );
 
         if ($request->expectsJson()) {
-            return response()->json(['ingredient' => $updated, 'message' => 'Đã cập nhật nguyên liệu.']);
+            return response()->json(['ingredient' => $this->costSafeIngredient($updated), 'message' => 'Đã cập nhật nguyên liệu.']);
         }
 
         return back()->with('success', 'Đã cập nhật nguyên liệu "'.$updated->name.'".');
@@ -231,7 +242,7 @@ class C02_IngredientController extends DomainController
         $updated = $this->ingredients->updateImage($id, $request->file('image'), $request->boolean('remove_image'));
 
         if ($request->expectsJson()) {
-            return response()->json(['ingredient' => $updated, 'message' => 'Đã cập nhật hình ảnh nguyên liệu.']);
+            return response()->json(['ingredient' => $this->costSafeIngredient($updated), 'message' => 'Đã cập nhật hình ảnh nguyên liệu.']);
         }
 
         return back()->with('success', 'Đã cập nhật hình ảnh nguyên liệu.');
@@ -251,6 +262,7 @@ class C02_IngredientController extends DomainController
 
         $targetActive = $request->has('active') ? $request->boolean('active') : null;
         $result = $this->ingredients->toggleActive($id, $targetActive, $data['reason'] ?? null);
+        $result['ingredient'] = $this->costSafeIngredient($result['ingredient']);
 
         if ($request->expectsJson()) {
             return response()->json($result);
@@ -280,7 +292,9 @@ class C02_IngredientController extends DomainController
             'note' => ['nullable', 'string', 'max:150'],
         ]);
 
-        $result = $this->ingredients->setOpeningStock($id, $data, $this->resolveIdempotencyKey($request));
+        $result = $this->costSafeStockResult(
+            $this->ingredients->setOpeningStock($id, $data, $this->resolveIdempotencyKey($request))
+        );
 
         if ($request->expectsJson()) {
             return response()->json($result, 200);
@@ -311,7 +325,9 @@ class C02_IngredientController extends DomainController
         $data['auto_expiry'] = $request->boolean('auto_expiry');
         $data['allow_over_max'] = $request->boolean('allow_over_max');
 
-        $result = $this->ingredients->recordPurchase($id, $data, $this->resolveIdempotencyKey($request));
+        $result = $this->costSafeStockResult(
+            $this->ingredients->recordPurchase($id, $data, $this->resolveIdempotencyKey($request))
+        );
 
         if ($request->expectsJson()) {
             return response()->json($result, 200);
@@ -392,6 +408,87 @@ class C02_IngredientController extends DomainController
         $this->requireRoles(['owner', 'manager', 'warehouse']);
         $this->requirePermission('inventory.manage');
         $this->requireBranch($this->defaultBranchId());
+    }
+
+    /**
+     * Cost figures (avg cost, unit cost, stock value) are only visible with inventory.cost_view.
+     */
+    private function canViewCost(): bool
+    {
+        return RbacService::allowed('inventory.cost_view');
+    }
+
+    private function costSafeIngredient(object $ingredient): object
+    {
+        return $this->canViewCost() ? $ingredient : $this->redactIngredient($ingredient);
+    }
+
+    private function redactIngredient(object $ingredient): object
+    {
+        $copy = clone $ingredient;
+        unset($copy->avg_cost, $copy->stock_value_vnd);
+
+        return $copy;
+    }
+
+    private function redactMovement(object $movement): object
+    {
+        $copy = clone $movement;
+        unset($copy->unit_cost);
+        if (isset($copy->reason)) {
+            $copy->reason = $this->stripMoneyText((string) $copy->reason);
+        }
+
+        return $copy;
+    }
+
+    /**
+     * Remove "· 500.000 ₫" style money fragments that stock movement reasons embed.
+     */
+    private function stripMoneyText(string $text): string
+    {
+        return trim((string) preg_replace('/\s*·?\s*[\d.,]+\s*₫(\/\S+)?/u', '', $text));
+    }
+
+    /**
+     * @param  array<string, mixed>  $detail
+     * @return array<string, mixed>
+     */
+    private function redactDetail(array $detail): array
+    {
+        $detail['ingredient'] = $this->redactIngredient($detail['ingredient']);
+        $detail['movements'] = $detail['movements']->map(fn (object $m): object => $this->redactMovement($m));
+        $detail['purchaseHistory'] = $detail['purchaseHistory']->map(fn (object $m): object => $this->redactMovement($m))->values();
+        $detail['activeIngredientsForSemi'] = $detail['activeIngredientsForSemi']->map(fn (object $i): object => $this->redactIngredient($i));
+
+        if (is_array($detail['semiFinishedRecipe'])) {
+            unset($detail['semiFinishedRecipe']['batch_cost_vnd']);
+            $detail['semiFinishedRecipe']['components'] = array_map(function (array $component): array {
+                unset($component['line_cost_vnd']);
+
+                return $component;
+            }, $detail['semiFinishedRecipe']['components']);
+        }
+
+        return $detail;
+    }
+
+    /**
+     * @param  array<string, mixed>  $result
+     * @return array<string, mixed>
+     */
+    private function costSafeStockResult(array $result): array
+    {
+        if ($this->canViewCost()) {
+            return $result;
+        }
+
+        unset($result['avg_cost']);
+        if (isset($result['message'])) {
+            $result['message'] = trim((string) preg_replace('/\s*Giá vốn bình quân mới:.*$/u', '', (string) $result['message']));
+        }
+
+        return $result;
     }
 
     private function resolveIdempotencyKey(Request $request): string

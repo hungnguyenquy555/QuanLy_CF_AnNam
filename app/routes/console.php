@@ -274,3 +274,15 @@ Schedule::command('cafe:backup --keep=30')
     ->timezone('Asia/Ho_Chi_Minh')
     ->withoutOverlapping()
     ->description('Sao lưu cơ sở dữ liệu hằng ngày, giữ 30 bản gần nhất');
+
+Artisan::command('cafe:recipes-apply-due', function (): int {
+    $applied = app(\App\Domains\Operations\Services\C03_Bom\RecipeService::class)->applyDueVersions();
+    $this->info('Đã áp dụng '.$applied.' phiên bản công thức đến hạn.');
+
+    return 0;
+})->purpose('Áp dụng các phiên bản công thức (C03) đã đến thời điểm hiệu lực');
+
+Schedule::command('cafe:recipes-apply-due')
+    ->everyMinute()
+    ->withoutOverlapping()
+    ->description('Tự áp dụng phiên bản công thức hẹn giờ (C03.04)');

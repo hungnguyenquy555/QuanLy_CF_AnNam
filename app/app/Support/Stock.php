@@ -25,16 +25,24 @@ class Stock
     ];
 
     /**
-     * Ingredient quantities (milli-units) needed for one order line, including its size and toppings.
+     * Ingredient quantities (milli-units) needed for one order line, including its size, toppings and option deltas.
      * Size-specific recipe lines replace the product-wide line of the same ingredient.
+     * Takeaway-only packaging lines are skipped for dine-in orders (C03.08, CR-C03-2); option values with an
+     * ingredient delta (e.g. "Ít sữa") adjust the per-unit quantity, never below zero (C03.08, CR-C03-1).
      *
      * @return array<int, int>
      */
     public static function requirementsForItem(object $item): array
     {
         $sizeId = $item->product_size_id ?? null;
+        $channel = $item->channel ?? null;
+        if ($channel === null && ! empty($item->order_batch_id)) {
+            $channel = DB::table('order_batches as b')->join('orders as o', 'o.id', '=', 'b.order_id')
+                ->where('b.id', $item->order_batch_id)->value('o.channel');
+        }
         $lines = DB::table('product_recipes')->where('product_id', $item->product_id)
             ->where(fn ($query) => $query->whereNull('product_size_id')->when($sizeId, fn ($query) => $query->orWhere('product_size_id', $sizeId)))
+            ->when($channel === 'dine_in', fn ($query) => $query->where('takeaway', false))
             ->get();
         $perUnit = [];
         foreach ($lines->whereNull('product_size_id') as $line) {
@@ -47,6 +55,14 @@ class Stock
         if ($toppingIds !== []) {
             foreach (DB::table('topping_recipes')->whereIn('product_topping_id', $toppingIds)->get() as $line) {
                 $perUnit[$line->ingredient_id] = ($perUnit[$line->ingredient_id] ?? 0) + (int) $line->quantity_milli;
+            }
+        }
+        $optionIds = json_decode((string) ($item->option_value_ids ?? '[]'), true) ?: [];
+        if ($optionIds !== []) {
+            $deltas = DB::table('option_values')->whereIn('id', $optionIds)->whereNotNull('ingredient_id')
+                ->where('quantity_milli', '!=', 0)->get(['ingredient_id', 'quantity_milli']);
+            foreach ($deltas as $delta) {
+                $perUnit[$delta->ingredient_id] = max(0, ($perUnit[$delta->ingredient_id] ?? 0) + (int) $delta->quantity_milli);
             }
         }
         $quantity = (int) ($item->quantity ?? 1);

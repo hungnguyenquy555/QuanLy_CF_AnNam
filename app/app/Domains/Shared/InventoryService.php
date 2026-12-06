@@ -35,25 +35,18 @@ final class InventoryService
      */
     public static function requirementsForItem(object $item): array
     {
-        $reqs = Stock::requirementsForItem($item);
-        $optionIds = json_decode((string) ($item->option_value_ids ?? '[]'), true) ?: [];
-        if ($optionIds !== []) {
-            $quantity = (int) ($item->quantity ?? 1);
-            $deltas = DB::table('option_values')
-                ->whereIn('id', $optionIds)
-                ->whereNotNull('ingredient_id')
-                ->where('quantity_milli', '!=', 0)
-                ->get(['ingredient_id', 'quantity_milli']);
-            foreach ($deltas as $delta) {
-                $ingId = (int) $delta->ingredient_id;
-                $reqs[$ingId] = max(0, ($reqs[$ingId] ?? 0) + ((int) $delta->quantity_milli * $quantity));
-                if ($reqs[$ingId] === 0) {
-                    unset($reqs[$ingId]);
-                }
-            }
-        }
+        // Option deltas and channel packaging live in Stock::requirementsForItem so reserve, consume and remake all agree (CR-C03-1/2).
+        return Stock::requirementsForItem($item);
+    }
 
-        return $reqs;
+    /**
+     * Round a bcmath VND amount to whole đồng, half away from zero, without passing through float (BR-02, CR-C03-4).
+     */
+    public static function roundVnd(string $amount): int
+    {
+        $offset = str_starts_with($amount, '-') ? '-0.5' : '0.5';
+
+        return (int) bcadd($amount, $offset, 0);
     }
 
     public static function reserveForBatch(int $batchId): void
@@ -80,7 +73,7 @@ final class InventoryService
             $totalCost = bcadd($totalCost, bcmul($qty, (string) ($mv->unit_cost ?? '0'), 4), 4);
         }
         DB::table('order_items')->where('id', $itemId)->update([
-            'cogs_amount' => (int) round((float) $totalCost),
+            'cogs_amount' => self::roundVnd($totalCost),
             'updated_at' => now(),
         ]);
     }
@@ -109,7 +102,7 @@ final class InventoryService
                 continue;
             }
             $qtyMilli = abs((int) $mv->change_milli);
-            $cost = (int) round((float) bcmul(bcdiv((string) $qtyMilli, '1000', 3), (string) ($mv->unit_cost ?? '0'), 4));
+            $cost = self::roundVnd(bcmul(bcdiv((string) $qtyMilli, '1000', 3), (string) ($mv->unit_cost ?? '0'), 4));
 
             DB::table('waste_classifications')->insert([
                 'order_item_id' => $itemId,

@@ -121,6 +121,8 @@ Route::middleware(['web', 'auth:web', EnsureOwnerTwoFactor::class])->group(funct
         Route::get('/stocktakes', [C04_InventoryController::class, 'stocktakeIndex'])->name('stocktakes.index');
         Route::post('/stocktakes', [C04_InventoryController::class, 'stocktakeStore'])->name('stocktakes.store');
         Route::post('/adjustments', [C04_InventoryController::class, 'adjustmentStore'])->name('adjustments.store');
+        Route::post('/stocktake-schedules', [C04_InventoryController::class, 'scheduleStore'])->name('schedules.store');
+        Route::post('/stocktake-schedules/{id}/deactivate', [C04_InventoryController::class, 'scheduleDeactivate'])->whereNumber('id')->name('schedules.deactivate');
         Route::get('/stocktakes/{id}', [C04_InventoryController::class, 'stocktakeShow'])->whereNumber('id')->name('stocktakes.show');
         Route::post('/stocktakes/{id}/counts', [C04_InventoryController::class, 'stocktakeCount'])->whereNumber('id')->name('stocktakes.count');
         Route::post('/stocktakes/{id}/submit', [C04_InventoryController::class, 'stocktakeSubmit'])->whereNumber('id')->name('stocktakes.submit');

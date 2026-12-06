@@ -5,6 +5,7 @@ namespace App\Domains\Operations\Controllers;
 use App\Domains\Operations\Services\C04_Inventory\ProductionService;
 use App\Domains\Operations\Services\C04_Inventory\StockDocumentService;
 use App\Domains\Operations\Services\C04_Inventory\StockQueryService;
+use App\Domains\Operations\Services\C04_Inventory\StocktakeScheduleService;
 use App\Domains\Operations\Services\C04_Inventory\StocktakeService;
 use App\Domains\Operations\Services\C04_Inventory\WarehouseService;
 use App\Domains\Shared\DomainController;
@@ -28,6 +29,7 @@ class C04_InventoryController extends DomainController
         private readonly StockDocumentService $documents,
         private readonly StocktakeService $stocktakes,
         private readonly ProductionService $production,
+        private readonly StocktakeScheduleService $schedules,
     ) {}
 
     /**
@@ -253,16 +255,19 @@ class C04_InventoryController extends DomainController
     {
         $this->authorizeView();
         $list = $this->stocktakes->list();
+        $schedules = $this->schedules->list();
         if ($request->expectsJson()) {
-            return response()->json(['stocktakes' => $list->values()]);
+            return response()->json(['stocktakes' => $list->values(), 'schedules' => $schedules->values()]);
         }
 
         return view('ops.c04.stocktakes', [
             'stocktakes' => $list,
+            'schedules' => $schedules,
             'warehouses' => $this->query->activeWarehouses(),
             'categories' => DB::table('ingredients')->where('active', true)->whereNotNull('category')->distinct()->orderBy('category')->pluck('category'),
             'ingredients' => DB::table('ingredients')->where('active', true)->orderBy('name')->get(['id', 'name', 'unit']),
             'canManage' => $this->canManage(),
+            'canApprove' => $this->canApprove(),
             'canCost' => $this->canViewCost(),
         ]);
     }
@@ -306,6 +311,31 @@ class C04_InventoryController extends DomainController
         $result = $this->stocktakes->open($data, (int) Auth::id());
 
         return $this->respond($request, $result + ['message' => 'Đã mở phiên kiểm kê.'], $result['replayed'] ? 200 : 201, route('c04.stocktakes.show', $result['stocktake_id']));
+    }
+
+    /**
+     * C04.10: periodic stocktake schedule; the daily job cafe:stocktakes-open-due opens the sessions.
+     */
+    public function scheduleStore(Request $request): JsonResponse|RedirectResponse
+    {
+        $this->authorizeApprove();
+        $data = $request->validate([
+            'warehouse_id' => ['required', 'integer', 'exists:warehouses,id'],
+            'frequency' => ['required', 'in:daily,weekly,monthly'],
+            'day_of_period' => ['nullable', 'integer', 'min:1', 'max:28'],
+            'category' => ['nullable', 'string', 'max:60'],
+        ]);
+        $id = $this->schedules->create($data, (int) Auth::id());
+
+        return $this->respond($request, ['schedule_id' => $id, 'message' => 'Đã tạo lịch kiểm kê định kỳ.'], 201);
+    }
+
+    public function scheduleDeactivate(Request $request, int $id): JsonResponse|RedirectResponse
+    {
+        $this->authorizeApprove();
+        $this->schedules->deactivate($id, (int) Auth::id());
+
+        return $this->respond($request, ['schedule_id' => $id, 'active' => false, 'message' => 'Đã tắt lịch kiểm kê.']);
     }
 
     public function adjustmentStore(Request $request): JsonResponse|RedirectResponse

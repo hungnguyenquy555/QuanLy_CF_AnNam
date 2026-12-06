@@ -2,11 +2,16 @@
 
 namespace Tests\Feature\E2E;
 
+use App\Domains\Operations\Services\C04_Inventory\StocktakeScheduleService;
 use App\Domains\Shared\InventoryService;
+use App\Models\User;
+use App\Support\OrderLedger;
 use App\Support\Stock;
+use Carbon\CarbonImmutable;
 use Database\Seeders\DemoCafeSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
@@ -71,6 +76,70 @@ class ChiefIntegrationTest extends TestCase
         $this->assertSame($dineIn, InventoryService::requirementsForItem((object) [
             'product_id' => $productId, 'quantity' => 2, 'channel' => 'dine_in', 'option_value_ids' => json_encode([$lessMilk]),
         ]));
+    }
+
+    public function test_c07_booking_deposit_covers_outstanding_without_counting_as_payment(): void
+    {
+        $cashier = User::factory()->create(['role' => 'cashier', 'active' => true]);
+        $product = DB::table('products')->insertGetId(['name' => 'Cà phê cọc', 'category' => 'Cà phê', 'price' => 50000, 'available' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $this->actingAs($cashier)->post('/staff/shift/open', ['opening_cash' => 500000])->assertRedirect();
+        $this->post('/staff/takeaway', ['request_key' => (string) Str::uuid(), 'items' => [['product_id' => $product, 'quantity' => 2]]])->assertRedirect();
+        DB::table('order_items')->update(['status' => 'served']);
+        $orderId = (int) DB::table('orders')->value('id');
+        DB::table('orders')->where('id', $orderId)->update(['deposit_amount' => 30000]);
+
+        $summary = OrderLedger::summary(DB::table('orders')->find($orderId));
+        $this->assertSame(100000, $summary['payable']);
+        $this->assertSame(30000, $summary['deposit']);
+        $this->assertSame(70000, $summary['outstanding']);
+        $this->assertSame(0, $summary['net_paid']);
+        $this->assertSame('partial', $summary['status']);
+
+        $url = '/pos/b04/orders/'.$orderId;
+        $this->postJson($url.'/collect', ['method' => 'cash', 'amount' => 80000, 'tendered' => 80000, 'request_key' => (string) Str::uuid()])->assertStatus(422);
+        $this->postJson($url.'/collect', ['method' => 'cash', 'amount' => 70000, 'tendered' => 70000, 'request_key' => (string) Str::uuid()])
+            ->assertCreated()->assertJsonPath('data.completed', true);
+
+        $summary = OrderLedger::summary(DB::table('orders')->find($orderId));
+        $this->assertEquals(['outstanding' => 0, 'net_paid' => 70000, 'credit' => 0, 'status' => 'paid'], array_intersect_key($summary, array_flip(['outstanding', 'net_paid', 'credit', 'status'])));
+        $this->assertSame(70000, (int) DB::table('payments')->where('order_id', $orderId)->sum('amount'));
+
+        DB::table('orders')->where('id', $orderId)->update(['deposit_amount' => 150000]);
+        $covered = OrderLedger::summary(DB::table('orders')->find($orderId));
+        $this->assertSame(30000, $covered['deposit']);
+        $this->assertSame(120000, $covered['deposit_unused']);
+        $this->assertSame(0, $covered['credit']);
+    }
+
+    public function test_c04_stocktake_schedule_opens_one_periodic_session_per_due_date(): void
+    {
+        $this->seed(DemoCafeSeeder::class);
+        $manager = User::factory()->create(['role' => 'manager', 'active' => true]);
+        $keeper = User::factory()->create(['role' => 'warehouse', 'active' => true]);
+        $warehouseId = (int) DB::table('warehouses')->where('active', true)->value('id');
+        DB::table('ingredients')->insert(['name' => 'Hạt kiểm kê test', 'unit' => 'g', 'stock_milli' => 1000000, 'active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $payload = ['warehouse_id' => $warehouseId, 'frequency' => 'monthly', 'day_of_period' => 15];
+
+        $this->actingAs($keeper)->postJson('/ops/c04/stocktake-schedules', $payload)->assertForbidden();
+        $this->actingAs($manager)->postJson('/ops/c04/stocktake-schedules', ['frequency' => 'weekly', 'day_of_period' => 9] + $payload)->assertStatus(422);
+        $scheduleId = $this->actingAs($manager)->postJson('/ops/c04/stocktake-schedules', $payload)->assertCreated()->json('schedule_id');
+
+        $service = app(StocktakeScheduleService::class);
+        $this->assertSame(0, $service->openDue(CarbonImmutable::parse('2026-12-14')));
+        $this->assertSame(1, $service->openDue(CarbonImmutable::parse('2026-12-15')));
+        $this->assertSame(0, $service->openDue(CarbonImmutable::parse('2026-12-15')));
+
+        $stocktake = DB::table('stocktakes')->where('stocktake_schedule_id', $scheduleId)->first();
+        $this->assertSame('periodic', $stocktake->kind);
+        $this->assertSame('counting', $stocktake->status);
+        $this->assertSame('2026-12-15', substr((string) $stocktake->scheduled_for, 0, 10));
+        $this->assertSame((int) $manager->id, (int) $stocktake->created_by);
+        $this->assertNotEmpty(json_decode((string) $stocktake->scope, true)['ingredient_ids']);
+        $this->assertGreaterThan(0, DB::table('stocktake_lines')->where('stocktake_id', $stocktake->id)->count());
+
+        $this->actingAs($manager)->get('/ops/c04/stocktakes')->assertOk()->assertSee('Lịch kiểm kê định kỳ')->assertSee('Hằng tháng');
+        $this->actingAs($manager)->postJson('/ops/c04/stocktake-schedules/'.$scheduleId.'/deactivate')->assertOk();
+        $this->assertSame(0, $service->openDue(CarbonImmutable::parse('2027-01-15')));
     }
 
     public function test_round_vnd_rounds_half_away_from_zero_without_float(): void

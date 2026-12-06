@@ -104,34 +104,54 @@ final class StocktakeService
             if ($existing = $this->existing($data['request_key'], $actorId)) {
                 return ['stocktake_id' => $existing, 'replayed' => true];
             }
-            $warehouse = $this->ledger->activeWarehouse((int) $data['warehouse_id']);
-            $category = trim((string) ($data['category'] ?? ''));
-            $quantities = $this->query->warehouseQuantities();
-            $ingredients = DB::table('ingredients')->where('active', true)
-                ->when($category !== '', fn ($query) => $query->where('category', $category))
-                ->orderBy('name')->get();
-            abort_if($ingredients->isEmpty(), 422, 'Không có nguyên liệu nào trong phạm vi kiểm kê.');
 
-            $reason = trim((string) ($data['reason'] ?? ''));
-            $scope = 'Phạm vi: '.($category !== '' ? 'nhóm '.$category : 'toàn bộ nguyên liệu');
-            $id = $this->insertHeader($data['kind'], (int) $warehouse->id, $reason !== '' ? $scope.' · '.$reason : $scope, $data['request_key'], $actorId, 'counting');
-            foreach ($ingredients as $ingredient) {
-                $system = $quantities[(int) $ingredient->id][(int) $warehouse->id]['total'] ?? 0;
-                DB::table('stocktake_lines')->insert([
-                    'stocktake_id' => $id,
-                    'ingredient_id' => $ingredient->id,
-                    'system_milli' => $system,
-                    'counted_milli' => $system,
-                    'delta_milli' => 0,
-                    'value_delta' => 0,
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]);
-            }
-            AuditService::record('stocktake.opened', 'stocktake', $id, ['kind' => $data['kind'], 'warehouse_id' => (int) $warehouse->id, 'lines' => $ingredients->count()], reason: $reason ?: null);
-
-            return ['stocktake_id' => $id, 'replayed' => false];
+            return ['stocktake_id' => $this->openSession($data, $actorId), 'replayed' => false];
         }, 3);
+    }
+
+    /**
+     * Create a counting session with one line per in-scope ingredient. Call inside a transaction.
+     * Periodic sessions opened by a schedule carry scheduled_for and stocktake_schedule_id (C04.10).
+     *
+     * @param  array{kind: string, warehouse_id: int|string, reason?: string|null, category?: string|null, request_key: string, scheduled_for?: string|null, stocktake_schedule_id?: int|null}  $data
+     */
+    public function openSession(array $data, int $actorId): int
+    {
+        $warehouse = $this->ledger->activeWarehouse((int) $data['warehouse_id']);
+        $category = trim((string) ($data['category'] ?? ''));
+        $quantities = $this->query->warehouseQuantities();
+        $ingredients = DB::table('ingredients')->where('active', true)
+            ->when($category !== '', fn ($query) => $query->where('category', $category))
+            ->orderBy('name')->get();
+        abort_if($ingredients->isEmpty(), 422, 'Không có nguyên liệu nào trong phạm vi kiểm kê.');
+
+        $reason = trim((string) ($data['reason'] ?? ''));
+        $scope = 'Phạm vi: '.($category !== '' ? 'nhóm '.$category : 'toàn bộ nguyên liệu');
+        $id = $this->insertHeader($data['kind'], (int) $warehouse->id, $reason !== '' ? $scope.' · '.$reason : $scope, $data['request_key'], $actorId, 'counting');
+        DB::table('stocktakes')->where('id', $id)->update([
+            'scope' => json_encode(['category' => $category !== '' ? $category : null, 'ingredient_ids' => $ingredients->pluck('id')->map(fn ($id): int => (int) $id)->all()]),
+            'scheduled_for' => $data['scheduled_for'] ?? null,
+            'stocktake_schedule_id' => $data['stocktake_schedule_id'] ?? null,
+        ]);
+        foreach ($ingredients as $ingredient) {
+            $system = $quantities[(int) $ingredient->id][(int) $warehouse->id]['total'] ?? 0;
+            DB::table('stocktake_lines')->insert([
+                'stocktake_id' => $id,
+                'ingredient_id' => $ingredient->id,
+                'system_milli' => $system,
+                'counted_milli' => $system,
+                'delta_milli' => 0,
+                'value_delta' => 0,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+        AuditService::record('stocktake.opened', 'stocktake', $id, [
+            'kind' => $data['kind'], 'warehouse_id' => (int) $warehouse->id, 'lines' => $ingredients->count(),
+            'scheduled_for' => $data['scheduled_for'] ?? null,
+        ], reason: $reason ?: null, actorId: $actorId);
+
+        return $id;
     }
 
     /**

@@ -21,7 +21,7 @@ final class Loyalty
             return (int) $existing;
         }
         $summary = OrderLedger::summary($order);
-        $points = intdiv(max(0, $summary['net_paid']), self::POINTS_PER_VND);
+        $points = intdiv(max(0, $summary['net_paid'] + $summary['deposit']), self::POINTS_PER_VND);
         if ($points === 0) {
             return 0;
         }

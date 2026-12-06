@@ -92,6 +92,73 @@
     </div>
 @endif
 
+<div class="card mb-3">
+    <div class="card-header"><h2 class="h6 mb-0">Lịch kiểm kê định kỳ</h2></div>
+    <div class="card-body">
+        @if($canApprove)
+            <form method="post" action="{{ route('c04.schedules.store') }}" class="row g-2 align-items-end mb-3">
+                @csrf
+                <div class="col-md-3">
+                    <label class="form-label" for="c04-sch-wh">Kho *</label>
+                    <select class="form-select" id="c04-sch-wh" name="warehouse_id">
+                        @foreach($warehouses as $warehouse)
+                            <option value="{{ $warehouse->id }}">{{ $warehouse->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label" for="c04-sch-freq">Tần suất *</label>
+                    <select class="form-select" id="c04-sch-freq" name="frequency">
+                        @foreach(\App\Domains\Operations\Services\C04_Inventory\StocktakeScheduleService::FREQUENCIES as $value => $label)
+                            <option value="{{ $value }}" @selected($value === 'monthly')>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label" for="c04-sch-day">Ngày trong kỳ</label>
+                    <input class="form-control" id="c04-sch-day" name="day_of_period" type="number" min="1" max="28" value="1" title="Thứ trong tuần (1 = Thứ Hai) hoặc ngày trong tháng (1–28)">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="c04-sch-cat">Phạm vi nhóm</label>
+                    <select class="form-select" id="c04-sch-cat" name="category">
+                        <option value="">Toàn bộ nguyên liệu</option>
+                        @foreach($categories as $category)
+                            <option value="{{ $category }}">{{ $category }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-md-2"><button class="btn btn-outline-primary w-100">Thêm lịch</button></div>
+            </form>
+        @endif
+        @if($schedules->isEmpty())
+            <p class="text-muted mb-0">Chưa có lịch kiểm kê định kỳ. Hệ thống tự mở phiên kiểm đếm vào ngày đến hạn.</p>
+        @else
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead><tr><th>Kho</th><th>Tần suất</th><th>Ngày trong kỳ</th><th>Phạm vi</th><th>Lần mở gần nhất</th><th>Trạng thái</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach($schedules as $schedule)
+                            <tr>
+                                <td>{{ $schedule->warehouse_name }}</td>
+                                <td>{{ \App\Domains\Operations\Services\C04_Inventory\StocktakeScheduleService::FREQUENCIES[$schedule->frequency] ?? $schedule->frequency }}</td>
+                                <td>{{ $schedule->frequency === 'daily' ? '—' : $schedule->day_of_period }}</td>
+                                <td>{{ $schedule->category ?? 'Toàn bộ' }}</td>
+                                <td>{{ $schedule->last_opened_for ? \Illuminate\Support\Carbon::parse($schedule->last_opened_for)->format('d/m/Y') : '—' }}</td>
+                                <td>{{ $schedule->active ? 'Đang chạy' : 'Đã tắt' }}</td>
+                                <td class="text-end">
+                                    @if($canApprove && $schedule->active)
+                                        <form method="post" action="{{ route('c04.schedules.deactivate', $schedule->id) }}">@csrf<button class="btn btn-sm btn-outline-danger">Tắt</button></form>
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
+    </div>
+</div>
+
 <div class="card">
     <div class="card-body p-0">
         @if($stocktakes->isEmpty())

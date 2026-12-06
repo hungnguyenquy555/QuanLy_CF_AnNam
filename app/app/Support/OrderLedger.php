@@ -58,7 +58,12 @@ class OrderLedger
      * money the guest paid beyond what they owe (credit); only the part above that is a revenue adjustment, which
      * lowers what the guest owes ("revenue_refunds") so the order stays settled (BR-02).
      *
-     * @return array{subtotal: int, discount: int, payable: int, revenue_refunds: int, paid: int, refunded: int, net_paid: int, outstanding: int, credit: int, status: string}
+     * A booking deposit (orders.deposit_amount, set at C07 check-in) was already taken into the cash drawer through
+     * cash_movements, so it is not a payments row: it only covers what is still owed ("deposit", capped at the bill)
+     * and never counts as net_paid, credit or refundable money. A deposit larger than the bill shows as
+     * "deposit_unused" for the booking desk to refund or forfeit (C07.07, CR-C07).
+     *
+     * @return array{subtotal: int, discount: int, payable: int, revenue_refunds: int, paid: int, refunded: int, net_paid: int, outstanding: int, deposit: int, deposit_unused: int, credit: int, status: string}
      */
     public static function summary(object $order): array
     {
@@ -76,11 +81,13 @@ class OrderLedger
         $revenueRefunds = min((int) $refunds->adjustment, $payable);
         $owed = $payable - $revenueRefunds;
         $netPaid = $paid - $refunded;
-        $outstanding = max(0, $owed - $netPaid);
+        $depositHeld = (int) ($order->deposit_amount ?? 0);
+        $deposit = min($depositHeld, max(0, $owed - max(0, $netPaid)));
+        $outstanding = max(0, $owed - $netPaid - $deposit);
         $status = match (true) {
             $payable === 0 && $paid === 0 => 'none',
-            $refunded > 0 && $netPaid <= 0 => 'refunded',
-            $netPaid <= 0 => 'unpaid',
+            $refunded > 0 && $netPaid + $deposit <= 0 => 'refunded',
+            $netPaid + $deposit <= 0 => 'unpaid',
             $outstanding > 0 => 'partial',
             $refunded > 0 => 'partially_refunded',
             default => 'paid',
@@ -91,6 +98,7 @@ class OrderLedger
             'surcharge' => $surcharge, 'tax' => $tax, 'points_discount' => (int) ($order->points_discount ?? 0),
             'payable' => $payable, 'revenue_refunds' => $revenueRefunds,
             'paid' => $paid, 'refunded' => $refunded, 'net_paid' => $netPaid, 'outstanding' => $outstanding,
+            'deposit' => $deposit, 'deposit_unused' => $depositHeld - $deposit,
             'credit' => max(0, $netPaid - $owed), 'status' => $status,
         ];
     }

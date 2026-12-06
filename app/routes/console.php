@@ -286,3 +286,16 @@ Schedule::command('cafe:recipes-apply-due')
     ->everyMinute()
     ->withoutOverlapping()
     ->description('Tự áp dụng phiên bản công thức hẹn giờ (C03.04)');
+
+Artisan::command('cafe:stocktakes-open-due {--date= : Ngày cần mở phiên (YYYY-MM-DD), mặc định hôm nay}', function (): int {
+    $date = $this->option('date') ? \Carbon\CarbonImmutable::parse((string) $this->option('date'))->startOfDay() : null;
+    $opened = app(\App\Domains\Operations\Services\C04_Inventory\StocktakeScheduleService::class)->openDue($date);
+    $this->info('Đã mở '.$opened.' phiên kiểm kê định kỳ theo lịch.');
+
+    return 0;
+})->purpose('Mở các phiên kiểm kê định kỳ (C04.10) đến hạn theo lịch');
+
+Schedule::command('cafe:stocktakes-open-due')
+    ->dailyAt('05:00')
+    ->withoutOverlapping()
+    ->description('Tự mở phiên kiểm kê định kỳ theo lịch (C04.10)');

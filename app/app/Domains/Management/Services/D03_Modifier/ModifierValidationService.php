@@ -217,12 +217,21 @@ class ModifierValidationService
         if (! empty($input['toppings']) && is_array($input['toppings'])) {
             foreach ($input['toppings'] as $key => $item) {
                 if (is_array($item)) {
-                    $id = (int) ($item['id'] ?? 0);
-                    $qty = (int) ($item['quantity'] ?? 1);
+                    $rawId = $item['id'] ?? 0;
+                    $rawQty = $item['quantity'] ?? 1;
                 } else {
-                    $id = (int) $key;
-                    $qty = (int) $item;
+                    $rawId = $key;
+                    $rawQty = $item;
                 }
+                abort_if(
+                    is_bool($rawId) || is_bool($rawQty)
+                    || filter_var($rawId, FILTER_VALIDATE_INT) === false
+                    || filter_var($rawQty, FILTER_VALIDATE_INT) === false,
+                    422,
+                    'Dữ liệu số lượng topping không hợp lệ.'
+                );
+                $id = (int) $rawId;
+                $qty = (int) $rawQty;
                 abort_if($id <= 0 || $qty < 1, 422, 'Dữ liệu số lượng topping không hợp lệ.');
                 $counts[$id] = ($counts[$id] ?? 0) + $qty;
             }

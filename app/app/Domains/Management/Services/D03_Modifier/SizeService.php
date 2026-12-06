@@ -224,6 +224,7 @@ class SizeService
                 [
                     'product_id' => $before->product_id,
                     'pricing_mode' => $pricingMode,
+                    'effective_at' => (string) $effectiveAt,
                     'changes' => AuditService::diff($before, (array) $after),
                     'historical_snapshots_preserved' => true,
                 ],

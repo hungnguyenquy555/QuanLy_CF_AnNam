@@ -76,7 +76,8 @@ class OptionGroupService
 
         $this->validateGroupConstraints($name, $required, $minSelect, $maxSelect);
 
-        $values = $this->normalizeInitialValues($data['values'] ?? []);
+        $isStringValues = is_string($data['values'] ?? null);
+        $values = $this->normalizeInitialValues($data['values'] ?? [], $isStringValues ? max(1, $minSelect) : 1);
         abort_if($values === [], 422, 'Nhập ít nhất một lựa chọn cho nhóm.');
         $availableCount = count(array_filter($values, fn (array $v) => $v['available']));
         abort_if($availableCount < $minSelect, 422, 'Số lựa chọn đang bật phải lớn hơn hoặc bằng số chọn tối thiểu ('.$minSelect.').');
@@ -96,8 +97,9 @@ class OptionGroupService
         }
 
         abort_if(count($defaultIndexes) > $maxSelect, 422, 'Số lựa chọn mặc định không được vượt quá giới hạn tối đa ('.$maxSelect.').');
-        if ($required && count($defaultIndexes) < $minSelect) {
-            abort(422, 'Nhóm bắt buộc cần số lựa chọn mặc định tối thiểu là '.$minSelect.'.');
+        $minRequiredDefaults = $required ? max(1, $minSelect) : $minSelect;
+        if (count($defaultIndexes) < $minRequiredDefaults) {
+            abort(422, 'Nhóm cần số lựa chọn mặc định tối thiểu là '.$minRequiredDefaults.'.');
         }
 
         $payload = compact('code', 'name', 'required', 'minSelect', 'maxSelect', 'sortOrder', 'values');
@@ -521,7 +523,7 @@ class OptionGroupService
      * @param  string|array<int, array<string, mixed>|string>  $rawValues
      * @return list<array{name: string, price_delta: int, ingredient_id: int|null, quantity_milli: int, is_default: bool, available: bool}>
      */
-    private function normalizeInitialValues(string|array $rawValues): array
+    private function normalizeInitialValues(string|array $rawValues, int $stringDefaultCount = 1): array
     {
         if (is_string($rawValues)) {
             $names = collect(preg_split('/[\r\n,]+/', $rawValues) ?: [])
@@ -530,7 +532,7 @@ class OptionGroupService
                 ->unique()
                 ->values();
 
-            return $names->map(function (string $name, int $index): array {
+            return $names->map(function (string $name, int $index) use ($stringDefaultCount): array {
                 abort_if(mb_strlen($name) > 40, 422, 'Mỗi lựa chọn tối đa 40 ký tự.');
 
                 return [
@@ -538,7 +540,7 @@ class OptionGroupService
                     'price_delta' => 0,
                     'ingredient_id' => null,
                     'quantity_milli' => 0,
-                    'is_default' => $index === 0,
+                    'is_default' => $index < $stringDefaultCount,
                     'available' => true,
                 ];
             })->all();
@@ -559,14 +561,20 @@ class OptionGroupService
             abort_if(in_array($name, $seen, true), 422, 'Các lựa chọn trong cùng nhóm không được trùng tên.');
             $seen[] = $name;
 
-            $priceDelta = (int) ($item['price_delta'] ?? 0);
+            $rawDelta = $item['price_delta'] ?? 0;
+            abort_if(is_bool($rawDelta) || filter_var($rawDelta, FILTER_VALIDATE_INT) === false, 422, 'Phụ thu lựa chọn phải là số nguyên VND hợp lệ.');
+            $priceDelta = (int) $rawDelta;
             abort_if($priceDelta < 0 || $priceDelta > 100000000, 422, 'Phụ thu lựa chọn phải từ 0 đến 100.000.000 ₫.');
 
+            $rawMilli = $item['quantity_milli'] ?? null;
+            if ($rawMilli !== null && $rawMilli !== '') {
+                abort_if(is_bool($rawMilli) || filter_var($rawMilli, FILTER_VALIDATE_INT) === false, 422, 'Định lượng nguyên liệu milli phải là số nguyên.');
+            }
             $ingredientId = isset($item['ingredient_id']) && $item['ingredient_id'] !== '' ? (int) $item['ingredient_id'] : null;
             $qtyMilli = $this->resolveSignedQuantityMilli(
                 $ingredientId,
                 $item['quantity_decimal'] ?? null,
-                isset($item['quantity_milli']) ? (int) $item['quantity_milli'] : null
+                $rawMilli !== null && $rawMilli !== '' ? (int) $rawMilli : null
             );
 
             $available = array_key_exists('available', $item) ? (bool) $item['available'] : true;

@@ -50,32 +50,110 @@ class D03ModifierTest extends TestCase
         $owner = $this->createOwner();
         $manager = User::factory()->create(['role' => 'manager']);
         $productId = $this->createProduct();
+        $ingredientId = $this->createIngredient();
+
+        $sizeId = (int) DB::table('product_sizes')->insertGetId([
+            'product_id' => $productId,
+            'name' => 'M',
+            'price' => 40000,
+            'available' => true,
+            'sort_order' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $topGroupId = (int) DB::table('option_groups')->insertGetId([
+            'code' => 'TOP_RBAC',
+            'name' => 'Nhóm Topping RBAC',
+            'required' => false,
+            'min_select' => 0,
+            'max_select' => 2,
+            'sort_order' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $toppingId = (int) DB::table('product_toppings')->insertGetId([
+            'product_id' => $productId,
+            'code' => 'TP_RBAC',
+            'name' => 'Trân châu RBAC',
+            'price' => 7000,
+            'max_quantity' => 2,
+            'available' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $optGroupId = (int) DB::table('option_groups')->where('name', 'Đường')->value('id');
+        $optValueId = (int) DB::table('option_values')->where('option_group_id', $optGroupId)->value('id');
 
         $this->get('/mgmt/d03')->assertRedirect('/login');
 
         $this->actingAs($owner)->get('/mgmt/d03')->assertOk()->assertSee('Size, Topping');
         $this->actingAs($manager)->get('/mgmt/d03')->assertOk()->assertSee('Size, Topping');
+        $this->actingAs($manager)->postJson('/mgmt/d03/validate-selection', [
+            'product_id' => $productId,
+            'size_id' => $sizeId,
+        ])->assertOk();
+
+        $writeEndpoints = [
+            ['/mgmt/d03/products/'.$productId.'/sizes', ['name' => 'L', 'pricing_mode' => 'fixed', 'price' => 45000]],
+            ['/mgmt/d03/sizes/'.$sizeId, ['name' => 'M2', 'price' => 41000]],
+            ['/mgmt/d03/products/'.$productId.'/sizes/pricing', ['pricing_mode' => 'fixed', 'entries' => [['size_id' => $sizeId, 'price' => 40000]]]],
+            ['/mgmt/d03/topping-groups', ['code' => 'TOP_NEW', 'name' => 'Nhóm mới', 'max_select' => 2]],
+            ['/mgmt/d03/topping-groups/'.$topGroupId, ['name' => 'Nhóm sửa', 'max_select' => 3]],
+            ['/mgmt/d03/toppings', ['name' => 'Topping mới', 'price' => 5000, 'product_ids' => [$productId]]],
+            ['/mgmt/d03/toppings/assign', ['source_topping_id' => $toppingId, 'product_ids' => [$productId]]],
+            ['/mgmt/d03/toppings/sync-stock', ['auto_enable' => false]],
+            ['/mgmt/d03/toppings/'.$toppingId, ['price' => 8000]],
+            ['/mgmt/d03/toppings/'.$toppingId.'/availability', ['available' => false]],
+            ['/mgmt/d03/toppings/'.$toppingId.'/recipe', ['ingredient_id' => $ingredientId, 'quantity_decimal' => '20.000']],
+            ['/mgmt/d03/option-groups', ['name' => 'Nhóm test', 'values' => ['A', 'B']]],
+            ['/mgmt/d03/option-groups/assign', ['assignments' => [$productId => [$optGroupId]]]],
+            ['/mgmt/d03/option-groups/'.$optGroupId, ['name' => 'Đường sửa']],
+            ['/mgmt/d03/option-groups/'.$optGroupId.'/defaults', ['default_value_ids' => [$optValueId]]],
+            ['/mgmt/d03/option-groups/'.$optGroupId.'/values', ['name' => '200% đường']],
+            ['/mgmt/d03/option-values/'.$optValueId, ['action' => 'default']],
+        ];
 
         foreach (['cashier', 'barista', 'waiter', 'warehouse', 'accountant', 'marketing'] as $role) {
             $user = User::factory()->create(['role' => $role]);
             $this->actingAs($user)->get('/mgmt/d03')->assertForbidden();
-            $this->actingAs($user)->postJson('/mgmt/d03/products/'.$productId.'/sizes', [
-                'name' => 'M',
-                'pricing_mode' => 'fixed',
-                'price' => 40000,
+            $this->actingAs($user)->postJson('/mgmt/d03/validate-selection', [
+                'product_id' => $productId,
+                'size_id' => $sizeId,
             ])->assertForbidden();
+
+            foreach ($writeEndpoints as [$uri, $payload]) {
+                $this->actingAs($user)->postJson($uri, $payload)->assertForbidden();
+            }
         }
 
-        // Manager without catalog.edit permission gets 403 on write operations
+        // Manager without catalog.edit permission gets 200 on view/validate and 403 on write operations
         DB::table('role_permissions')->updateOrInsert(
             ['role' => 'manager', 'permission' => 'catalog.edit'],
             ['allowed' => false, 'created_at' => now(), 'updated_at' => now()]
         );
         $this->actingAs($manager)->get('/mgmt/d03')->assertOk();
+        $this->actingAs($manager)->postJson('/mgmt/d03/validate-selection', [
+            'product_id' => $productId,
+            'size_id' => $sizeId,
+        ])->assertOk();
         $this->actingAs($manager)->postJson('/mgmt/d03/products/'.$productId.'/sizes', [
-            'name' => 'M',
+            'name' => 'XL',
             'pricing_mode' => 'fixed',
-            'price' => 40000,
+            'price' => 50000,
+        ])->assertForbidden();
+        $this->actingAs($manager)->postJson('/mgmt/d03/toppings/'.$toppingId.'/availability', [
+            'available' => false,
+        ])->assertForbidden();
+
+        // Manager without catalog.view permission gets 403 on view and validate-selection
+        DB::table('role_permissions')->updateOrInsert(
+            ['role' => 'manager', 'permission' => 'catalog.view'],
+            ['allowed' => false, 'created_at' => now(), 'updated_at' => now()]
+        );
+        $this->actingAs($manager)->get('/mgmt/d03')->assertForbidden();
+        $this->actingAs($manager)->postJson('/mgmt/d03/validate-selection', [
+            'product_id' => $productId,
+            'size_id' => $sizeId,
         ])->assertForbidden();
     }
 
@@ -156,18 +234,37 @@ class D03ModifierTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        // D03.02: Update size L name & price & status; history recorded & order_items snapshot preserved
+        // D03.02: No hard-delete route exists; update size L name & price & status; history & audit recorded; order_items snapshot preserved
+        $this->deleteJson('/mgmt/d03/sizes/'.$sizeL->id)->assertStatus(405);
+
+        $sizeEffectiveAt = now()->addMinutes(30)->toDateTimeString();
         $this->postJson('/mgmt/d03/sizes/'.$sizeL->id, [
             'name' => 'L (500ml)',
             'pricing_mode' => 'fixed',
             'price' => 48000,
             'available' => false,
+            'effective_at' => $sizeEffectiveAt,
             'reason' => 'Điều chỉnh giá nguyên liệu',
         ])->assertOk();
 
         $this->assertDatabaseHas('product_sizes', ['id' => $sizeL->id, 'name' => 'L (500ml)', 'price' => 48000, 'available' => 0]);
         $this->assertDatabaseHas('product_price_histories', ['product_size_id' => $sizeL->id, 'old_price' => 45000, 'new_price' => 48000]);
-        $this->assertDatabaseHas('order_items', ['id' => $itemId, 'size_name_snapshot' => 'L', 'unit_price' => 45000]);
+        $this->assertDatabaseHas('order_items', ['id' => $itemId, 'size_name_snapshot' => 'L', 'unit_price' => 45000, 'line_total' => 45000]);
+        $this->postJson('/mgmt/d03/validate-selection', [
+            'product_id' => $productId,
+            'size_id' => $sizeL->id,
+        ])->assertStatus(422);
+
+        $sizeAudit = DB::table('audit_logs')
+            ->where('action', 'd03.size.updated')
+            ->where('subject_type', 'product_size')
+            ->where('subject_id', $sizeL->id)
+            ->orderByDesc('id')
+            ->first();
+        $this->assertNotNull($sizeAudit);
+        $this->assertSame('Điều chỉnh giá nguyên liệu', $sizeAudit->reason);
+        $sizeAuditDetails = json_decode((string) $sizeAudit->details, true);
+        $this->assertSame($sizeEffectiveAt, $sizeAuditDetails['effective_at'] ?? null);
 
         // D03.03: Batch apply consistent delta pricing model
         $this->postJson('/mgmt/d03/products/'.$productId.'/sizes/pricing', [
@@ -330,12 +427,29 @@ class D03ModifierTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        // D03.06: Update topping info with effective_at
+        // D03.02/D03.18: No hard-delete route exists for toppings
+        $this->deleteJson('/mgmt/d03/toppings/'.$topping->id)->assertStatus(405);
+
+        // D03.06: Update topping info with effective_at & verify full audit log
+        $effectiveAt = now()->addHour()->toDateTimeString();
         $this->postJson('/mgmt/d03/toppings/'.$topping->id, [
             'price' => 10000,
-            'effective_at' => now()->addHour()->toDateTimeString(),
+            'effective_at' => $effectiveAt,
             'reason' => 'Tăng giá topping',
         ])->assertOk();
+
+        $toppingAudit = DB::table('audit_logs')
+            ->where('action', 'd03.topping.updated')
+            ->where('subject_type', 'product_topping')
+            ->where('subject_id', $topping->id)
+            ->orderByDesc('id')
+            ->first();
+        $this->assertNotNull($toppingAudit);
+        $this->assertSame('Tăng giá topping', $toppingAudit->reason);
+        $toppingAuditDetails = json_decode((string) $toppingAudit->details, true);
+        $this->assertSame($effectiveAt, $toppingAuditDetails['effective_at'] ?? null);
+        $this->assertSame(8000, (int) ($toppingAuditDetails['changes']['price']['from'] ?? 0));
+        $this->assertSame(10000, (int) ($toppingAuditDetails['changes']['price']['to'] ?? 0));
 
         // D03.18: Manual disable -> outbox published, new orders rejected, old order_item snapshot intact!
         $this->postJson('/mgmt/d03/toppings/'.$topping->id.'/availability', [
@@ -353,6 +467,7 @@ class D03ModifierTest extends TestCase
         $oldItem = DB::table('order_items')->find($itemId);
         $this->assertSame([['name' => 'Thạch dừa', 'price' => 8000]], json_decode($oldItem->toppings_snapshot, true));
         $this->assertSame(43000, (int) $oldItem->unit_price);
+        $this->assertSame(43000, (int) $oldItem->line_total);
 
         // Re-enable manually, then drop available stock below 30g (reserved_milli = 80g => available = 20g < 30g)
         $this->postJson('/mgmt/d03/toppings/'.$topping->id.'/availability', ['available' => true])->assertOk();
@@ -362,10 +477,37 @@ class D03ModifierTest extends TestCase
         $this->postJson('/mgmt/d03/toppings/sync-stock', ['auto_enable' => true, 'request_key' => $syncKey])
             ->assertOk()
             ->assertJsonPath('disabled.0', $topping->id);
+        // Idempotent replay with same request_key does not create duplicate sync audit log
+        $syncAuditCount = DB::table('audit_logs')->where('action', 'd03.topping.stock_synced')->count();
+        $this->postJson('/mgmt/d03/toppings/sync-stock', ['auto_enable' => true, 'request_key' => $syncKey])
+            ->assertOk()
+            ->assertJsonPath('disabled.0', $topping->id);
+        $this->assertSame($syncAuditCount, DB::table('audit_logs')->where('action', 'd03.topping.stock_synced')->count());
+        // Same request_key with different payload returns 409 conflict
+        $this->postJson('/mgmt/d03/toppings/sync-stock', ['auto_enable' => false, 'request_key' => $syncKey])
+            ->assertStatus(409);
         $this->assertDatabaseHas('product_toppings', ['id' => $topping->id, 'available' => 0]);
 
         // Replenish stock and sync with auto_enable=1
         DB::table('ingredients')->where('id', $jellyIng)->update(['reserved_milli' => 0, 'stock_milli' => 200000]);
+        $this->postJson('/mgmt/d03/toppings/sync-stock', ['auto_enable' => true, 'request_key' => (string) Str::uuid()])
+            ->assertOk()
+            ->assertJsonPath('enabled.0', $topping->id);
+        $this->assertDatabaseHas('product_toppings', ['id' => $topping->id, 'available' => 1]);
+
+        // Inactive ingredient disables topping even with high stock_milli, and stays disabled until active=true
+        DB::table('ingredients')->where('id', $jellyIng)->update(['active' => false]);
+        $this->postJson('/mgmt/d03/toppings/sync-stock', ['auto_enable' => true, 'request_key' => (string) Str::uuid()])
+            ->assertOk()
+            ->assertJsonPath('disabled.0', $topping->id);
+        $this->assertDatabaseHas('product_toppings', ['id' => $topping->id, 'available' => 0]);
+
+        $this->postJson('/mgmt/d03/toppings/sync-stock', ['auto_enable' => true, 'request_key' => (string) Str::uuid()])
+            ->assertOk()
+            ->assertJsonPath('enabled', []);
+        $this->assertDatabaseHas('product_toppings', ['id' => $topping->id, 'available' => 0]);
+
+        DB::table('ingredients')->where('id', $jellyIng)->update(['active' => true]);
         $this->postJson('/mgmt/d03/toppings/sync-stock', ['auto_enable' => true, 'request_key' => (string) Str::uuid()])
             ->assertOk()
             ->assertJsonPath('enabled.0', $topping->id);
@@ -596,5 +738,169 @@ class D03ModifierTest extends TestCase
             'quantity_decimal' => '20',
         ])->assertOk();
         $this->assertDatabaseHas('option_values', ['id' => $extraSugar->id, 'price_delta' => 5000, 'quantity_milli' => 20000]);
+    }
+
+    public function test_d03_14_to_d03_17_edge_cases_required_min_max_float_rejection_and_bom_precision(): void
+    {
+        $owner = $this->createOwner();
+        $productId = $this->createProduct('Matcha Latte', 48000);
+        $milkIng = $this->createIngredient('Sữa tươi', 'ml', 500000);
+        $this->actingAs($owner);
+
+        // D03.14: Required group with min_select=0 must be rejected (422)
+        $this->postJson('/mgmt/d03/option-groups', [
+            'code' => 'OPT_BAD_REQ',
+            'name' => 'Nhóm lỗi bắt buộc',
+            'required' => true,
+            'min_select' => 0,
+            'max_select' => 1,
+            'values' => ['A', 'B'],
+        ])->assertStatus(422);
+
+        // D03.15: Explicit 1 default when min_select=2 must be rejected (422)
+        $this->postJson('/mgmt/d03/option-groups', [
+            'code' => 'OPT_BAD_DEF',
+            'name' => 'Nhóm lỗi mặc định',
+            'required' => true,
+            'min_select' => 2,
+            'max_select' => 3,
+            'values' => [
+                ['name' => 'Opt 1', 'is_default' => true],
+                ['name' => 'Opt 2', 'is_default' => false],
+                ['name' => 'Opt 3', 'is_default' => false],
+            ],
+        ])->assertStatus(422);
+
+        // D03.16: Float price_delta in option group creation must be rejected (422)
+        $this->postJson('/mgmt/d03/option-groups', [
+            'code' => 'OPT_FLOAT_PRICE',
+            'name' => 'Nhóm lỗi float',
+            'required' => true,
+            'min_select' => 1,
+            'max_select' => 1,
+            'values' => [
+                ['name' => 'Opt Float', 'price_delta' => 5000.5, 'is_default' => true],
+            ],
+        ])->assertStatus(422);
+
+        // D03.14 + D03.15: String textarea values with min_select=2 auto-fills 2 defaults within [min=2, max=3]
+        $this->postJson('/mgmt/d03/option-groups', [
+            'code' => 'OPT_MIXINS',
+            'name' => 'Hương vị thêm',
+            'required' => true,
+            'min_select' => 2,
+            'max_select' => 3,
+            'values' => "Vani\nCaramel\nHạt dẻ\nQuế",
+        ])->assertStatus(201);
+
+        $mixinGroup = DB::table('option_groups')->where('code', 'OPT_MIXINS')->first();
+        $mixinVals = DB::table('option_values')->where('option_group_id', $mixinGroup->id)->orderBy('id')->get();
+        $this->assertSame(2, $mixinVals->filter(fn ($v) => (bool) $v->is_default)->count());
+
+        // Add priced option value & test float price_delta rejection on storeOptionValue
+        $this->postJson('/mgmt/d03/option-groups/'.$mixinGroup->id.'/values', [
+            'name' => 'Sốt socola',
+            'price_delta' => 7500.25,
+        ])->assertStatus(422);
+
+        $this->postJson('/mgmt/d03/option-groups/'.$mixinGroup->id.'/values', [
+            'name' => 'Sốt socola',
+            'price_delta' => 7000,
+        ])->assertStatus(201);
+        $chocoVal = DB::table('option_values')->where('option_group_id', $mixinGroup->id)->where('name', 'Sốt socola')->first();
+
+        // D03.10..D03.12 + D03.14: Assign Đường, Đá, Nhiệt độ + Mixin group to product
+        $sugarId = (int) DB::table('option_groups')->where('name', 'Đường')->value('id');
+        $iceId = (int) DB::table('option_groups')->where('name', 'Đá')->value('id');
+        $tempId = (int) DB::table('option_groups')->where('name', 'Nhiệt độ')->value('id');
+
+        $this->postJson('/mgmt/d03/option-groups/assign', [
+            'assignments' => [$productId => [$tempId, $sugarId, $iceId, $mixinGroup->id]],
+        ])->assertOk();
+
+        // Choosing fewer than min_select (1 < 2) for Mixin group is rejected (422)
+        $this->postJson('/mgmt/d03/validate-selection', [
+            'product_id' => $productId,
+            'option_value_ids' => [$mixinVals[0]->id],
+        ])->assertStatus(422);
+
+        // Choosing more than max_select (4 > 3) for Mixin group is rejected (422)
+        $this->postJson('/mgmt/d03/validate-selection', [
+            'product_id' => $productId,
+            'option_value_ids' => [$mixinVals[0]->id, $mixinVals[1]->id, $mixinVals[2]->id, $chocoVal->id],
+        ])->assertStatus(422);
+
+        // Choosing valid 2 options including Sốt socola (+7000) ignores tampered client price_delta/unit_price
+        $validResp = $this->postJson('/mgmt/d03/validate-selection', [
+            'product_id' => $productId,
+            'option_value_ids' => [$mixinVals[0]->id, $chocoVal->id],
+            'quantity' => 2,
+            'price_delta' => 0,
+            'unit_price' => 1000,
+            'line_total' => 1000,
+        ])->assertOk();
+
+        $validResp->assertJsonPath('unit_price', 55000)
+            ->assertJsonPath('line_total', 110000)
+            ->assertJsonPath('option_surcharge', 7000);
+
+        // D03.17: Reject >3 decimal places on topping recipe & option value BOM delta
+        $this->postJson('/mgmt/d03/toppings', [
+            'code' => 'TP_MILK_FOAM',
+            'name' => 'Milk foam',
+            'price' => 9000,
+            'ingredient_id' => $milkIng,
+            'quantity_decimal' => '25.1234',
+            'product_ids' => [$productId],
+        ])->assertStatus(422);
+
+        $this->postJson('/mgmt/d03/toppings', [
+            'code' => 'TP_MILK_FOAM',
+            'name' => 'Milk foam',
+            'price' => 9000,
+            'max_quantity' => 2,
+            'product_ids' => [$productId],
+        ])->assertStatus(201);
+        $foamId = (int) DB::table('product_toppings')->where('product_id', $productId)->where('code', 'TP_MILK_FOAM')->value('id');
+
+        // Float topping quantity rejected (422)
+        $this->postJson('/mgmt/d03/validate-selection', [
+            'product_id' => $productId,
+            'toppings' => [['id' => $foamId, 'quantity' => 1.5]],
+        ])->assertStatus(422);
+
+        $this->postJson('/mgmt/d03/toppings/'.$foamId.'/recipe', [
+            'ingredient_id' => $milkIng,
+            'quantity_decimal' => '25.1234',
+        ])->assertStatus(422);
+
+        // Negative BOM delta on option value (e.g. "Ít sữa" -10.500 ml) stored via decimalToMilli & clamped >= 0 in InventoryService
+        $this->postJson('/mgmt/d03/option-groups/'.$mixinGroup->id.'/values', [
+            'name' => 'Giảm sữa',
+            'price_delta' => 0,
+            'ingredient_id' => $milkIng,
+            'quantity_decimal' => '-10.500',
+        ])->assertStatus(201);
+        $lessMilk = DB::table('option_values')->where('option_group_id', $mixinGroup->id)->where('name', 'Giảm sữa')->first();
+        $this->assertSame(-10500, (int) $lessMilk->quantity_milli);
+        $this->assertSame('-10.500', InventoryService::milliToDecimal((int) $lessMilk->quantity_milli));
+
+        // Base product recipe 50ml + negative delta -10.5ml = 39.5ml (39500 milli)
+        DB::table('product_recipes')->insert([
+            'product_id' => $productId,
+            'ingredient_id' => $milkIng,
+            'quantity_milli' => 50000,
+            'takeaway' => false,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $reqs = InventoryService::requirementsForItem((object) [
+            'product_id' => $productId,
+            'product_size_id' => null,
+            'topping_ids' => '[]',
+            'option_value_ids' => json_encode([$lessMilk->id]),
+            'quantity' => 1,
+        ]);
+        $this->assertSame([$milkIng => 39500], $reqs);
     }
 }

@@ -155,4 +155,51 @@ class EmployeePerformanceAuditTest extends TestCase
             ->assertSee('85.000 ₫')
             ->assertSee('180 giây');
     }
+
+    public function test_d05_17_to_19_excludes_cancelled_orders_and_filters_audit_logs(): void
+    {
+        $owner = $this->createOwner();
+        $branchId = DB::table('branches')->where('is_default', true)->value('id');
+        $staff = User::factory()->create(['role' => 'barista', 'branch_id' => $branchId, 'active' => true]);
+
+        $employeeId = DB::table('employees')->insertGetId([
+            'code' => 'NV-PERF-02',
+            'user_id' => $staff->id,
+            'branch_id' => $branchId,
+            'full_name' => 'Lê Hiệu Suất',
+            'department' => 'barista',
+            'employment_type' => 'full_time',
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        // Seed two distinct audit actions
+        AuditService::record('d05.employee_created', 'employee', $employeeId, [], null, null, 'Tạo hồ sơ ban đầu', $branchId, $owner->id);
+        AuditService::record('d05.branch_assigned', 'employee', $employeeId, [], null, null, 'Điều chuyển quầy pha chế', $branchId, $owner->id);
+
+        // Cancelled order must not count in sales performance
+        $tableId = DB::table('cafe_tables')->insertGetId([
+            'name' => 'Bàn P2', 'qr_token' => Str::random(32), 'active' => true, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $sessionId = DB::table('table_sessions')->insertGetId([
+            'cafe_table_id' => $tableId, 'status' => 'closed', 'closed_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('orders')->insert([
+            'table_session_id' => $sessionId,
+            'waiter_id' => $staff->id,
+            'branch_id' => $branchId,
+            'status' => 'cancelled',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($owner)
+            ->get("/mgmt/d05/employees/{$employeeId}?audit_action=branch_assigned")
+            ->assertOk()
+            ->assertSee('Điều chuyển quầy pha chế')
+            ->assertDontSee('Tạo hồ sơ ban đầu')
+            ->assertSee('Chưa có dữ liệu bán hàng phát sinh cho nhân viên này.')
+            ->assertSee('Chưa có dữ liệu pha chế KDS cho nhân viên này.');
+    }
 }

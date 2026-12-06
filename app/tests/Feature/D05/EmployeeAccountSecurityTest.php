@@ -34,15 +34,27 @@ class EmployeeAccountSecurityTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        foreach (['cashier', 'barista', 'waiter', 'warehouse'] as $role) {
+        foreach (['accountant', 'warehouse', 'marketing', 'cashier', 'waiter', 'barista'] as $role) {
             $staff = User::factory()->create(['role' => $role, 'active' => true]);
             $this->actingAs($staff)->get('/mgmt/d05')->assertForbidden();
-            $this->actingAs($staff)->get("/mgmt/d05/employees/{$employeeId}")->assertForbidden();
             $this->actingAs($staff)->get('/mgmt/d05/export')->assertForbidden();
+            $this->actingAs($staff)->get('/mgmt/d05/export?include_sensitive=1')->assertForbidden();
             $this->actingAs($staff)->post('/mgmt/d05/employees', [
                 'full_name' => 'Không được phép',
                 'employment_type' => 'full_time',
             ])->assertForbidden();
+            $this->actingAs($staff)->get("/mgmt/d05/employees/{$employeeId}")->assertForbidden();
+            $this->actingAs($staff)->post("/mgmt/d05/employees/{$employeeId}", [])->assertForbidden();
+            $this->actingAs($staff)->post("/mgmt/d05/employees/{$employeeId}/avatar", [])->assertForbidden();
+            $this->actingAs($staff)->get("/mgmt/d05/employees/{$employeeId}/avatar")->assertForbidden();
+            $this->actingAs($staff)->post("/mgmt/d05/employees/{$employeeId}/contracts", [])->assertForbidden();
+            $this->actingAs($staff)->get("/mgmt/d05/employees/{$employeeId}/contracts/1")->assertForbidden();
+            $this->actingAs($staff)->post("/mgmt/d05/employees/{$employeeId}/account", [])->assertForbidden();
+            $this->actingAs($staff)->post("/mgmt/d05/employees/{$employeeId}/roles", [])->assertForbidden();
+            $this->actingAs($staff)->post("/mgmt/d05/employees/{$employeeId}/branch", [])->assertForbidden();
+            $this->actingAs($staff)->post("/mgmt/d05/employees/{$employeeId}/lock", [])->assertForbidden();
+            $this->actingAs($staff)->post("/mgmt/d05/employees/{$employeeId}/unlock", [])->assertForbidden();
+            $this->actingAs($staff)->post("/mgmt/d05/employees/{$employeeId}/resign", [])->assertForbidden();
         }
 
         // Manager is allowed
@@ -60,7 +72,7 @@ class EmployeeAccountSecurityTest extends TestCase
         // Clean up permission override
         DB::table('role_permissions')->where('role', 'cashier')->where('permission', 'users.manage')->update(['allowed' => false]);
 
-        // Manager cannot assign owner role or lock an owner account (403)
+        // Manager cannot assign owner role or modify/lock/resign an owner account (403)
         $ownerEmployeeId = DB::table('employees')->insertGetId([
             'code' => 'NV-OWN-01',
             'user_id' => $owner->id,
@@ -71,6 +83,12 @@ class EmployeeAccountSecurityTest extends TestCase
             'updated_at' => now(),
         ]);
         $this->actingAs($manager)->post("/mgmt/d05/employees/{$ownerEmployeeId}/lock", ['reason' => 'Thử'])->assertForbidden();
+        $this->actingAs($manager)->post("/mgmt/d05/employees/{$ownerEmployeeId}/resign", ['resigned_at' => '2026-12-06'])->assertForbidden();
+        $this->actingAs($manager)->post("/mgmt/d05/employees/{$ownerEmployeeId}/roles", ['role' => 'cashier'])->assertForbidden();
+        $this->actingAs($manager)->post("/mgmt/d05/employees/{$ownerEmployeeId}", [
+            'full_name' => 'Đổi tên chủ quán',
+            'employment_type' => 'full_time',
+        ])->assertForbidden();
         $this->actingAs($manager)->post("/mgmt/d05/employees/{$employeeId}/account", [
             'email' => 'escalate@annam.test',
             'password' => 'SecretPass1234',
@@ -110,6 +128,12 @@ class EmployeeAccountSecurityTest extends TestCase
         // Replay with same key
         $this->actingAs($owner)->post("/mgmt/d05/employees/{$employeeId}/account", $payload)->assertRedirect();
         $this->assertEquals(1, DB::table('users')->where('email', 'lan.anh@annam.test')->count());
+
+        // Same key with different payload => 409 Conflict
+        $conflictPayload = $payload;
+        $conflictPayload['email'] = 'khac.email@annam.test';
+        $this->actingAs($owner)->post("/mgmt/d05/employees/{$employeeId}/account", $conflictPayload)->assertSessionHasErrors('action');
+        $this->actingAs($owner)->postJson("/mgmt/d05/employees/{$employeeId}/account", $conflictPayload)->assertStatus(409);
 
         $user = DB::table('users')->where('email', 'lan.anh@annam.test')->first();
         $this->assertNotNull($user);
@@ -157,6 +181,7 @@ class EmployeeAccountSecurityTest extends TestCase
             'branch_id' => $branchA,
             'active' => true,
             'password' => 'MatKhauNhanVien123!',
+            'remember_token' => 'token-bi-thu-hoi',
         ]);
 
         $employeeId = DB::table('employees')->insertGetId([
@@ -190,7 +215,7 @@ class EmployeeAccountSecurityTest extends TestCase
             'reason' => 'Tạm khóa kiểm tra giao ca',
         ])->assertRedirect();
 
-        $this->assertDatabaseHas('users', ['id' => $staff->id, 'active' => false]);
+        $this->assertDatabaseHas('users', ['id' => $staff->id, 'active' => false, 'remember_token' => null]);
         $this->assertDatabaseHas('employees', ['id' => $employeeId, 'status' => 'suspended']);
         $this->assertEquals(0, DB::table('sessions')->where('user_id', $staff->id)->count());
 
@@ -222,6 +247,7 @@ class EmployeeAccountSecurityTest extends TestCase
             'branch_id' => $branchId,
             'active' => true,
             'password' => 'MatKhauPhucVu123!',
+            'remember_token' => 'token-nghi-viec',
         ]);
 
         $employeeId = DB::table('employees')->insertGetId([
@@ -284,6 +310,7 @@ class EmployeeAccountSecurityTest extends TestCase
         $this->assertDatabaseHas('users', [
             'id' => $staff->id,
             'active' => false,
+            'remember_token' => null,
         ]);
         $this->assertEquals(0, DB::table('sessions')->where('user_id', $staff->id)->count());
 
@@ -348,5 +375,44 @@ class EmployeeAccountSecurityTest extends TestCase
             'email' => 'phucvu.accept@annam.test',
             'password' => $password,
         ])->assertSessionHasErrors('email');
+    }
+
+    public function test_d05_14_to_16_blocks_self_lock_self_resign_and_last_active_owner(): void
+    {
+        $owner1 = $this->createOwner();
+        $owner1EmpId = DB::table('employees')->insertGetId([
+            'code' => 'NV-OWN-SELF',
+            'user_id' => $owner1->id,
+            'full_name' => $owner1->name,
+            'employment_type' => 'full_time',
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        // Cannot self-lock or self-resign
+        $this->actingAs($owner1)->postJson("/mgmt/d05/employees/{$owner1EmpId}/lock", ['reason' => 'Tự khóa'])->assertStatus(422);
+        $this->actingAs($owner1)->postJson("/mgmt/d05/employees/{$owner1EmpId}/resign", ['resigned_at' => '2026-12-06'])->assertStatus(422);
+
+        // Cannot demote the last active owner
+        $this->actingAs($owner1)->postJson("/mgmt/d05/employees/{$owner1EmpId}/roles", ['role' => 'manager'])->assertStatus(422);
+
+        // With a second active owner, owner2 CAN lock/resign owner1; then owner2 is the last active owner and cannot be demoted
+        $owner2 = $this->createOwner();
+        $owner2EmpId = DB::table('employees')->insertGetId([
+            'code' => 'NV-OWN-TWO',
+            'user_id' => $owner2->id,
+            'full_name' => $owner2->name,
+            'employment_type' => 'full_time',
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($owner2)->post("/mgmt/d05/employees/{$owner1EmpId}/lock", ['reason' => 'Chuyển giao'])->assertRedirect();
+        $this->assertDatabaseHas('users', ['id' => $owner1->id, 'active' => false]);
+
+        // Now owner2 is the only active owner => cannot demote owner2
+        $this->actingAs($owner2)->postJson("/mgmt/d05/employees/{$owner2EmpId}/roles", ['role' => 'manager'])->assertStatus(422);
     }
 }

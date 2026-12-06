@@ -10,7 +10,7 @@
         'suspended' => 'bg-warning-subtle text-warning-emphasis',
         'resigned' => 'bg-secondary-subtle text-secondary-emphasis',
     ];
-    $canManageTargetAccount = $employee->account_role !== 'owner' || $isOwner;
+    $canManageTargetAccount = ($employee->account_role !== 'owner' && ! in_array('owner', $assignedRoles, true)) || $isOwner;
 @endphp
 
 <x-page-header
@@ -373,8 +373,10 @@
         <div class="card">
             <div class="card-header d-flex justify-content-between align-items-center">
                 <h2 class="h6 mb-0">Nhật ký hoạt động nhân viên (D05.17)</h2>
-                <form method="get" action="{{ route('d05.employees.show', $employee->id) }}" class="d-flex gap-2">
-                    <input class="form-control form-control-sm" name="audit_action" value="{{ request('audit_action') }}" placeholder="Lọc theo hành động">
+                <form method="get" action="{{ route('d05.employees.show', $employee->id) }}" class="d-flex flex-wrap gap-2">
+                    <input class="form-control form-control-sm" style="width:auto" name="audit_action" value="{{ request('audit_action') }}" placeholder="Lọc theo hành động">
+                    <input class="form-control form-control-sm" style="width:auto" type="date" name="audit_from" value="{{ request('audit_from') }}" title="Từ ngày">
+                    <input class="form-control form-control-sm" style="width:auto" type="date" name="audit_to" value="{{ request('audit_to') }}" title="Đến ngày">
                     <button class="btn btn-sm btn-outline-secondary" type="submit">Lọc</button>
                 </form>
             </div>

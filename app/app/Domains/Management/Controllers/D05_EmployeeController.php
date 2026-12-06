@@ -41,8 +41,13 @@ class D05_EmployeeController extends DomainController
         ];
 
         $actor = Auth::guard('web')->user();
-        if (! RbacService::hasAnyRole(['owner'], $actor) && ! empty($actor?->branch_id)) {
-            $filters['branch_id'] = (int) $actor->branch_id;
+        $isOwner = RbacService::hasAnyRole(['owner'], $actor);
+        if (! $isOwner) {
+            if (! empty($actor?->branch_id)) {
+                $filters['branch_id'] = (int) $actor->branch_id;
+            } elseif (! empty($filters['branch_id'])) {
+                $this->requireBranch((int) $filters['branch_id']);
+            }
         }
 
         $employees = $this->profiles->listEmployees($filters);
@@ -60,7 +65,8 @@ class D05_EmployeeController extends DomainController
             'employmentTypes' => EmployeeProfileService::EMPLOYMENT_TYPES,
             'departments' => EmployeeProfileService::DEPARTMENTS,
             'defaultBranchId' => $this->defaultBranchId(),
-            'isOwner' => RbacService::hasAnyRole(['owner'], $actor),
+            'isOwner' => $isOwner,
+            'canManageSensitive' => $this->canManageSensitive($actor),
         ]);
     }
 
@@ -88,8 +94,14 @@ class D05_EmployeeController extends DomainController
             'full_name.required' => 'Vui lòng nhập họ và tên nhân viên.',
         ]);
 
+        $actor = Auth::guard('web')->user();
         $idempotencyKey = $this->resolveIdempotencyKey($request);
-        $employeeId = $this->profiles->createEmployee($data, $idempotencyKey, (int) Auth::guard('web')->id());
+        $employeeId = $this->profiles->createEmployee(
+            $data,
+            $idempotencyKey,
+            (int) Auth::guard('web')->id(),
+            $this->canManageSensitive($actor)
+        );
 
         return redirect()
             ->route('d05.employees.show', $employeeId)
@@ -108,6 +120,13 @@ class D05_EmployeeController extends DomainController
         $actor = Auth::guard('web')->user();
         $isOwner = RbacService::hasAnyRole(['owner'], $actor);
         $canViewSensitive = $this->canAccessCompensation($employee, $actor);
+
+        if (! $canViewSensitive) {
+            $employee->hourly_rate = null;
+            $employee->shift_rate = null;
+            $employee->monthly_salary = null;
+            $employee->contract_note = null;
+        }
 
         $assignedRoles = $this->profiles->assignedRolesForUser($employee->user_id ? (int) $employee->user_id : null);
         $contracts = $canViewSensitive ? $this->profiles->listContractDocuments($id) : collect();
@@ -212,6 +231,9 @@ class D05_EmployeeController extends DomainController
         $this->authorizeD05();
 
         $employee = $this->profiles->findEmployeeOrFail($id);
+        if ($employee->branch_id !== null) {
+            $this->requireBranch((int) $employee->branch_id);
+        }
         $actor = Auth::guard('web')->user();
         abort_unless($this->canAccessCompensation($employee, $actor), 403, 'Không có quyền quản lý hồ sơ hợp đồng nhân viên này.');
 
@@ -364,26 +386,34 @@ class D05_EmployeeController extends DomainController
         $this->authorizeD05();
 
         $actor = Auth::guard('web')->user();
+        $isOwner = RbacService::hasAnyRole(['owner'], $actor);
         $includeSensitive = $request->boolean('include_sensitive', false);
         if ($includeSensitive) {
             abort_unless(
-                RbacService::hasAnyRole(['owner'], $actor) || RbacService::allowed('users.manage', $actor),
+                $this->canManageSensitive($actor),
                 403,
                 'Không có quyền xuất thông tin nhạy cảm của nhân viên.'
             );
         }
 
         $filters = [
+            'q' => $request->query('q'),
             'status' => $request->query('status'),
             'department' => $request->query('department'),
+            'employment_type' => $request->query('employment_type'),
             'branch_id' => $request->query('branch_id'),
+            'role' => $request->query('role'),
         ];
 
-        if (! RbacService::hasAnyRole(['owner'], $actor) && ! empty($actor?->branch_id)) {
-            $filters['branch_id'] = (int) $actor->branch_id;
+        if (! $isOwner) {
+            if (! empty($actor?->branch_id)) {
+                $filters['branch_id'] = (int) $actor->branch_id;
+            } elseif (! empty($filters['branch_id'])) {
+                $this->requireBranch((int) $filters['branch_id']);
+            }
         }
 
-        $export = $this->profiles->exportCsvData($filters, $includeSensitive, (int) $actor->id);
+        $export = $this->profiles->exportCsvData($filters, $includeSensitive, (int) $actor->id, $isOwner);
 
         return response()->streamDownload(function () use ($export): void {
             $out = fopen('php://output', 'w');
@@ -419,6 +449,15 @@ class D05_EmployeeController extends DomainController
         );
     }
 
+    private function canManageSensitive(?object $actor): bool
+    {
+        if (! $actor) {
+            return false;
+        }
+
+        return RbacService::hasAnyRole(['owner'], $actor) || RbacService::allowed('users.manage', $actor);
+    }
+
     private function canAccessCompensation(object $employee, ?object $actor): bool
     {
         if (! $actor) {
@@ -430,10 +469,11 @@ class D05_EmployeeController extends DomainController
         if (($employee->account_role ?? null) === 'owner') {
             return false;
         }
+        if ($employee->user_id !== null && in_array('owner', $this->profiles->assignedRolesForUser((int) $employee->user_id), true)) {
+            return false;
+        }
 
-        return RbacService::hasAnyRole(['manager'], $actor)
-            || RbacService::allowed('users.manage', $actor)
-            || RbacService::allowed('payroll.manage', $actor);
+        return RbacService::allowed('users.manage', $actor);
     }
 
     private function resolveIdempotencyKey(Request $request): ?string

@@ -91,7 +91,16 @@ class EmployeeProfileService
         }
 
         if (! empty($filters['role'])) {
-            $query->where('u.role', $filters['role']);
+            $roleFilter = (string) $filters['role'];
+            $query->where(function ($sub) use ($roleFilter): void {
+                $sub->where('u.role', $roleFilter)
+                    ->orWhereExists(function ($ur) use ($roleFilter): void {
+                        $ur->selectRaw('1')
+                            ->from('user_roles as ur')
+                            ->whereColumn('ur.user_id', 'u.id')
+                            ->where('ur.role_code', $roleFilter);
+                    });
+            });
         }
 
         return $query->orderByRaw("case e.status when 'active' then 0 when 'probation' then 1 when 'suspended' then 2 else 3 end")
@@ -165,7 +174,7 @@ class EmployeeProfileService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function createEmployee(array $data, ?string $idempotencyKey, int $actorId): int
+    public function createEmployee(array $data, ?string $idempotencyKey, int $actorId, bool $canManageCompensation = true): int
     {
         $branchId = isset($data['branch_id']) && $data['branch_id'] !== null
             ? (int) $data['branch_id']
@@ -173,7 +182,7 @@ class EmployeeProfileService
 
         RbacService::requireBranchAccess($branchId);
 
-        $execute = function () use ($data, $branchId, $actorId): array {
+        $execute = function () use ($data, $branchId, $actorId, $canManageCompensation): array {
             $code = ! empty($data['code'])
                 ? strtoupper(trim((string) $data['code']))
                 : DocumentSequenceService::next('NV', $branchId, 'global', 4);
@@ -194,10 +203,12 @@ class EmployeeProfileService
                 'position' => isset($data['position']) && trim((string) $data['position']) !== '' ? trim((string) $data['position']) : null,
                 'department' => isset($data['department']) && trim((string) $data['department']) !== '' ? trim((string) $data['department']) : null,
                 'employment_type' => (string) ($data['employment_type'] ?? 'full_time'),
-                'hourly_rate' => max(0, (int) ($data['hourly_rate'] ?? 0)),
-                'shift_rate' => max(0, (int) ($data['shift_rate'] ?? 0)),
-                'monthly_salary' => max(0, (int) ($data['monthly_salary'] ?? 0)),
-                'contract_note' => isset($data['contract_note']) && trim((string) $data['contract_note']) !== '' ? trim((string) $data['contract_note']) : null,
+                'hourly_rate' => $canManageCompensation ? max(0, (int) ($data['hourly_rate'] ?? 0)) : 0,
+                'shift_rate' => $canManageCompensation ? max(0, (int) ($data['shift_rate'] ?? 0)) : 0,
+                'monthly_salary' => $canManageCompensation ? max(0, (int) ($data['monthly_salary'] ?? 0)) : 0,
+                'contract_note' => $canManageCompensation && isset($data['contract_note']) && trim((string) $data['contract_note']) !== ''
+                    ? trim((string) $data['contract_note'])
+                    : null,
                 'status' => (string) ($data['status'] ?? 'active'),
                 'created_at' => now(),
                 'updated_at' => now(),
@@ -228,7 +239,7 @@ class EmployeeProfileService
             $result = IdempotencyService::run(
                 'd05.employee.create',
                 $idempotencyKey,
-                $this->normalizeCreatePayloadForHash($data, $branchId),
+                $this->normalizeCreatePayloadForHash($data, $branchId, $canManageCompensation),
                 $execute,
                 $actorId
             );
@@ -249,6 +260,8 @@ class EmployeeProfileService
         DB::transaction(function () use ($id, $data, $actorId, $canManageCompensation): void {
             $existing = DB::table('employees')->where('id', $id)->lockForUpdate()->first();
             abort_unless($existing !== null, 404, 'Không tìm thấy hồ sơ nhân viên.');
+
+            $this->guardManageableOwnerEmployee($existing, $actorId);
 
             $targetBranchId = isset($data['branch_id']) && $data['branch_id'] !== null
                 ? (int) $data['branch_id']
@@ -272,19 +285,36 @@ class EmployeeProfileService
             }
 
             $newStatus = (string) ($data['status'] ?? $existing->status);
+            if ($existing->status === 'resigned' && $newStatus !== 'resigned') {
+                abort(422, 'Nhân viên đã nghỉ việc, không thể đổi lại trạng thái làm việc.');
+            }
             if ($newStatus === 'resigned' && $existing->status !== 'resigned') {
                 abort(422, 'Vui lòng sử dụng chức năng ghi nhận nghỉ việc để thu hồi phiên và lưu ngày nghỉ.');
+            }
+            if ($newStatus === 'suspended' && $existing->status !== 'suspended' && $existing->user_id !== null) {
+                abort(422, 'Vui lòng sử dụng chức năng khóa tài khoản để tạm khóa và thu hồi phiên.');
+            }
+            if ($existing->status === 'suspended' && $newStatus === 'active' && $existing->user_id !== null) {
+                abort(422, 'Vui lòng sử dụng chức năng khôi phục tài khoản để mở khóa và rà soát quyền.');
             }
 
             $update = [
                 'code' => $newCode,
                 'branch_id' => $targetBranchId,
                 'full_name' => trim((string) $data['full_name']),
-                'phone' => isset($data['phone']) && trim((string) $data['phone']) !== '' ? trim((string) $data['phone']) : null,
-                'email' => isset($data['email']) && trim((string) $data['email']) !== '' ? mb_strtolower(trim((string) $data['email'])) : null,
-                'hire_date' => $data['hire_date'] ?? null,
-                'position' => isset($data['position']) && trim((string) $data['position']) !== '' ? trim((string) $data['position']) : null,
-                'department' => isset($data['department']) && trim((string) $data['department']) !== '' ? trim((string) $data['department']) : null,
+                'phone' => array_key_exists('phone', $data)
+                    ? (trim((string) $data['phone']) !== '' ? trim((string) $data['phone']) : null)
+                    : $existing->phone,
+                'email' => array_key_exists('email', $data)
+                    ? (trim((string) $data['email']) !== '' ? mb_strtolower(trim((string) $data['email'])) : null)
+                    : $existing->email,
+                'hire_date' => array_key_exists('hire_date', $data) ? $data['hire_date'] : $existing->hire_date,
+                'position' => array_key_exists('position', $data)
+                    ? (trim((string) $data['position']) !== '' ? trim((string) $data['position']) : null)
+                    : $existing->position,
+                'department' => array_key_exists('department', $data)
+                    ? (trim((string) $data['department']) !== '' ? trim((string) $data['department']) : null)
+                    : $existing->department,
                 'employment_type' => (string) ($data['employment_type'] ?? $existing->employment_type),
                 'status' => $newStatus,
                 'updated_at' => now(),
@@ -309,13 +339,28 @@ class EmployeeProfileService
 
             DB::table('employees')->where('id', $id)->update($update);
 
-            if ($existing->user_id !== null && (int) $existing->branch_id !== $targetBranchId) {
-                $this->syncLinkedUserBranch((int) $existing->user_id, $targetBranchId);
+            if ($existing->user_id !== null) {
+                if ((int) $existing->branch_id !== $targetBranchId) {
+                    $this->syncLinkedUserBranch((int) $existing->user_id, $targetBranchId);
+                }
+                DB::table('users')->where('id', $existing->user_id)->update([
+                    'name' => $update['full_name'],
+                    'phone' => $update['phone'],
+                    'updated_at' => now(),
+                ]);
             }
 
             $beforeArr = (array) $existing;
             $afterArr = array_merge($beforeArr, $update);
-            $changes = AuditService::diff($beforeArr, $update);
+            $diffBefore = [];
+            $diffAfter = [];
+            foreach (array_diff(array_keys($update), ['updated_at']) as $field) {
+                $bVal = $beforeArr[$field] ?? null;
+                $aVal = $update[$field] ?? null;
+                $diffBefore[$field] = is_array($bVal) || is_object($bVal) ? json_encode($bVal, JSON_UNESCAPED_UNICODE) : $bVal;
+                $diffAfter[$field] = is_array($aVal) || is_object($aVal) ? json_encode($aVal, JSON_UNESCAPED_UNICODE) : $aVal;
+            }
+            $changes = AuditService::diff($diffBefore, $diffAfter);
 
             AuditService::record(
                 'd05.employee_updated',
@@ -338,6 +383,11 @@ class EmployeeProfileService
         DB::transaction(function () use ($id, $branchId, $reason, $actorId): void {
             $employee = DB::table('employees')->where('id', $id)->lockForUpdate()->first();
             abort_unless($employee !== null, 404, 'Không tìm thấy hồ sơ nhân viên.');
+
+            $this->guardManageableOwnerEmployee($employee, $actorId);
+            if ($employee->branch_id !== null) {
+                RbacService::requireBranchAccess((int) $employee->branch_id);
+            }
 
             $branch = DB::table('branches')->where('id', $branchId)->where('active', true)->first();
             abort_unless($branch !== null, 422, 'Cơ sở làm việc không tồn tại hoặc đang ngừng hoạt động.');
@@ -371,6 +421,7 @@ class EmployeeProfileService
         $employee = DB::table('employees')->where('id', $id)->first();
         abort_unless($employee !== null, 404, 'Không tìm thấy hồ sơ nhân viên.');
 
+        $this->guardManageableOwnerEmployee($employee, $actorId);
         if ($employee->branch_id !== null) {
             RbacService::requireBranchAccess((int) $employee->branch_id);
         }
@@ -420,6 +471,7 @@ class EmployeeProfileService
         $employee = DB::table('employees')->where('id', $employeeId)->first();
         abort_unless($employee !== null, 404, 'Không tìm thấy hồ sơ nhân viên.');
 
+        $this->guardManageableOwnerEmployee($employee, $actorId);
         if ($employee->branch_id !== null) {
             RbacService::requireBranchAccess((int) $employee->branch_id);
         }
@@ -504,7 +556,7 @@ class EmployeeProfileService
      * @param  array<string, mixed>  $filters
      * @return array{headers: list<string>, rows: list<list<string>>}
      */
-    public function exportCsvData(array $filters, bool $includeSensitive, int $actorId): array
+    public function exportCsvData(array $filters, bool $includeSensitive, int $actorId, bool $actorIsOwner = false): array
     {
         $query = DB::table('employees as e')
             ->leftJoin('users as u', 'u.id', '=', 'e.user_id')
@@ -529,14 +581,37 @@ class EmployeeProfileService
                 'u.active as account_active',
             ]);
 
+        if (! empty($filters['q'])) {
+            $term = '%'.trim((string) $filters['q']).'%';
+            $query->where(function ($sub) use ($term): void {
+                $sub->where('e.code', 'like', $term)
+                    ->orWhere('e.full_name', 'like', $term)
+                    ->orWhere('e.position', 'like', $term);
+            });
+        }
         if (! empty($filters['status']) && array_key_exists($filters['status'], self::STATUSES)) {
             $query->where('e.status', $filters['status']);
         }
         if (! empty($filters['department'])) {
             $query->where('e.department', $filters['department']);
         }
+        if (! empty($filters['employment_type']) && array_key_exists($filters['employment_type'], self::EMPLOYMENT_TYPES)) {
+            $query->where('e.employment_type', $filters['employment_type']);
+        }
         if (! empty($filters['branch_id'])) {
             $query->where('e.branch_id', (int) $filters['branch_id']);
+        }
+        if (! empty($filters['role'])) {
+            $roleFilter = (string) $filters['role'];
+            $query->where(function ($sub) use ($roleFilter): void {
+                $sub->where('u.role', $roleFilter)
+                    ->orWhereExists(function ($ur) use ($roleFilter): void {
+                        $ur->selectRaw('1')
+                            ->from('user_roles as ur')
+                            ->whereColumn('ur.user_id', 'u.id')
+                            ->where('ur.role_code', $roleFilter);
+                    });
+            });
         }
 
         $items = $query->orderBy('e.code')->get();
@@ -578,7 +653,8 @@ class EmployeeProfileService
             ];
 
             if ($includeSensitive) {
-                $row = array_merge($row, [
+                $redactOwner = ! $actorIsOwner && $item->account_role === 'owner';
+                $row = array_merge($row, $redactOwner ? ['', '', '', '', ''] : [
                     (string) ($item->phone ?? ''),
                     (string) ($item->email ?? ''),
                     (string) ((int) $item->hourly_rate),
@@ -603,6 +679,23 @@ class EmployeeProfileService
         );
 
         return ['headers' => $headers, 'rows' => $rows];
+    }
+
+    private function guardManageableOwnerEmployee(object $employee, int $actorId): void
+    {
+        if ($employee->user_id === null) {
+            return;
+        }
+
+        $targetRoles = $this->assignedRolesForUser((int) $employee->user_id);
+        if (! in_array('owner', $targetRoles, true)) {
+            return;
+        }
+
+        $actor = DB::table('users')->where('id', $actorId)->first();
+        if (! RbacService::hasAnyRole(['owner'], $actor)) {
+            abort(403, 'Chỉ chủ quán mới được phép chỉnh sửa hồ sơ của chủ quán.');
+        }
     }
 
     private function syncLinkedUserBranch(int $userId, int $branchId): void
@@ -631,7 +724,7 @@ class EmployeeProfileService
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
-    private function normalizeCreatePayloadForHash(array $data, int $branchId): array
+    private function normalizeCreatePayloadForHash(array $data, int $branchId, bool $canManageCompensation = true): array
     {
         return [
             'code' => isset($data['code']) ? strtoupper(trim((string) $data['code'])) : '',
@@ -643,9 +736,10 @@ class EmployeeProfileService
             'position' => trim((string) ($data['position'] ?? '')),
             'department' => trim((string) ($data['department'] ?? '')),
             'employment_type' => (string) ($data['employment_type'] ?? 'full_time'),
-            'hourly_rate' => (int) ($data['hourly_rate'] ?? 0),
-            'shift_rate' => (int) ($data['shift_rate'] ?? 0),
-            'monthly_salary' => (int) ($data['monthly_salary'] ?? 0),
+            'hourly_rate' => $canManageCompensation ? (int) ($data['hourly_rate'] ?? 0) : 0,
+            'shift_rate' => $canManageCompensation ? (int) ($data['shift_rate'] ?? 0) : 0,
+            'monthly_salary' => $canManageCompensation ? (int) ($data['monthly_salary'] ?? 0) : 0,
+            'contract_note' => $canManageCompensation ? trim((string) ($data['contract_note'] ?? '')) : '',
             'status' => (string) ($data['status'] ?? 'active'),
         ];
     }

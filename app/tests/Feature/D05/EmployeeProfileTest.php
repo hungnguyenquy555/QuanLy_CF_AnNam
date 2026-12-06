@@ -223,4 +223,219 @@ class EmployeeProfileTest extends TestCase
         $this->assertStringNotContainsString('Ghi chú lương bí mật', $csv);
         $this->assertStringNotContainsString('Lương tháng', $csv);
     }
+
+    public function test_d05_05_10_20_salary_contracts_and_sensitive_export_require_owner_or_users_manage(): void
+    {
+        Storage::fake('local');
+        $owner = $this->createOwner();
+        $branchId = DB::table('branches')->where('is_default', true)->value('id');
+
+        $employeeId = DB::table('employees')->insertGetId([
+            'code' => 'NV-SENS-01',
+            'branch_id' => $branchId,
+            'full_name' => 'Nguyễn Bảo Mật',
+            'phone' => '0909111222',
+            'email' => 'baomat@annam.test',
+            'employment_type' => 'full_time',
+            'hourly_rate' => 55000,
+            'shift_rate' => 350000,
+            'monthly_salary' => 15500000,
+            'contract_note' => 'Hợp đồng bí mật 2026',
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        // Owner uploads contract document
+        $this->actingAs($owner)->post("/mgmt/d05/employees/{$employeeId}/contracts", [
+            'kind' => 'contract',
+            'title' => 'HĐLĐ Chính Thức 2026',
+            'file' => UploadedFile::fake()->create('hdld-chinh-thuc.pdf', 30, 'application/pdf'),
+        ])->assertRedirect();
+        $docId = (int) DB::table('document_records')->where('title', 'HĐLĐ Chính Thức 2026')->value('id');
+
+        // Manager WITHOUT users.manage cannot see/edit/upload/download/export sensitive compensation & contracts
+        $manager = User::factory()->create(['role' => 'manager', 'branch_id' => $branchId, 'active' => true]);
+
+        $showResponse = $this->actingAs($manager)->get("/mgmt/d05/employees/{$employeeId}");
+        $showResponse->assertOk()
+            ->assertDontSee('15500000')
+            ->assertDontSee('350000')
+            ->assertDontSee('Hợp đồng bí mật 2026')
+            ->assertDontSee('HĐLĐ Chính Thức 2026');
+
+        // Manager cannot set salary/contract_note on create
+        $this->actingAs($manager)->post('/mgmt/d05/employees', [
+            'code' => 'NV-MGR-ADD',
+            'full_name' => 'Nhân viên do quản lý tạo',
+            'branch_id' => $branchId,
+            'employment_type' => 'full_time',
+            'hourly_rate' => 99000,
+            'shift_rate' => 880000,
+            'monthly_salary' => 25000000,
+            'contract_note' => 'Không được lưu',
+            'status' => 'active',
+        ])->assertRedirect();
+        $this->assertDatabaseHas('employees', [
+            'code' => 'NV-MGR-ADD',
+            'hourly_rate' => 0,
+            'shift_rate' => 0,
+            'monthly_salary' => 0,
+            'contract_note' => null,
+        ]);
+
+        // Manager cannot overwrite salary/contract_note on update
+        $this->actingAs($manager)->post("/mgmt/d05/employees/{$employeeId}", [
+            'code' => 'NV-SENS-01',
+            'full_name' => 'Nguyễn Bảo Mật',
+            'branch_id' => $branchId,
+            'employment_type' => 'full_time',
+            'hourly_rate' => 1000,
+            'shift_rate' => 1000,
+            'monthly_salary' => 1000,
+            'contract_note' => 'Bị ghi đè trái phép',
+        ])->assertRedirect();
+        $this->assertDatabaseHas('employees', [
+            'id' => $employeeId,
+            'hourly_rate' => 55000,
+            'shift_rate' => 350000,
+            'monthly_salary' => 15500000,
+            'contract_note' => 'Hợp đồng bí mật 2026',
+        ]);
+
+        $this->actingAs($manager)->post("/mgmt/d05/employees/{$employeeId}/contracts", [
+            'kind' => 'contract',
+            'title' => 'Trái phép',
+            'file' => UploadedFile::fake()->create('illegal.pdf', 10, 'application/pdf'),
+        ])->assertForbidden();
+        $this->actingAs($manager)->get("/mgmt/d05/employees/{$employeeId}/contracts/{$docId}")->assertForbidden();
+        $this->actingAs($manager)->get('/mgmt/d05/export?include_sensitive=1')->assertForbidden();
+
+        // Grant users.manage to manager => allowed to view/download contracts & export sensitive CSV
+        DB::table('role_permissions')->updateOrInsert(
+            ['role' => 'manager', 'permission' => 'users.manage'],
+            ['allowed' => true, 'created_at' => now(), 'updated_at' => now()]
+        );
+
+        $this->actingAs($manager)->get("/mgmt/d05/employees/{$employeeId}")
+            ->assertOk()
+            ->assertSee('15500000')
+            ->assertSee('Hợp đồng bí mật 2026')
+            ->assertSee('HĐLĐ Chính Thức 2026');
+
+        $this->actingAs($manager)->get("/mgmt/d05/employees/{$employeeId}/contracts/{$docId}")->assertOk();
+
+        $sensitiveExport = $this->actingAs($manager)->get('/mgmt/d05/export?include_sensitive=1');
+        $sensitiveExport->assertOk();
+        $sensitiveCsv = $sensitiveExport->streamedContent();
+        $this->assertStringContainsString('0909111222', $sensitiveCsv);
+        $this->assertStringContainsString('baomat@annam.test', $sensitiveCsv);
+        $this->assertStringContainsString('15500000', $sensitiveCsv);
+        $this->assertStringNotContainsString('Hợp đồng bí mật 2026', $sensitiveCsv);
+
+        DB::table('role_permissions')->where('role', 'manager')->where('permission', 'users.manage')->update(['allowed' => false]);
+    }
+
+    public function test_d05_20_export_prevents_csv_formula_injection(): void
+    {
+        $owner = $this->createOwner();
+        DB::table('employees')->insert([
+            'code' => 'NV-CSV-01',
+            'full_name' => '=CMD("calc")',
+            'position' => '+SUM(A1:A2)',
+            'employment_type' => 'full_time',
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $csv = $this->actingAs($owner)->get('/mgmt/d05/export')->assertOk()->streamedContent();
+        $this->assertStringContainsString("'=CMD(\"\"calc\"\")", $csv);
+        $this->assertStringContainsString("'+SUM(A1:A2)", $csv);
+    }
+
+    public function test_d05_status_transition_guards_and_no_hard_delete(): void
+    {
+        $owner = $this->createOwner();
+        $staff = User::factory()->create(['role' => 'waiter', 'active' => true]);
+        $employeeId = DB::table('employees')->insertGetId([
+            'code' => 'NV-GUARD-01',
+            'user_id' => $staff->id,
+            'full_name' => 'Phạm Trạng Thái',
+            'employment_type' => 'full_time',
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        // Hard delete route is prohibited (405)
+        $this->actingAs($owner)->delete("/mgmt/d05/employees/{$employeeId}")->assertStatus(405);
+
+        // Cannot switch active -> resigned or suspended directly via update profile
+        $this->actingAs($owner)->postJson("/mgmt/d05/employees/{$employeeId}", [
+            'full_name' => 'Phạm Trạng Thái',
+            'employment_type' => 'full_time',
+            'status' => 'resigned',
+        ])->assertStatus(422);
+
+        $this->actingAs($owner)->postJson("/mgmt/d05/employees/{$employeeId}", [
+            'full_name' => 'Phạm Trạng Thái',
+            'employment_type' => 'full_time',
+            'status' => 'suspended',
+        ])->assertStatus(422);
+
+        // Lock then try to reactivate via update (must use unlock)
+        $this->actingAs($owner)->post("/mgmt/d05/employees/{$employeeId}/lock")->assertRedirect();
+        $this->actingAs($owner)->postJson("/mgmt/d05/employees/{$employeeId}", [
+            'full_name' => 'Phạm Trạng Thái',
+            'employment_type' => 'full_time',
+            'status' => 'active',
+        ])->assertStatus(422);
+
+        // Resign then try to switch back to active via update
+        $this->actingAs($owner)->post("/mgmt/d05/employees/{$employeeId}/resign", [
+            'resigned_at' => '2026-12-06',
+        ])->assertRedirect();
+        $this->actingAs($owner)->postJson("/mgmt/d05/employees/{$employeeId}", [
+            'full_name' => 'Phạm Trạng Thái',
+            'employment_type' => 'full_time',
+            'status' => 'active',
+        ])->assertStatus(422);
+    }
+
+    public function test_d05_branch_scope_blocks_cross_branch_manager_access(): void
+    {
+        $branchA = DB::table('branches')->where('is_default', true)->value('id')
+            ?? DB::table('branches')->insertGetId([
+                'name' => 'Chi nhánh A', 'code' => 'BRA', 'timezone' => 'Asia/Ho_Chi_Minh', 'active' => true, 'is_default' => true, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        $branchB = DB::table('branches')->insertGetId([
+            'name' => 'Chi nhánh B', 'code' => 'BRB', 'timezone' => 'Asia/Ho_Chi_Minh', 'active' => true, 'is_default' => false, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $managerA = User::factory()->create(['role' => 'manager', 'branch_id' => $branchA, 'active' => true]);
+        $empB = DB::table('employees')->insertGetId([
+            'code' => 'NV-BRB-01',
+            'branch_id' => $branchB,
+            'full_name' => 'Nhân viên Chi nhánh B',
+            'employment_type' => 'full_time',
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($managerA)->get("/mgmt/d05/employees/{$empB}")->assertForbidden();
+        $this->actingAs($managerA)->post("/mgmt/d05/employees/{$empB}", [
+            'full_name' => 'Sửa chéo chi nhánh',
+            'employment_type' => 'full_time',
+        ])->assertForbidden();
+        $this->actingAs($managerA)->post("/mgmt/d05/employees/{$empB}/branch", [
+            'branch_id' => $branchA,
+        ])->assertForbidden();
+        $this->actingAs($managerA)->post('/mgmt/d05/employees', [
+            'full_name' => 'Tạo chéo chi nhánh',
+            'branch_id' => $branchB,
+            'employment_type' => 'full_time',
+        ])->assertForbidden();
+    }
 }

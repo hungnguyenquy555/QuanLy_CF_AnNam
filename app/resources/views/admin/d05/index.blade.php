@@ -99,18 +99,20 @@
                         <option value="probation" @selected(old('status') === 'probation')>Thử việc</option>
                     </select>
                 </div>
-                <div class="col-md-2">
-                    <label class="form-label" for="emp-hourly">Lương giờ (VND)</label>
-                    <input class="form-control" id="emp-hourly" name="hourly_rate" type="number" min="0" step="1000" value="{{ old('hourly_rate', 0) }}">
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label" for="emp-shift">Lương ca (VND)</label>
-                    <input class="form-control" id="emp-shift" name="shift_rate" type="number" min="0" step="1000" value="{{ old('shift_rate', 0) }}">
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label" for="emp-monthly">Lương tháng (VND)</label>
-                    <input class="form-control" id="emp-monthly" name="monthly_salary" type="number" min="0" step="10000" value="{{ old('monthly_salary', 0) }}">
-                </div>
+                @if($canManageSensitive ?? false)
+                    <div class="col-md-2">
+                        <label class="form-label" for="emp-hourly">Lương giờ (VND)</label>
+                        <input class="form-control" id="emp-hourly" name="hourly_rate" type="number" min="0" step="1000" value="{{ old('hourly_rate', 0) }}">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label" for="emp-shift">Lương ca (VND)</label>
+                        <input class="form-control" id="emp-shift" name="shift_rate" type="number" min="0" step="1000" value="{{ old('shift_rate', 0) }}">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label" for="emp-monthly">Lương tháng (VND)</label>
+                        <input class="form-control" id="emp-monthly" name="monthly_salary" type="number" min="0" step="10000" value="{{ old('monthly_salary', 0) }}">
+                    </div>
+                @endif
                 <div class="col-md-2 d-grid align-items-end">
                     <button class="btn btn-primary mt-md-4" type="submit">Lưu hồ sơ</button>
                 </div>

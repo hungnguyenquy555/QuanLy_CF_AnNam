@@ -141,7 +141,7 @@ class EmployeeAccountService
             abort_unless($user !== null, 404, 'Không tìm thấy tài khoản liên kết.');
 
             $this->guardManageableTargetUser($user, $actor);
-            if ($user->role === 'owner' && $primaryRole !== 'owner') {
+            if (RbacService::hasAnyRole(['owner'], $user) && ! in_array('owner', $allRoles, true)) {
                 $this->assertNotLastActiveOwner((int) $user->id);
             }
 
@@ -194,7 +194,7 @@ class EmployeeAccountService
 
             abort_if((int) $user->id === (int) $actor->id, 422, 'Không thể tự khóa tài khoản đang đăng nhập.');
             $this->guardManageableTargetUser($user, $actor);
-            if ($user->role === 'owner') {
+            if (RbacService::hasAnyRole(['owner'], $user)) {
                 $this->assertNotLastActiveOwner((int) $user->id);
             }
             if ($employee->branch_id !== null) {
@@ -337,7 +337,7 @@ class EmployeeAccountService
                 if ($user) {
                     abort_if((int) $user->id === (int) $actor->id, 422, 'Không thể tự ghi nhận nghỉ việc cho tài khoản đang đăng nhập.');
                     $this->guardManageableTargetUser($user, $actor);
-                    if ($user->role === 'owner') {
+                    if (RbacService::hasAnyRole(['owner'], $user)) {
                         $this->assertNotLastActiveOwner((int) $user->id);
                     }
 
@@ -401,17 +401,25 @@ class EmployeeAccountService
 
     private function guardManageableTargetUser(object $targetUser, object $actor): void
     {
-        if ($targetUser->role === 'owner' && ! RbacService::hasAnyRole(['owner'], $actor)) {
+        if (RbacService::hasAnyRole(['owner'], $targetUser) && ! RbacService::hasAnyRole(['owner'], $actor)) {
             abort(403, 'Không có quyền thay đổi tài khoản chủ quán.');
         }
     }
 
     private function assertNotLastActiveOwner(int $userId): void
     {
-        $otherActiveOwners = DB::table('users')
-            ->where('role', 'owner')
-            ->where('active', true)
-            ->where('id', '!=', $userId)
+        $otherActiveOwners = DB::table('users as u')
+            ->where('u.active', true)
+            ->where('u.id', '!=', $userId)
+            ->where(function ($sub): void {
+                $sub->where('u.role', 'owner')
+                    ->orWhereExists(function ($ur): void {
+                        $ur->selectRaw('1')
+                            ->from('user_roles as ur')
+                            ->whereColumn('ur.user_id', 'u.id')
+                            ->where('ur.role_code', 'owner');
+                    });
+            })
             ->count();
 
         abort_if($otherActiveOwners === 0, 422, 'Không thể khóa hoặc hạ quyền tài khoản chủ quán duy nhất đang hoạt động.');

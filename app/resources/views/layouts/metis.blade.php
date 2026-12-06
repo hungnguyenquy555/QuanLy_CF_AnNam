@@ -26,7 +26,7 @@
         'Bán hàng' => array_values(array_filter([
             $canSee('dashboard') ? ['route' => 'staff.dashboard', 'active' => $isOpsPage, 'icon' => 'bi-cup-hot', 'label' => 'Vận hành'] : null,
             $canSee('floor') ? ['route' => 'staff.floor', 'active' => request()->is('staff/floor*') || request()->is('staff/tables*'), 'icon' => 'bi-grid-3x3-gap', 'label' => 'Sơ đồ bàn'] : null,
-            $canSee('kitchen') ? ['route' => 'staff.kitchen', 'active' => request()->is('staff/kitchen*'), 'icon' => 'bi-fire', 'label' => 'Màn pha chế'] : null,
+            $canSee('kitchen') ? ['route' => 'c01.index', 'active' => request()->is('ops/c01*') || request()->is('staff/kitchen*'), 'icon' => 'bi-fire', 'label' => 'Màn pha chế'] : null,
             $canSee('orders') ? ['route' => 'staff.orders', 'active' => request()->is('staff/orders*') || request()->is('staff/takeaway*'), 'icon' => 'bi-receipt', 'label' => 'Đơn hàng'] : null,
             $canSee('orders') ? ['route' => 'staff.reservations', 'active' => request()->is('staff/reservations*'), 'icon' => 'bi-calendar-check', 'label' => 'Đặt bàn'] : null,
             ['route' => 'staff.deliveries', 'active' => request()->is('staff/deliveries*'), 'icon' => 'bi-truck', 'label' => 'Giao hàng'],

@@ -59,7 +59,7 @@ class KdsBoardService
             'ready' => $ready,
             'cancelled' => $this->recentlyCancelled(),
             'changes' => $this->pendingChanges(),
-            'stations' => DB::table('kitchen_stations')->orderBy('name')->get(),
+            'stations' => DB::table('kitchen_stations')->where('active', true)->orderBy('name')->get(),
             'station' => $station ?: null,
             'counts' => [
                 'pending' => (int) $items->where('status', 'pending')->sum('quantity'),

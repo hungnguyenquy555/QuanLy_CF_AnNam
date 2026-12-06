@@ -5,6 +5,7 @@ namespace App\Domains\Management\Services\D09_Cashbook;
 use App\Domains\Shared\AuditService;
 use App\Domains\Shared\IdempotencyService;
 use App\Domains\Shared\PaymentService;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -12,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * D09.07 đối soát tiền mặt, D09.08 đối soát chuyển khoản, D09.09 chênh lệch số dư và yêu cầu xử lý.
  *
- * Đối soát KHÔNG tự sửa tiền: kết quả là một hồ sơ (bản ghi audit bất biến `d09.reconciliation.*`) và thông báo
+ * Đối soát KHÔNG tự sửa tiền: kết quả là một hồ sơ trong `finance_reconciliations` (kèm audit `d09.reconciliation.*`) và thông báo
  * yêu cầu xử lý. Chỉ khi người có quyền tài chính chọn "ghi bút toán điều chỉnh" cho chênh lệch tiền mặt mới phát
  * sinh một phiếu thu/chi đã ghi sổ (qua {@see PaymentService::postFinanceVoucher()}), đúng một lần cho mỗi hồ sơ.
  */
@@ -59,7 +60,8 @@ class CashReconciliationService
                 'note' => $data['note'] ?? null,
                 'status' => $difference === 0 ? 'matched' : 'open',
             ];
-            $caseId = AuditService::record(self::ACTION_CASH, self::SUBJECT, $accountId, $details, reason: $data['note'] ?? null, actorId: $actorId);
+            $caseId = $this->storeCase($accountId, 'cash', null, null, $book, $counted, $difference, ['denominations' => $details['denominations']], $data['note'] ?? null, $details['status'], $actorId);
+            AuditService::record(self::ACTION_CASH, self::SUBJECT, $caseId, $details, reason: $data['note'] ?? null, actorId: $actorId);
             if ($difference !== 0) {
                 $this->notify('Chênh lệch quỹ tiền mặt '.$account->name, 'Kiểm đếm lệch '.$this->vnd($difference).' so với sổ (hồ sơ #'.$caseId.'). Cần xử lý.');
             }
@@ -166,7 +168,15 @@ class CashReconciliationService
                 'book_only' => array_slice($bookOnly, 0, 200),
                 'status' => $open ? 'open' : 'matched',
             ];
-            $caseId = AuditService::record(self::ACTION_BANK, self::SUBJECT, $accountId, $details, actorId: $actorId);
+            $caseId = $this->storeCase($accountId, 'bank', $details['from'], $details['to'], $bookNet, $statementNet, $details['difference'], [
+                'matched_count' => $details['matched_count'],
+                'statement_only' => $details['statement_only'],
+                'book_only' => $details['book_only'],
+            ], null, $details['status'], $actorId);
+            AuditService::record(self::ACTION_BANK, self::SUBJECT, $caseId, [
+                'account_id' => $accountId, 'from' => $details['from'], 'to' => $details['to'],
+                'matched_count' => $details['matched_count'], 'difference' => $details['difference'], 'status' => $details['status'],
+            ], actorId: $actorId);
             if ($open) {
                 $this->notify('Sao kê chưa khớp: '.$account->name, count($statementOnly).' dòng sao kê và '.count($bookOnly).' giao dịch sổ chưa khớp (hồ sơ #'.$caseId.').');
             }
@@ -208,31 +218,81 @@ class CashReconciliationService
      */
     public function cases(?string $status = null): Collection
     {
-        $resolutions = DB::table('audit_logs')->where('action', self::ACTION_RESOLVED)->where('subject_type', self::SUBJECT.'_case')
-            ->get(['subject_id', 'details', 'user_id', 'created_at'])->keyBy('subject_id');
-
-        return DB::table('audit_logs as l')
-            ->leftJoin('users as u', 'u.id', '=', 'l.user_id')
-            ->whereIn('l.action', [self::ACTION_CASH, self::ACTION_BANK])
-            ->orderByDesc('l.id')->limit(300)
-            ->get(['l.id', 'l.action', 'l.details', 'l.user_id', 'l.created_at', 'u.name as user_name'])
-            ->map(function (object $row) use ($resolutions): object {
-                $row->data = json_decode((string) $row->details, true) ?: [];
-                $resolution = $resolutions->get($row->id);
-                $row->resolution = $resolution ? (json_decode((string) $resolution->details, true) ?: []) + ['at' => (string) $resolution->created_at] : null;
-                $row->status = $row->resolution ? 'resolved' : (string) ($row->data['status'] ?? 'open');
-
-                return $row;
-            })
-            ->when($status !== null, fn (Collection $rows) => $rows->where('status', $status)->values());
+        return $this->caseQuery()
+            ->when($status !== null, fn ($query) => $query->where('r.status', $status))
+            ->orderByDesc('r.id')->limit(300)
+            ->get()
+            ->map(fn (object $row): object => $this->hydrateCase($row));
     }
 
     public function findCase(int $caseId): object
     {
-        $case = $this->cases()->firstWhere('id', $caseId);
-        abort_unless($case, 404, 'Không tìm thấy hồ sơ đối soát.');
+        $row = $this->caseQuery()->where('r.id', $caseId)->first();
+        abort_unless($row, 404, 'Không tìm thấy hồ sơ đối soát.');
 
-        return $case;
+        return $this->hydrateCase($row);
+    }
+
+    private function caseQuery(): Builder
+    {
+        return DB::table('finance_reconciliations as r')
+            ->join('finance_accounts as a', 'a.id', '=', 'r.finance_account_id')
+            ->leftJoin('users as u', 'u.id', '=', 'r.created_by')
+            ->select('r.*', 'a.code as account_code', 'a.name as account_name', 'u.name as user_name');
+    }
+
+    /**
+     * Keep the shape the views read: `data` (type, account, balances, payload), `resolution` and `status`.
+     */
+    private function hydrateCase(object $row): object
+    {
+        $payload = json_decode((string) ($row->payload ?? ''), true) ?: [];
+        $isCash = $row->type === 'cash';
+        $row->user_id = (int) $row->created_by;
+        $row->action = $isCash ? self::ACTION_CASH : self::ACTION_BANK;
+        $row->data = $payload + [
+            'type' => $row->type,
+            'account_id' => (int) $row->finance_account_id,
+            'account_code' => $row->account_code,
+            'account_name' => $row->account_name,
+            'difference' => (int) $row->difference,
+            'note' => $row->note,
+            'status' => $row->status,
+        ] + ($isCash
+            ? ['book_balance' => (int) $row->book_balance, 'counted' => (int) $row->counted_or_statement]
+            : ['from' => $row->period_from ? substr((string) $row->period_from, 0, 10) : null, 'to' => $row->period_to ? substr((string) $row->period_to, 0, 10) : null,
+                'book_net' => (int) $row->book_balance, 'statement_net' => (int) $row->counted_or_statement]);
+        $row->resolution = $row->resolution !== null ? [
+            'resolution' => $row->resolution,
+            'note' => $row->resolution_note,
+            'voucher_id' => $row->adjust_voucher_id !== null ? (int) $row->adjust_voucher_id : null,
+            'resolved_by' => $row->resolved_by !== null ? (int) $row->resolved_by : null,
+            'at' => (string) $row->resolved_at,
+        ] : null;
+
+        return $row;
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function storeCase(int $accountId, string $type, ?string $from, ?string $to, int $book, int $countedOrStatement, int $difference, array $payload, ?string $note, string $status, int $actorId): int
+    {
+        return (int) DB::table('finance_reconciliations')->insertGetId([
+            'finance_account_id' => $accountId,
+            'type' => $type,
+            'period_from' => $from,
+            'period_to' => $to,
+            'book_balance' => $book,
+            'counted_or_statement' => $countedOrStatement,
+            'difference' => $difference,
+            'payload' => json_encode($payload, JSON_UNESCAPED_UNICODE),
+            'note' => $note !== null ? mb_substr($note, 0, 255) : null,
+            'status' => $status,
+            'created_by' => $actorId,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
     }
 
     /**
@@ -246,7 +306,7 @@ class CashReconciliationService
         $payload = ['case_id' => $caseId, 'resolution' => $resolution, 'note' => $note];
 
         return IdempotencyService::run('d09.reconcile.resolve', $idempotencyKey, $payload, function () use ($caseId, $resolution, $note, $actorId, $actorIsOwner): array {
-            DB::table('audit_logs')->where('id', $caseId)->lockForUpdate()->first();
+            DB::table('finance_reconciliations')->where('id', $caseId)->lockForUpdate()->first();
             $case = $this->findCase($caseId);
             abort_if($case->status !== 'open', 409, 'Hồ sơ đối soát này không còn chờ xử lý.');
             abort_if(! $actorIsOwner && (int) $case->user_id === $actorId, 403, 'Người lập hồ sơ đối soát không được tự xử lý chênh lệch.');
@@ -265,7 +325,16 @@ class CashReconciliationService
                     $actorId
                 );
             }
-            AuditService::record(self::ACTION_RESOLVED, self::SUBJECT.'_case', $caseId, [
+            DB::table('finance_reconciliations')->where('id', $caseId)->update([
+                'status' => 'resolved',
+                'resolution' => $resolution,
+                'resolution_note' => mb_substr($note, 0, 255),
+                'adjust_voucher_id' => $voucherId,
+                'resolved_by' => $actorId,
+                'resolved_at' => now(),
+                'updated_at' => now(),
+            ]);
+            AuditService::record(self::ACTION_RESOLVED, self::SUBJECT, $caseId, [
                 'resolution' => $resolution,
                 'note' => $note,
                 'voucher_id' => $voucherId,

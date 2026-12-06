@@ -201,6 +201,37 @@ class ChiefIntegrationTest extends TestCase
         $this->assertSame(now()->addMonthNoOverflow()->toDateString(), substr((string) DB::table('finance_recurring_templates')->where('id', $templateId)->value('next_due_date'), 0, 10));
     }
 
+    public function test_d10_debts_use_credit_limit_approver_and_payment_links_and_payments_cannot_vanish(): void
+    {
+        $owner = User::factory()->create(['role' => 'owner', 'branch_id' => RbacService::defaultBranchId(), 'active' => true, 'two_factor_confirmed_at' => now()]);
+        $accountant = User::factory()->create(['role' => 'accountant', 'branch_id' => RbacService::defaultBranchId(), 'active' => true]);
+        $customerId = (int) DB::table('customers')->insertGetId(['name' => 'Công ty Hoa Sen', 'email' => 'hoasen@example.test', 'password' => 'x', 'credit_limit' => 1000000, 'created_at' => now(), 'updated_at' => now()]);
+        $noCredit = (int) DB::table('customers')->insertGetId(['name' => 'Khách lẻ', 'email' => 'le@example.test', 'password' => 'x', 'created_at' => now(), 'updated_at' => now()]);
+        $debt = fn (User $actor, int $customer, int $amount) => $this->actingAs($actor)->postJson('/mgmt/d10/debts', [
+            'kind' => 'receivable', 'party_name' => 'Công ty Hoa Sen', 'customer_id' => $customer, 'amount' => $amount,
+            'note' => 'Tiệc công ty', 'document_ref' => 'HD-777', 'request_key' => (string) Str::uuid(),
+        ]);
+
+        $debt($owner, $noCredit, 1000)->assertStatus(409);
+        $debtId = (int) $debt($owner, $customerId, 700000)->assertCreated()->json('data.id');
+        $this->assertDatabaseHas('business_debts', ['id' => $debtId, 'customer_id' => $customerId, 'document_ref' => 'HD-777', 'approved_by' => $owner->id, 'status' => 'open']);
+        $debt($owner, $customerId, 400000)->assertStatus(409);
+
+        $pendingId = (int) $debt($accountant, $customerId, 300000)->assertCreated()->json('data.id');
+        $this->assertDatabaseHas('business_debts', ['id' => $pendingId, 'status' => 'pending_approval', 'approved_by' => null]);
+        $this->actingAs($owner)->postJson('/mgmt/d10/debts/'.$pendingId.'/approve')->assertOk();
+        $this->assertDatabaseHas('business_debts', ['id' => $pendingId, 'status' => 'open', 'approved_by' => $owner->id]);
+
+        $this->actingAs($owner)->postJson('/mgmt/d10/debts/'.$debtId.'/payments', ['amount' => 200000, 'method' => 'transfer', 'request_key' => (string) Str::uuid()])->assertSuccessful();
+        $payment = DB::table('debt_payments')->where('business_debt_id', $debtId)->first();
+        $this->assertSame((int) DB::table('finance_vouchers')->where('source_key', 'd10:debt_payment:'.$payment->id)->value('id'), (int) $payment->finance_voucher_id);
+        $this->actingAs($owner)->postJson('/mgmt/d10/debts/'.$debtId.'/payments/'.$payment->id.'/reverse', ['reason' => 'Nhầm', 'request_key' => (string) Str::uuid()])->assertSuccessful();
+        $this->assertDatabaseHas('debt_payments', ['business_debt_id' => $debtId, 'reversal_of_id' => $payment->id, 'method' => 'reversal']);
+
+        $this->expectException(\Illuminate\Database\QueryException::class);
+        DB::table('business_debts')->where('id', $debtId)->delete();
+    }
+
     public function test_round_vnd_rounds_half_away_from_zero_without_float(): void
     {
         $this->assertSame(12346, InventoryService::roundVnd('12345.5000'));

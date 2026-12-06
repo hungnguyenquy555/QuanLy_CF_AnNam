@@ -224,20 +224,14 @@ class CashbookLedgerService
 
     public function custodianId(int $accountId): ?int
     {
-        $value = DB::table('settings')->where('key', 'd09_custodian:'.$accountId)->value('value');
+        $value = DB::table('finance_accounts')->where('id', $accountId)->value('custodian_user_id');
 
-        return is_numeric($value) && (int) $value > 0 ? (int) $value : null;
+        return $value !== null ? (int) $value : null;
     }
 
     private function setCustodian(int $accountId, ?int $userId): void
     {
-        $key = 'd09_custodian:'.$accountId;
-        if ($userId === null) {
-            DB::table('settings')->where('key', $key)->delete();
-
-            return;
-        }
-        DB::table('settings')->updateOrInsert(['key' => $key], ['value' => (string) $userId, 'updated_at' => now(), 'created_at' => now()]);
+        DB::table('finance_accounts')->where('id', $accountId)->update(['custodian_user_id' => $userId, 'updated_at' => now()]);
     }
 
     public function openingKey(int $accountId): string
@@ -250,10 +244,23 @@ class CashbookLedgerService
      */
     public function openingRequest(int $accountId): ?array
     {
-        $value = DB::table('settings')->where('key', 'd09_opening_request:'.$accountId)->value('value');
-        $decoded = $value ? json_decode((string) $value, true) : null;
+        $row = DB::table('finance_opening_requests')
+            ->where('finance_account_id', $accountId)
+            ->where('status', 'pending')
+            ->orderByDesc('id')
+            ->first();
+        if ($row === null) {
+            return null;
+        }
 
-        return is_array($decoded) ? $decoded : null;
+        return [
+            'id' => (int) $row->id,
+            'amount' => (int) $row->amount,
+            'occurred_at' => (string) $row->occurred_at,
+            'note' => $row->note,
+            'requested_by' => (int) $row->requested_by,
+            'requested_at' => (string) $row->created_at,
+        ];
     }
 
     /**

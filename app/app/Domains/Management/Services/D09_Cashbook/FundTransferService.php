@@ -46,15 +46,19 @@ class FundTransferService
                 'requested_by' => $actorId,
                 'requested_at' => now()->format('Y-m-d H:i:s'),
             ];
-            DB::table('settings')->insert([
-                'key' => 'd09_opening_request:'.$accountId,
-                'value' => json_encode($request, JSON_UNESCAPED_UNICODE),
+            $requestId = (int) DB::table('finance_opening_requests')->insertGetId([
+                'finance_account_id' => $accountId,
+                'amount' => $request['amount'],
+                'occurred_at' => $request['occurred_at'],
+                'note' => $request['note'] !== null ? mb_substr((string) $request['note'], 0, 255) : null,
+                'status' => 'pending',
+                'requested_by' => $actorId,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
-            AuditService::record('d09.opening.requested', 'finance_account', $accountId, $request, reason: $request['note'], actorId: $actorId);
+            AuditService::record('d09.opening.requested', 'finance_account', $accountId, $request + ['request_id' => $requestId], reason: $request['note'], actorId: $actorId);
 
-            return ['resource_type' => 'finance_account', 'resource_id' => $accountId, 'status' => 'pending_approval', 'status_code' => 201];
+            return ['resource_type' => 'finance_account', 'resource_id' => $accountId, 'request_id' => $requestId, 'status' => 'pending_approval', 'status_code' => 201];
         }, $actorId);
     }
 
@@ -75,7 +79,13 @@ class FundTransferService
             abort_if($request === null, 409, 'Không có đề nghị số dư đầu kỳ chờ duyệt.');
             abort_if(! $actorIsOwner && (int) $request['requested_by'] === $actorId, 403, 'Người đề nghị không được tự duyệt số dư đầu kỳ.');
 
-            DB::table('settings')->where('key', 'd09_opening_request:'.$accountId)->delete();
+            DB::table('finance_opening_requests')->where('id', $request['id'])->update([
+                'status' => $approve ? 'approved' : 'rejected',
+                'decided_by' => $actorId,
+                'decided_at' => now(),
+                'decision_note' => $note !== null ? mb_substr($note, 0, 255) : null,
+                'updated_at' => now(),
+            ]);
 
             if (! $approve) {
                 AuditService::record('d09.opening.rejected', 'finance_account', $accountId, $request, reason: $note, actorId: $actorId);

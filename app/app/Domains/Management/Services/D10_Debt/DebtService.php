@@ -114,6 +114,11 @@ final class DebtService
         abort_if($amount <= 0, 422, 'Số tiền công nợ phải là số nguyên dương.');
         abort_if($note === '', 422, 'Vui lòng nhập số chứng từ / căn cứ phát sinh công nợ.');
 
+        $customerId = isset($data['customer_id']) && $data['customer_id'] !== '' ? (int) $data['customer_id'] : null;
+        $orderId = isset($data['order_id']) && $data['order_id'] !== '' ? (int) $data['order_id'] : null;
+        $documentRef = trim((string) ($data['document_ref'] ?? ''));
+        abort_if($customerId !== null && $kind !== 'receivable', 422, 'Chỉ khoản phải thu mới gắn với khách hàng.');
+
         $status = self::canApprove($actor) ? 'open' : 'pending_approval';
         $payload = [
             'kind' => $kind,
@@ -121,16 +126,25 @@ final class DebtService
             'amount' => $amount,
             'due_on' => $dueOn,
             'note' => $note,
+            'customer_id' => $customerId,
+            'order_id' => $orderId,
+            'document_ref' => $documentRef,
         ];
 
         $result = IdempotencyService::run(
             'd10.debt.create',
             $requestKey,
             $payload,
-            function () use ($kind, $partyName, $amount, $dueOn, $note, $status, $actor): array {
+            function () use ($kind, $partyName, $amount, $dueOn, $note, $status, $actor, $customerId, $orderId, $documentRef): array {
+                if ($customerId !== null) {
+                    $this->assertWithinCreditLimit($customerId, $amount);
+                }
                 $now = now();
                 $id = (int) DB::table('business_debts')->insertGetId([
                     'party_name' => mb_substr($partyName, 0, 120),
+                    'customer_id' => $customerId,
+                    'order_id' => $orderId,
+                    'document_ref' => $documentRef !== '' ? mb_substr($documentRef, 0, 60) : null,
                     'kind' => $kind,
                     'amount' => $amount,
                     'paid_amount' => 0,
@@ -138,6 +152,9 @@ final class DebtService
                     'status' => $status,
                     'note' => mb_substr($note, 0, 255),
                     'created_by' => (int) $actor->id,
+                    'approved_by' => $status === 'open' ? (int) $actor->id : null,
+                    'approved_at' => $status === 'open' ? $now : null,
+                    'branch_id' => RbacService::defaultBranchId(),
                     'created_at' => $now,
                     'updated_at' => $now,
                 ]);
@@ -175,7 +192,10 @@ final class DebtService
             }
             abort_unless($debt->status === 'pending_approval', 409, 'Chỉ khoản đang chờ duyệt mới có thể duyệt.');
 
-            DB::table('business_debts')->where('id', $id)->update(['status' => 'open', 'updated_at' => now()]);
+            if ($debt->customer_id !== null) {
+                $this->assertWithinCreditLimit((int) $debt->customer_id, (int) $debt->amount, $id);
+            }
+            DB::table('business_debts')->where('id', $id)->update(['status' => 'open', 'approved_by' => (int) $actor->id, 'approved_at' => now(), 'updated_at' => now()]);
             AuditService::record(
                 action: 'd10.debt_approved',
                 subjectType: 'business_debt',
@@ -328,6 +348,8 @@ final class DebtService
                     (int) $actor->id,
                 );
 
+                DB::table('debt_payments')->where('id', $paymentId)->update(['finance_voucher_id' => $voucherId]);
+
                 $after = $before + $amount;
                 $status = $after >= (int) $debt->amount ? 'closed' : 'open';
                 DB::table('business_debts')->where('id', $id)->update([
@@ -379,7 +401,7 @@ final class DebtService
                 abort_if($payment->method === self::REVERSAL_METHOD, 409, 'Không thể đảo một chứng từ đảo.');
 
                 $reversalKey = 'd10:reversal:'.$paymentId;
-                abort_if(DB::table('debt_payments')->where('source_key', $reversalKey)->exists(), 409, 'Thanh toán này đã được đảo trước đó.');
+                abort_if(DB::table('debt_payments')->where('reversal_of_id', $paymentId)->exists(), 409, 'Thanh toán này đã được đảo trước đó.');
 
                 $amount = (int) $payment->amount;
                 $before = (int) $debt->paid_amount;
@@ -388,6 +410,7 @@ final class DebtService
                 $now = now();
                 $reversalId = (int) DB::table('debt_payments')->insertGetId([
                     'business_debt_id' => $debtId,
+                    'reversal_of_id' => $paymentId,
                     'amount' => $amount,
                     'method' => self::REVERSAL_METHOD,
                     'source_key' => $reversalKey,
@@ -407,6 +430,8 @@ final class DebtService
                     'd10:debt_payment_reversal:'.$paymentId,
                     (int) $actor->id,
                 );
+
+                DB::table('debt_payments')->where('id', $reversalId)->update(['finance_voucher_id' => $voucherId]);
 
                 $after = $before - $amount;
                 $status = $debt->status === 'closed' ? 'open' : $debt->status;
@@ -461,8 +486,9 @@ final class DebtService
             ->select('p.*', 'u.name as actor_name')
             ->orderBy('p.id')
             ->get();
-        $reversedIds = $payments->where('method', self::REVERSAL_METHOD)
-            ->map(fn (object $p): int => (int) substr((string) $p->source_key, strlen('d10:reversal:')))
+        $reversedIds = $payments->whereNotNull('reversal_of_id')
+            ->map(fn (object $p): int => (int) $p->reversal_of_id)
+            ->values()
             ->all();
 
         foreach ($payments as $payment) {
@@ -525,6 +551,25 @@ final class DebtService
         }
 
         return null;
+    }
+
+    /**
+     * D10.03: tổng dư nợ phải thu đang mở của khách + khoản mới không vượt `customers.credit_limit` (null = không cho mua chịu).
+     */
+    private function assertWithinCreditLimit(int $customerId, int $amount, ?int $exceptDebtId = null): void
+    {
+        $customer = DB::table('customers')->where('id', $customerId)->lockForUpdate()->first(['id', 'credit_limit']);
+        abort_unless($customer !== null, 422, 'Không tìm thấy khách hàng.');
+        abort_if($customer->credit_limit === null, 409, 'Khách hàng này chưa được cấp hạn mức mua chịu.');
+
+        $outstanding = (int) DB::table('business_debts')
+            ->where('customer_id', $customerId)
+            ->where('kind', 'receivable')
+            ->whereIn('status', ['open', 'pending_approval'])
+            ->when($exceptDebtId !== null, fn ($query) => $query->where('id', '!=', $exceptDebtId))
+            ->sum(DB::raw('amount - paid_amount'));
+        $limit = (int) $customer->credit_limit;
+        abort_if($outstanding + $amount > $limit, 409, 'Vượt hạn mức mua chịu của khách ('.MoneyService::formatVnd($limit).', đang nợ '.MoneyService::formatVnd($outstanding).').');
     }
 
     private function lock(int $id): object

@@ -36,6 +36,9 @@ class D10_DebtController extends DomainController
         'term_days.max' => 'Số ngày điều khoản tối đa 365.',
         'note.required' => 'Vui lòng nhập số chứng từ / căn cứ phát sinh.',
         'note.max' => 'Nội dung tối đa 255 ký tự.',
+        'customer_id.exists' => 'Khách hàng không tồn tại.',
+        'order_id.exists' => 'Đơn hàng không tồn tại.',
+        'document_ref.max' => 'Số chứng từ tối đa 60 ký tự.',
         'method.required' => 'Vui lòng chọn phương thức thanh toán.',
         'method.in' => 'Phương thức thanh toán không hợp lệ.',
         'reason.required' => 'Vui lòng nhập lý do.',
@@ -111,6 +114,9 @@ class D10_DebtController extends DomainController
             'due_on' => ['nullable', 'date_format:Y-m-d'],
             'term_days' => ['nullable', 'integer', 'min:0', 'max:365'],
             'note' => ['required', 'string', 'max:255'],
+            'customer_id' => ['nullable', 'integer', 'exists:customers,id'],
+            'order_id' => ['nullable', 'integer', 'exists:orders,id'],
+            'document_ref' => ['nullable', 'string', 'max:60'],
             'request_key' => ['required', 'string', 'max:100'],
         ], self::MESSAGES);
 

@@ -154,7 +154,8 @@ class D09CashbookTest extends TestCase
         // Cập nhật người phụ trách & ngưỡng có audit; mã quỹ không đổi.
         $this->actingAs($owner)->postJson('/mgmt/d09/accounts/'.$ketId, ['name' => 'Két quầy 2 (mới)', 'custodian_id' => $accountant->id, 'low_balance_threshold' => 100000, 'code' => 'hack'])->assertOk();
         $this->assertDatabaseHas('finance_accounts', ['id' => $ketId, 'code' => 'ket2', 'name' => 'Két quầy 2 (mới)', 'low_balance_threshold' => 100000]);
-        $this->assertSame((string) $accountant->id, DB::table('settings')->where('key', 'd09_custodian:'.$ketId)->value('value'));
+        $this->assertDatabaseHas('finance_accounts', ['id' => $ketId, 'custodian_user_id' => $accountant->id]);
+        $this->assertSame(0, DB::table('settings')->where('key', 'like', 'd09_%')->count());
         $this->assertDatabaseHas('audit_logs', ['action' => 'd09.account.updated', 'subject_id' => $ketId]);
         $this->assertDatabaseHas('audit_logs', ['action' => 'd09.account.created', 'subject_id' => $ketId]);
 
@@ -198,6 +199,11 @@ class D09CashbookTest extends TestCase
         $this->actingAs($accountant)->postJson('/mgmt/d09/accounts/'.$bankId.'/opening', ['amount' => 900000, 'occurred_at' => '2026-11-01 08:00', 'request_key' => (string) Str::uuid()])->assertCreated();
         $this->actingAs($owner)->postJson('/mgmt/d09/accounts/'.$bankId.'/opening/decide', ['decision' => 'reject', 'note' => 'Sai số', 'request_key' => (string) Str::uuid()])->assertOk()->assertJsonPath('data.status', 'rejected');
         $this->assertSame(0, DB::table('finance_cash_book')->where('fund', 'bank')->count());
+
+        // Đề nghị lưu ở bảng riêng, không xóa khi quyết định.
+        $this->assertDatabaseHas('finance_opening_requests', ['finance_account_id' => $cashId, 'amount' => 3000000, 'status' => 'approved', 'requested_by' => $accountant->id, 'decided_by' => $accountant2->id]);
+        $this->assertDatabaseHas('finance_opening_requests', ['finance_account_id' => $bankId, 'amount' => 900000, 'status' => 'rejected', 'decided_by' => $owner->id, 'decision_note' => 'Sai số']);
+        $this->assertSame(0, DB::table('settings')->where('key', 'like', 'd09_%')->count());
     }
 
     public function test_d09_04_05_inflows_outflows_without_double_counting_and_cash_refund_reduces_drawer(): void
@@ -331,7 +337,8 @@ class D09CashbookTest extends TestCase
         $this->assertArrayNotHasKey('book_balance', $count->json('data'));
         $caseId = (int) $count->json('data.case_id');
         $this->actingAs($cashier)->postJson('/mgmt/d09/cash-count', ['account_id' => $cashId, 'counted' => 950000, 'note' => 'Cuối ngày', 'request_key' => $key])->assertOk();
-        $this->assertSame(2, DB::table('audit_logs')->where('action', 'd09.reconciliation.cash')->count());
+        $this->assertSame(2, DB::table('finance_reconciliations')->where('type', 'cash')->count());
+        $this->assertDatabaseHas('finance_reconciliations', ['id' => $caseId, 'finance_account_id' => $cashId, 'book_balance' => 1000000, 'counted_or_statement' => 950000, 'difference' => -50000, 'status' => 'open', 'created_by' => $cashier->id]);
         $this->assertSame($bookRows, DB::table('finance_cash_book')->count());
         $this->assertSame(1000000, $this->balances($owner)['cash']);
         $this->assertTrue(DB::table('system_notifications')->where('user_id', $accountant->id)->where('title', 'like', 'Chênh lệch quỹ tiền mặt%')->exists());
@@ -355,6 +362,7 @@ class D09CashbookTest extends TestCase
         $this->assertSame(1, DB::table('finance_vouchers')->where('source_key', 'd09:reconcile-adjust:'.$caseId)->where('amount', 50000)->where('direction', 'out')->count());
         $this->assertSame(950000, $this->balances($owner)['cash']);
         $this->assertNotNull($resolved->json('data.voucher_id'));
+        $this->assertDatabaseHas('finance_reconciliations', ['id' => $caseId, 'status' => 'resolved', 'resolution' => 'adjust', 'resolved_by' => $accountant->id, 'adjust_voucher_id' => $resolved->json('data.voucher_id')]);
         $this->assertSame([], $this->actingAs($owner)->getJson('/mgmt/d09/discrepancies')->json('data'));
         $this->assertCount(2, $this->actingAs($owner)->getJson('/mgmt/d09/discrepancies?status=resolved')->json('data'));
 
@@ -391,7 +399,7 @@ class D09CashbookTest extends TestCase
 
         // Không sửa tiền, chạy lại cùng khóa không tạo hồ sơ mới.
         $this->actingAs($accountant)->postJson('/mgmt/d09/bank-reconcile', $payload)->assertOk();
-        $this->assertSame(1, DB::table('audit_logs')->where('action', 'd09.reconciliation.bank')->count());
+        $this->assertSame(1, DB::table('finance_reconciliations')->where('type', 'bank')->count());
         $this->assertSame(1, DB::table('finance_cash_book')->count());
 
         // Hồ sơ chưa khớp hiện ở D09.09; ngân hàng không cho "điều chỉnh" tự động.

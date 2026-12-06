@@ -7,6 +7,11 @@ use Illuminate\Support\Facades\DB;
 
 abstract class Controller
 {
+    protected function permission(string $permission): void
+    {
+        $user = Auth::user();
+        abort_unless($user && (\App\Support\StaffRoles::allowed($user->role, $permission)), 403, 'Tài khoản không có quyền thao tác này.');
+    }
     /**
      * Stop the request unless the signed-in user holds one of the allowed roles.
      *
@@ -25,7 +30,8 @@ abstract class Controller
     protected function audit(string $action, string $type, int $id, array $details = []): void
     {
         DB::table('audit_logs')->insert([
-            'user_id' => Auth::id(), 'action' => $action, 'subject_type' => $type,
+            // Always the staff member (web guard), never a website customer signed in on the same browser.
+            'user_id' => Auth::guard('web')->id(), 'action' => $action, 'subject_type' => $type,
             'subject_id' => $id, 'details' => json_encode($details, JSON_UNESCAPED_UNICODE),
             'created_at' => now(), 'updated_at' => now(),
         ]);

@@ -262,8 +262,10 @@ class CafeFlowTest extends TestCase
         $assignedPhotos = $demoNames->map(fn ($name) => $photoCatalog[$photoProducts[$name] ?? ''] ?? null);
         $this->assertSame(53, $assignedPhotos->filter()->count());
         $this->assertSame(53, $assignedPhotos->pluck('file')->unique()->count());
-        $this->assertSame(36, $assignedPhotos->pluck('source')->filter()->unique()->count());
-        $this->assertSame(17, $assignedPhotos->filter(fn ($photo) => $photo['source'] === null)->count());
+        $this->assertSame(34, $assignedPhotos->pluck('source')->filter()->unique()->count());
+        $this->assertSame(19, $assignedPhotos->filter(fn ($photo) => $photo['source'] === null)->count());
+        $this->assertSame('menu-images/provided-sinh-to-bo.png', $photoCatalog[$photoProducts['Sinh tố bơ']]['file']);
+        $this->assertSame('menu-images/provided-bot-san-day-hat-chia.png', $photoCatalog[$photoProducts['Bột sắn dây hạt chia']]['file']);
         $this->assertSame('menu-images/provided-sua-chua-lac-hoa-qua.png', $photoCatalog[$photoProducts['Sữa chua lắc (hoa quả)']]['file']);
         foreach ($assignedPhotos as $photo) {
             $this->assertFileExists(public_path($photo['file']));

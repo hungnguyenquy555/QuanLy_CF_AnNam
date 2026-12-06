@@ -88,6 +88,9 @@ class DashboardStats
         $kitchen = DB::table('order_items as i')->join('order_batches as b', 'b.id', '=', 'i.order_batch_id')
             ->join('orders as o', 'o.id', '=', 'b.order_id')->where('o.status', 'open')->where('b.status', 'confirmed')
             ->whereIn('i.status', ['pending', 'preparing', 'ready'])->selectRaw('i.status, sum(i.quantity) as qty')->groupBy('i.status')->pluck('qty', 'status');
+        $operatingExpenses = Finance::expenseTotal($today, $now->endOfDay());
+        $otherIncome = Finance::otherIncomeTotal($today, $now->endOfDay());
+        $netProfitToday = (int) $todayRow['revenue'] - $operatingExpenses + $otherIncome;
 
         return [
             'today' => $todayRow,
@@ -102,6 +105,9 @@ class DashboardStats
             'kitchen' => ['pending' => (int) ($kitchen['pending'] ?? 0), 'preparing' => (int) ($kitchen['preparing'] ?? 0), 'ready' => (int) ($kitchen['ready'] ?? 0)],
             'pendingBatches' => DB::table('order_batches')->where('status', 'pending')->count(),
             'openRequests' => DB::table('service_requests')->where('status', 'open')->count(),
+            'operatingExpenses' => $operatingExpenses,
+            'otherIncome' => $otherIncome,
+            'netProfitToday' => $netProfitToday,
         ];
     }
 

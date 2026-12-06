@@ -10,6 +10,33 @@ use Illuminate\Support\Facades\DB;
  */
 class OrderLedger
 {
+    public static function workflow(object $order): string
+    {
+        if ($order->status === 'completed') {
+            return 'Hoàn tất';
+        }
+        if ($order->status === 'cancelled') {
+            return 'Đã hủy';
+        }
+        $batches = DB::table('order_batches')->where('order_id', $order->id)->get();
+        if ($batches->contains('status', 'pending')) {
+            return 'Chờ xác nhận';
+        }
+        $confirmed = $batches->where('status', 'confirmed');
+        if ($confirmed->isEmpty()) {
+            return $batches->isNotEmpty() ? 'Đã từ chối' : 'Đơn nháp';
+        }
+        $states = DB::table('order_items')->whereIn('order_batch_id', $confirmed->pluck('id'))->where('status', '!=', 'cancelled')->pluck('status');
+        if ($states->isNotEmpty() && $states->every(fn ($state) => $state === 'served')) {
+            return 'Chờ thanh toán';
+        }
+        if ($states->contains('preparing') || $states->contains('ready') || $states->contains('served')) {
+            return 'Đang phục vụ';
+        }
+
+        return 'Đã xác nhận';
+    }
+
     /**
      * Labels for the aggregate payment status of an order.
      *
@@ -38,8 +65,10 @@ class OrderLedger
         $subtotal = (int) DB::table('order_items as i')->join('order_batches as b', 'b.id', '=', 'i.order_batch_id')
             ->where('b.order_id', $order->id)->where('b.status', 'confirmed')->where('i.status', '!=', 'cancelled')
             ->sum('i.line_total');
-        $discount = min((int) $order->discount_amount, $subtotal);
-        $payable = $subtotal - $discount;
+        $discount = min((int) $order->discount_amount + (int) ($order->points_discount ?? 0), $subtotal);
+        $surcharge = (int) ($order->surcharge_amount ?? 0);
+        $tax = (int) ($order->tax_amount ?? 0);
+        $payable = max(0, $subtotal - $discount + (int) ($order->delivery_fee ?? 0) + $surcharge + $tax);
         $paid = (int) DB::table('payments')->where('order_id', $order->id)->where('status', 'succeeded')->sum('amount');
         $refunds = DB::table('refunds')->where('order_id', $order->id)
             ->selectRaw('COALESCE(SUM(amount), 0) as amount, COALESCE(SUM(revenue_adjustment), 0) as adjustment')->first();
@@ -58,7 +87,9 @@ class OrderLedger
         };
 
         return [
-            'subtotal' => $subtotal, 'discount' => $discount, 'payable' => $payable, 'revenue_refunds' => $revenueRefunds,
+            'subtotal' => $subtotal, 'discount' => $discount, 'delivery_fee' => (int) ($order->delivery_fee ?? 0),
+            'surcharge' => $surcharge, 'tax' => $tax, 'points_discount' => (int) ($order->points_discount ?? 0),
+            'payable' => $payable, 'revenue_refunds' => $revenueRefunds,
             'paid' => $paid, 'refunded' => $refunded, 'net_paid' => $netPaid, 'outstanding' => $outstanding,
             'credit' => max(0, $netPaid - $owed), 'status' => $status,
         ];
@@ -128,6 +159,9 @@ class OrderLedger
         if (! $order || $order->status !== 'open') {
             return false;
         }
+        if ($order->channel === 'delivery' && ! DB::table('deliveries')->where('order_id', $orderId)->where('status', 'delivered')->exists()) {
+            return false;
+        }
         $batches = DB::table('order_batches')->where('order_id', $orderId)->get();
         if ($batches->contains('status', 'pending')) {
             return false;
@@ -141,6 +175,9 @@ class OrderLedger
             return false;
         }
         DB::table('orders')->where('id', $orderId)->update(['status' => 'completed', 'completed_at' => now(), 'updated_at' => now()]);
+        Voucher::redeemForOrder($orderId);
+        Loyalty::awardForCompletedOrder($orderId);
+        ReceiptSnapshot::capture($orderId);
         if ($order->table_session_id) {
             DB::table('table_sessions')->where('id', $order->table_session_id)->update(['status' => 'closed', 'closed_at' => now(), 'updated_at' => now()]);
             self::closeGuestRequests($order->table_session_id);
@@ -164,6 +201,9 @@ class OrderLedger
      */
     public static function label(object $order, ?string $tableName = null): string
     {
+        if ($order->channel === 'delivery') {
+            return 'Giao hàng #'.$order->id;
+        }
         if ($order->channel === 'takeaway') {
             return 'Mang đi #'.$order->pickup_number;
         }

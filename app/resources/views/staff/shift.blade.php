@@ -131,7 +131,7 @@
             <tbody>
             @foreach($history as $closed)
                 <tr>
-                    <td class="ps-3">#{{ $closed->id }}</td>
+                    <td class="ps-3"><a href="{{ route('staff.shift.print', $closed->id) }}" target="_blank">#{{ $closed->id }} · In báo cáo</a></td>
                     <td>{{ \Carbon\Carbon::parse($closed->opened_at)->format('d/m H:i') }} <small class="text-muted">{{ $closed->opened_by_name }}</small></td>
                     <td>{{ \Carbon\Carbon::parse($closed->closed_at)->format('d/m H:i') }} <small class="text-muted">{{ $closed->closed_by_name }}</small></td>
                     <td class="text-end">{{ $money($closed->expected_cash) }}</td>

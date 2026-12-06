@@ -140,6 +140,7 @@
                                             <form method="post" action="/admin/tables/{{ $table->id }}/toggle">@csrf <button class="dropdown-item"><i class="bi {{ $table->active ? 'bi-pause-circle' : 'bi-play-circle' }} me-2"></i>{{ $table->active ? 'Tạm ngừng' : 'Bật lại' }}</button></form>
                                         @endif
                                     </li>
+                                    <li><form method="post" action="{{ route('admin.tables.regenerate-qr', $table->id) }}" onsubmit="return confirm('Thu hồi QR cũ và cấp QR mới cho bàn này?')">@csrf<button class="dropdown-item" @disabled($isServing)>Cấp lại mã QR</button></form></li>
                                     <li><hr class="dropdown-divider"></li>
                                     <li>
                                         @if($isServing)

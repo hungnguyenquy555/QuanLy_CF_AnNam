@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Which screens each staff role works on, where it lands after signing in, and the test accounts for quick sign-in.
@@ -65,6 +66,16 @@ class StaffRoles
     public static function can(?string $role, string $screen): bool
     {
         return in_array($screen, self::SCREENS[$role] ?? [], true);
+    }
+
+    public static function allowed(?string $role, string $permission): bool
+    {
+        if ($role === 'owner') {
+            return true;
+        }
+        $stored = DB::table('role_permissions')->where('role', $role)->where('permission', $permission)->value('allowed');
+
+        return $stored === null ? false : (bool) $stored;
     }
 
     /**

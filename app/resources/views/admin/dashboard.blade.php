@@ -53,6 +53,12 @@
         <span class="kpi-value">{{ $money($todayCash + $todayTransfer) }}</span>
         <span class="kpi-delta flat">Tiền mặt {{ $short((int) $todayCash) }} · CK {{ $short((int) $todayTransfer) }}</span>
     </div>
+    <div class="kpi">
+        <span class="kpi-icon"><i class="bi bi-pie-chart"></i></span>
+        <span class="kpi-label">Lợi nhuận ròng hôm nay</span>
+        <span class="kpi-value">{{ $money($stats['netProfitToday']) }}</span>
+        <span class="kpi-delta flat">Sau chi phí hoạt động lõi · trước thuế</span>
+    </div>
 </div>
 
 <div class="live-strip" aria-label="Đang diễn ra trong quán">

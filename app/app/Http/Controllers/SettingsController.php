@@ -36,6 +36,7 @@ class SettingsController extends Controller
     public function update(Request $request): RedirectResponse
     {
         $this->role(['owner']);
+        $this->permission('settings.manage');
         $data = $request->validate([
             'shop_name' => 'required|string|max:80',
             'shop_address' => 'nullable|string|max:200',

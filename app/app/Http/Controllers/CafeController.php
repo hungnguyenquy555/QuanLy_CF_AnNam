@@ -8,6 +8,7 @@ use App\Support\DashboardStats;
 use App\Support\OrderItems;
 use App\Support\OrderLedger;
 use App\Support\ProductImage;
+use App\Support\ReceiptSnapshot;
 use App\Support\StaffRoles;
 use App\Support\Stock;
 use App\Support\TableBoard;
@@ -175,7 +176,7 @@ class CafeController extends Controller
             $receipt = Str::random(48);
             $batchId = DB::table('order_batches')->insertGetId([
                 'order_id' => $orderId, 'request_key' => $data['request_key'], 'receipt_token' => $receipt,
-                'status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
+                'status' => 'pending', 'source' => 'qr', 'created_at' => now(), 'updated_at' => now(),
             ]);
             OrderItems::insert($batchId, $data['items'], (bool) $table->is_demo);
 
@@ -198,8 +199,14 @@ class CafeController extends Controller
         $items = DB::table('order_items as i')->leftJoin('products as p', 'p.id', '=', 'i.product_id')
             ->where('i.order_batch_id', $batch->id)->orderBy('i.id')->select('i.*', 'p.image_path')->get();
         $table = (object) ['name' => $batch->table_name, 'area' => $batch->table_area, 'qr_token' => $batch->qr_token];
+        // Running bill of the table's current visit (SRS A05.10): confirmed lines only, no guest details.
+        $order = DB::table('orders')->find($batch->order_id);
+        $billItems = DB::table('order_items as i')->join('order_batches as b', 'b.id', '=', 'i.order_batch_id')
+            ->where('b.order_id', $order->id)->where('b.status', 'confirmed')->where('i.status', '!=', 'cancelled')
+            ->orderBy('i.id')->select('i.name_snapshot', 'i.size_name_snapshot', 'i.quantity', 'i.line_total')->get();
+        $bill = OrderLedger::summary($order);
 
-        return view('guest.receipt', compact('batch', 'items', 'table'));
+        return view('guest.receipt', compact('batch', 'items', 'table', 'billItems', 'bill'));
     }
 
     public function dashboard(): View|RedirectResponse
@@ -219,17 +226,22 @@ class CafeController extends Controller
             ->leftJoin('table_sessions as s', 's.id', '=', 'o.table_session_id')
             ->leftJoin('cafe_tables as t', 't.id', '=', 's.cafe_table_id')
             ->where('b.status', 'confirmed')->where('o.status', 'open')->whereNull('t.deleted_at')->whereIn('i.status', ['pending', 'preparing', 'ready'])
-            ->select('i.*', 't.name as table_name', 's.id as session_id', 'o.is_demo', 'o.channel', 'o.pickup_number', 'o.id as order_id', 'b.created_at as ordered_at', 'b.confirmed_at')
+            ->select('i.*', 't.name as table_name', 's.id as session_id', 'o.is_demo', 'o.channel', 'o.pickup_number', 'o.source', 'o.pickup_at', 'o.id as order_id', 'b.created_at as ordered_at', 'b.confirmed_at')
             ->orderBy('b.confirmed_at')->orderBy('b.id')->get();
         $partyLabels = TableGroup::labels($batches->pluck('session_id')->merge($tickets->pluck('session_id')));
         foreach ($batches as $batch) {
             $batch->table_name = $partyLabels[$batch->session_id] ?? $batch->table_name;
         }
         foreach ($tickets as $ticket) {
-            $ticket->place = OrderLedger::label($ticket, $partyLabels[$ticket->session_id] ?? $ticket->table_name);
+            $ticket->place = OrderLedger::label($ticket, $partyLabels[$ticket->session_id] ?? $ticket->table_name).KitchenController::onlineNote($ticket);
         }
-        $batchItems = DB::table('order_items')->whereIn('order_batch_id', $batches->pluck('id'))->get()->groupBy('order_batch_id');
-        $takeaways = DB::table('orders')->where('channel', 'takeaway')->where('status', 'open')->orderBy('id')->get();
+        $onlineBatches = DB::table('order_batches as b')->join('orders as o', 'o.id', '=', 'b.order_id')
+            ->where('b.status', 'pending')->where('o.source', 'web')->where('o.status', 'open')
+            ->select('b.*', 'o.pickup_number', 'o.pickup_at', 'o.contact_name', 'o.contact_phone', 'o.pay_method')->orderBy('o.pickup_at')->get();
+        $batchItems = DB::table('order_items')->whereIn('order_batch_id', $batches->pluck('id')->merge($onlineBatches->pluck('id')))->get()->groupBy('order_batch_id');
+        $takeaways = DB::table('orders')->where('channel', 'takeaway')->where('status', 'open')
+            ->whereNotExists(fn ($query) => $query->from('order_batches')->whereColumn('order_batches.order_id', 'orders.id')->where('order_batches.status', 'pending'))
+            ->orderBy('id')->get();
         foreach ($takeaways as $takeaway) {
             $takeaway->summary = OrderLedger::summary($takeaway);
             $takeaway->open_items = DB::table('order_items as i')->join('order_batches as b', 'b.id', '=', 'i.order_batch_id')
@@ -239,7 +251,9 @@ class CafeController extends Controller
         $guestRequests = DB::table('service_requests as r')->join('cafe_tables as t', 't.id', '=', 'r.cafe_table_id')
             ->where('r.status', 'open')->select('r.*', 't.name as table_name')->orderBy('r.created_at')->get();
 
-        return view('staff.dashboard', compact('board', 'batches', 'tickets', 'batchItems', 'takeaways', 'shift', 'guestRequests'));
+        $pendingBookings = DB::table('reservations')->where('status', 'pending')->where('reserved_at', '>=', now()->startOfDay())->count();
+
+        return view('staff.dashboard', compact('board', 'batches', 'onlineBatches', 'tickets', 'batchItems', 'takeaways', 'shift', 'guestRequests', 'pendingBookings'));
     }
 
     public function tableDetail(int $id): View|RedirectResponse
@@ -309,6 +323,8 @@ class CafeController extends Controller
             $this->audit('batch.created_at_counter', 'order_batch', $batchId);
         }, 3);
 
+        DB::table('pos_drafts')->where('user_id', Auth::id())->where('request_key', $data['request_key'])->delete();
+
         return redirect()->route('staff.table', $id)->with('success', 'Đã ghi món tại quầy và chuyển đến pha chế.');
     }
 
@@ -319,9 +335,9 @@ class CafeController extends Controller
             ->leftJoin('table_sessions as s', 's.id', '=', 'o.table_session_id')
             ->leftJoin('cafe_tables as t', 't.id', '=', 's.cafe_table_id')
             ->where('b.id', $id)->where('b.status', 'confirmed')
-            ->select('b.*', 't.name as table_name', 'o.channel', 'o.pickup_number')->first();
+            ->select('b.*', 't.name as table_name', 'o.channel', 'o.pickup_number', 'o.source', 'o.pickup_at')->first();
         abort_unless($batch, 404);
-        $batch->place = OrderLedger::label($batch, $batch->table_name);
+        $batch->place = OrderLedger::label($batch, $batch->table_name).KitchenController::onlineNote($batch);
         $items = DB::table('order_items')->where('order_batch_id', $id)->where('status', '!=', 'cancelled')->get();
 
         return view('staff.print-ticket', compact('batch', 'items'));
@@ -330,6 +346,22 @@ class CafeController extends Controller
     public function printReceipt(int $id): View
     {
         $this->role(['owner', 'cashier']);
+        ReceiptSnapshot::capture($id);
+        $snapshot = DB::table('receipt_snapshots')->where('order_id', $id)->first();
+        if ($snapshot) {
+            $data = json_decode($snapshot->payload, true, 512, JSON_THROW_ON_ERROR);
+            $order = (object) $data['order'];
+            $order->place = $data['place'];
+            $items = collect($data['items'])->map(fn ($item) => (object) $item);
+            $payments = collect($data['payments'])->map(fn ($payment) => (object) $payment);
+            $refunds = collect($data['refunds'])->map(fn ($refund) => (object) $refund);
+
+            return view('staff.print-receipt', [
+                'order' => $order, 'items' => $items, 'payments' => $payments, 'refunds' => $refunds,
+                'summary' => $data['summary'], 'receiptShop' => $data['shop'],
+                'issuedAt' => $data['issued_at'], 'receiptNumber' => 'POS-'.str_pad((string) $snapshot->id, 8, '0', STR_PAD_LEFT),
+            ]);
+        }
         $order = DB::table('orders as o')->leftJoin('table_sessions as s', 's.id', '=', 'o.table_session_id')
             ->leftJoin('cafe_tables as t', 't.id', '=', 's.cafe_table_id')
             ->where('o.id', $id)->select('o.*', 't.name as table_name')->first();
@@ -374,9 +406,14 @@ class CafeController extends Controller
     public function confirmBatch(int $id): RedirectResponse
     {
         $this->role(['owner', 'cashier']);
-        DB::transaction(function () use ($id) {
+        $isOnline = DB::transaction(function () use ($id) {
             $batch = DB::table('order_batches')->where('id', $id)->lockForUpdate()->first();
-            abort_unless($batch && $batch->status === 'pending', 409);
+            abort_unless($batch, 409);
+            $order = DB::table('orders')->find($batch->order_id);
+            $isOnline = ($order->source ?? 'pos') === 'web';
+            abort_if($isOnline && $order->status === 'cancelled', 409, 'Đơn online này đã bị hủy.');
+            abort_unless($batch->status === 'pending', 409);
+            abort_unless($order->status === 'open', 409, 'Đơn này đã đóng hoặc đã bị hủy.');
             $items = DB::table('order_items')->where('order_batch_id', $id)->get();
             foreach ($items as $item) {
                 $product = DB::table('products')->find($item->product_id);
@@ -389,27 +426,36 @@ class CafeController extends Controller
             }
             Stock::reserveForBatch($id);
             DB::table('order_batches')->where('id', $id)->update(['status' => 'confirmed', 'confirmed_by' => Auth::id(), 'confirmed_at' => now(), 'updated_at' => now()]);
-            $order = DB::table('orders')->find($batch->order_id);
-            DB::table('table_sessions')->where('id', $order->table_session_id)->update(['status' => 'active', 'updated_at' => now()]);
+            // An online pickup order has no table session to wake up.
+            if ($order->table_session_id) {
+                DB::table('table_sessions')->where('id', $order->table_session_id)->update(['status' => 'active', 'updated_at' => now()]);
+            }
             $this->audit('batch.confirmed', 'order_batch', $id);
+
+            return $isOnline;
         }, 3);
 
-        return back()->with('success', 'Đã xác nhận và chuyển món đến pha chế.');
+        return back()->with('success', $isOnline ? 'Đã nhận đơn online và chuyển món đến pha chế.' : 'Đã xác nhận và chuyển món đến pha chế.');
     }
 
     public function rejectBatch(Request $request, int $id): RedirectResponse
     {
         $this->role(['owner', 'cashier']);
         $data = $request->validate(['reason' => 'required|string|max:255']);
-        DB::transaction(function () use ($id, $data) {
+        $isOnline = DB::transaction(function () use ($id, $data) {
             $batch = DB::table('order_batches')->where('id', $id)->lockForUpdate()->first();
             abort_unless($batch && $batch->status === 'pending', 409);
             DB::table('order_batches')->where('id', $id)->update(['status' => 'rejected', 'rejection_reason' => $data['reason'], 'updated_at' => now()]);
             DB::table('order_items')->where('order_batch_id', $id)->update(['status' => 'cancelled', 'updated_at' => now()]);
+            // An online order is a single request: refusing it ends the order (SRS A06).
+            $cancelled = DB::table('orders')->where('id', $batch->order_id)->where('source', 'web')->where('status', 'open')
+                ->update(['status' => 'cancelled', 'updated_at' => now()]);
             $this->audit('batch.rejected', 'order_batch', $id, ['reason' => $data['reason']]);
+
+            return $cancelled > 0;
         }, 3);
 
-        return back()->with('success', 'Đã từ chối lượt gọi.');
+        return back()->with('success', $isOnline ? 'Đã từ chối đơn online. Khách thấy lý do trên trang theo dõi đơn.' : 'Đã từ chối lượt gọi.');
     }
 
     public function cancelItem(Request $request, int $id): RedirectResponse
@@ -425,17 +471,44 @@ class CafeController extends Controller
             abort_if($item->status === 'cancelled', 409, 'Món này đã được hủy trước đó.');
             abort_if($item->status === 'served' && Auth::user()->role !== 'owner', 409, 'Món đã giao chỉ chủ quán mới được hủy.');
             $restored = Stock::releaseForItem($id);
+            if (! $restored && in_array($item->status, ['preparing', 'ready', 'served'], true)) {
+                \App\Domains\Shared\InventoryService::classifyCancelledAfterPrep($id, $data['reason']);
+            }
             DB::table('order_items')->where('id', $id)->update([
                 'status' => 'cancelled', 'cancel_reason' => $data['reason'], 'cancelled_by' => Auth::id(),
                 'cancelled_at' => now(), 'updated_at' => now(),
             ]);
             $this->audit('item.cancelled', 'order_item', $id, ['reason' => $data['reason'], 'previous_status' => $item->status, 'stock_released' => $restored]);
             OrderLedger::tryComplete($item->order_id);
+            $this->cancelEmptyWebOrder($item->order_id);
 
             return $restored;
         }, 3);
 
         return back()->with('success', $restored ? 'Đã hủy món và trả lại nguyên liệu đang giữ.' : 'Đã hủy món. Nguyên liệu đã pha được tính là hao hụt.');
+    }
+
+    /**
+     * A website pickup order whose every dish was cancelled at the counter has nothing left to hand over: close it
+     * as cancelled so it leaves the open list and the guest's tracking page says so. Call inside a transaction.
+     * An order holding money stays open until the money is refunded.
+     */
+    private function cancelEmptyWebOrder(int $orderId): void
+    {
+        $order = DB::table('orders')->where('id', $orderId)->lockForUpdate()->first();
+        if (! $order || ($order->source ?? 'pos') !== 'web' || $order->status !== 'open') {
+            return;
+        }
+        $batches = DB::table('order_batches')->where('order_id', $orderId)->get();
+        if ($batches->contains('status', 'pending')) {
+            return;
+        }
+        $hasDishes = DB::table('order_items')->whereIn('order_batch_id', $batches->where('status', 'confirmed')->pluck('id'))
+            ->where('status', '!=', 'cancelled')->exists();
+        if ($hasDishes || OrderLedger::summary($order)['net_paid'] !== 0) {
+            return;
+        }
+        DB::table('orders')->where('id', $orderId)->update(['status' => 'cancelled', 'updated_at' => now()]);
     }
 
     public function itemStatus(Request $request, int $id): RedirectResponse
@@ -639,10 +712,13 @@ class CafeController extends Controller
             'name' => 'required|string|max:120', 'category_id' => 'required|integer|exists:categories,id',
             'description' => 'nullable|string|max:1000', 'price' => 'required|integer|min:0|max:100000000', 'available' => 'required|boolean',
             'image' => ProductImage::rules(), 'remove_image' => 'nullable|boolean',
+            'ingredients' => 'nullable|string|max:500', 'allergens' => 'nullable|string|max:255',
+            'is_featured' => 'nullable|boolean', 'new_until' => 'nullable|date',
         ]);
         $product = DB::table('products')->find($id);
         abort_unless($product, 404);
-        $data = collect($validated)->only(['name', 'category_id', 'description', 'price', 'available'])->all();
+        $data = collect($validated)->only(['name', 'category_id', 'description', 'price', 'available', 'ingredients', 'allergens', 'new_until'])->all();
+        $data['is_featured'] = $request->boolean('is_featured') ? 1 : 0;
         $data['category'] = DB::table('categories')->where('id', $data['category_id'])->value('name');
         if ($request->hasFile('image')) {
             $data['image_path'] = ProductImage::store($request->file('image'));

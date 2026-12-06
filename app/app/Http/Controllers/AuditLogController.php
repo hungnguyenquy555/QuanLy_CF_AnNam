@@ -55,6 +55,29 @@ class AuditLogController extends Controller
         'stock.waste' => 'Ghi hao hụt',
         'stock.stocktake' => 'Kiểm kê',
         'report.exported' => 'Xuất báo cáo',
+        'order.web_created' => 'Khách đặt món trên website',
+        'order.web_cancelled' => 'Khách hủy đơn trên website',
+        'reservation.requested' => 'Khách đặt bàn',
+        'reservation.changed' => 'Khách đổi lịch đặt bàn',
+        'reservation.details_changed' => 'Khách sửa thông tin đặt bàn',
+        'reservation.cancelled' => 'Hủy đặt bàn',
+        'reservation.confirmed' => 'Xác nhận đặt bàn',
+        'reservation.rejected' => 'Từ chối đặt bàn',
+        'reservation.arrived' => 'Khách đặt bàn đã đến',
+        'reservation.no_show' => 'Khách đặt bàn không đến',
+        'customer.consent' => 'Khách đổi lựa chọn nhận tin',
+        'customer.deleted' => 'Khách xóa tài khoản',
+        'website.content_updated' => 'Sửa nội dung website',
+        'website.photo_added' => 'Thêm ảnh website',
+        'website.photo_moved' => 'Đổi chỗ ảnh website',
+        'website.photo_updated' => 'Sửa ảnh website',
+        'website.photo_removed' => 'Xóa ảnh website',
+        'website.post_created' => 'Đăng bài trên website',
+        'website.post_updated' => 'Sửa bài trên website',
+        'website.post_deleted' => 'Xóa bài trên website',
+        'review.approved' => 'Duyệt đánh giá',
+        'review.hidden' => 'Ẩn đánh giá',
+        'contact.handled' => 'Xử lý tin nhắn liên hệ',
     ];
 
     /**
@@ -63,6 +86,7 @@ class AuditLogController extends Controller
     public function index(Request $request): View
     {
         $this->role(['owner']);
+        $this->permission('audit.view');
         $filters = $request->validate([
             'user_id' => 'nullable|integer',
             'action' => 'nullable|string|max:80',

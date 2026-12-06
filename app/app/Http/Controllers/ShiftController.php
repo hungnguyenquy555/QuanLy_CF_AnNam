@@ -12,6 +12,16 @@ use Illuminate\View\View;
 
 class ShiftController extends Controller
 {
+    public function report(int $id): View
+    {
+        $this->role(['owner', 'cashier']);
+        $shift = DB::table('cash_shifts')->find($id);
+        abort_unless($shift && $shift->status === 'closed', 404);
+        $summary = $shift->close_snapshot ? json_decode($shift->close_snapshot, true) : CashDrawer::summary($shift);
+
+        return view('staff.print-shift', compact('shift', 'summary'));
+    }
+
     public function index(): View
     {
         $this->role(['owner', 'cashier']);
@@ -82,7 +92,7 @@ class ShiftController extends Controller
             DB::table('cash_shifts')->where('id', $shift->id)->update([
                 'closed_by' => Auth::id(), 'closed_at' => now(), 'expected_cash' => $summary['expected'],
                 'counted_cash' => $data['counted_cash'], 'difference' => $difference, 'close_note' => $data['close_note'] ?? null,
-                'status' => 'closed', 'open_marker' => null, 'updated_at' => now(),
+                'status' => 'closed', 'open_marker' => null, 'updated_at' => now(), 'close_snapshot' => json_encode($summary),
             ]);
             $this->audit('shift.closed', 'cash_shift', $shift->id, $summary + ['counted' => (int) $data['counted_cash'], 'difference' => $difference]);
 

@@ -42,6 +42,15 @@
     </div>
 </div>
 
+<form method="get" class="d-flex gap-2 mb-3">
+    <input type="hidden" name="date" value="{{ $date }}">
+    <input class="form-control" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Mã đơn, tên bàn, tên khách" aria-label="Tìm đơn">
+    <select class="form-select" name="source" aria-label="Nguồn đơn">
+        <option value="">Mọi nguồn</option>
+        @foreach(['pos' => 'POS', 'qr' => 'QR tại bàn', 'web' => 'Website'] as $value => $label)<option value="{{ $value }}" @selected(($filters['source'] ?? '') === $value)>{{ $label }}</option>@endforeach
+    </select>
+    <button class="btn btn-outline-primary">Tìm</button>
+</form>
 @if($orders->isEmpty())
     <div class="empty-state"><i class="bi bi-receipt"></i><strong>Không có đơn</strong><span>Đổi ngày hoặc bộ lọc để xem đơn khác.</span></div>
 @else
@@ -66,7 +75,7 @@
         </span>
         <span class="order-row-meta">
             <span><i class="bi {{ $order->channel === 'takeaway' ? 'bi-bag' : 'bi-grid-3x3-gap' }} me-1"></i>{{ \Carbon\Carbon::parse($order->created_at)->format('H:i') }}</span>
-            <span class="order-state is-{{ $order->status }}">{{ $orderStatusLabels[$order->status] ?? $order->status }}</span>
+            <span class="order-state is-{{ $order->status }}">{{ $order->workflow }}</span>
         </span>
         <span class="order-row-money">
             <strong>{{ $money($order->summary['payable']) }}</strong>

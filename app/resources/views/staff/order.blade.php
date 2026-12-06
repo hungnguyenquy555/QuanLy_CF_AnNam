@@ -1,16 +1,20 @@
 @extends('layouts.metis')
 @section('title', $heading.' · '.$shop['shop_name'])
-@section('topbar', $table ? 'Gọi món tại quầy' : 'Đơn mang đi')
+@section('topbar', isset($deliveryZones) ? 'Giao hàng' : ($table ? 'Gọi món tại quầy' : 'Đơn mang đi'))
 @section('content')
 @php
     $groups = $catalog->groupBy('category');
-    $placeLabel = $table ? $table->name : 'Mang đi';
+    $placeLabel = isset($deliveryZones) ? 'Giao hàng' : ($table ? $table->name : 'Mang đi');
+    $savedDraft = \Illuminate\Support\Facades\DB::table('pos_drafts')->where('user_id', auth()->id())->where('cart_key', $cartKey)->first();
+    if ($savedDraft && \Illuminate\Support\Facades\DB::table('order_batches')->where('request_key', $savedDraft->request_key)->exists()) {
+        $savedDraft = null;
+    }
 @endphp
 <div class="pos-head">
     <a class="page-back" href="{{ $backUrl }}"><i class="bi bi-arrow-left"></i>{{ $table ? $table->name : 'Vận hành' }}</a>
     <div class="pos-head-main">
         <h1 class="page-title mb-0">{{ $heading }}</h1>
-        <span class="pos-mode"><i class="bi {{ $table ? 'bi-grid-3x3-gap' : 'bi-bag' }}"></i> {{ $table ? 'Tại bàn · xác nhận ngay, chuyển thẳng pha chế' : 'Mang đi · cấp số thứ tự, thu tiền ở bước sau' }}</span>
+        <span class="pos-mode"><i class="bi {{ $table ? 'bi-grid-3x3-gap' : 'bi-bag' }}"></i> {{ isset($deliveryZones) ? 'Giao hàng · xác minh địa chỉ và phí trước khi gửi pha chế' : ($table ? 'Tại bàn · xác nhận ngay, chuyển thẳng pha chế' : 'Mang đi · cấp số thứ tự, thu tiền ở bước sau') }}</span>
     </div>
 </div>
 
@@ -64,7 +68,18 @@
     <aside class="pos-ticket-col" id="pos-ticket">
         <form method="post" action="{{ $formAction }}" id="counter-order-form" class="pos-ticket">
             @csrf
-            <input type="hidden" name="request_key" value="{{ \Illuminate\Support\Str::uuid() }}">
+            @isset($deliveryZones)
+            <div class="p-3 border-bottom">
+                <label class="form-label w-100">Người nhận<input class="form-control" name="recipient" value="{{ old('recipient') }}" maxlength="80" required></label>
+                <label class="form-label w-100">Điện thoại<input class="form-control" type="tel" name="phone" value="{{ old('phone') }}" maxlength="25" required></label>
+                <label class="form-label w-100">Địa chỉ<input class="form-control" name="address" value="{{ old('address') }}" maxlength="255" required></label>
+                <label class="form-label w-100">Khu vực và phí giao<select class="form-select" name="delivery_zone_id" required>
+                    @foreach($deliveryZones as $zone)<option value="{{ $zone->id }}">{{ $zone->name }} · {{ number_format($zone->fee,0,',','.') }} ₫ · {{ $zone->description }}</option>@endforeach
+                </select></label>
+                <label class="small"><input type="checkbox" name="address_verified" value="1" required> Đã kiểm tra địa chỉ thuộc vùng giao và báo phí cho khách</label>
+            </div>
+            @endisset
+            <input type="hidden" name="request_key" value="{{ $savedDraft?->request_key ?? \Illuminate\Support\Str::uuid() }}">
             <header class="pos-ticket-head">
                 <div>
                     <span class="pos-ticket-label">Đơn đang ghi</span>
@@ -79,6 +94,8 @@
                 <div class="pos-total-row"><span>Số món</span><span id="cart-count">0 món</span></div>
                 <div class="pos-total-row is-total"><span>Tạm tính</span><strong id="cart-total">0 ₫</strong></div>
                 <div id="cart-hidden-inputs"></div>
+                <button class="btn btn-outline-secondary w-100 mb-2" type="button" id="save-draft">Lưu đơn nháp</button>
+                <p class="small text-muted" id="draft-status" role="status"></p>
                 <button class="btn btn-primary btn-lg w-100" type="submit" id="cart-submit" disabled><i class="bi bi-send me-1"></i> {{ $table ? 'Gửi pha chế' : 'Tạo đơn & gửi pha chế' }}</button>
             </footer>
         </form>
@@ -115,7 +132,8 @@
 <script>
 (() => {
     const catalog = new Map(@json($catalog).map((product) => [product.id, product]));
-    const storageKey = 'an-nam-counter-cart:{{ $cartKey }}';
+    const storageKey = 'an-nam-counter-cart:{{ auth()->id() }}:{{ $cartKey }}';
+    const savedLines = @json($savedDraft ? json_decode($savedDraft->lines, true) : []);
     const restoreAfterError = @json($errors->any());
     const formatMoney = (value) => new Intl.NumberFormat('vi-VN').format(value) + ' ₫';
     const linesBox = document.getElementById('cart-lines');
@@ -123,7 +141,7 @@
     const submitButton = document.getElementById('cart-submit');
     const dialog = document.getElementById('pick-dialog');
     const el = (tag, className, text) => { const node = document.createElement(tag); if (className) { node.className = className; } if (text !== undefined) { node.textContent = text; } return node; };
-    let lines = [];
+    let lines = savedLines.filter((line) => catalog.has(line.productId)).map((line) => ({...line, note: line.note || ''}));
 
     if (restoreAfterError) {
         try { lines = JSON.parse(sessionStorage.getItem(storageKey) || '[]').filter((line) => catalog.has(line.productId)); } catch { lines = []; }
@@ -301,12 +319,13 @@
 
     let activeCategory = '';
     const applyFilter = () => {
-        const query = document.getElementById('product-search').value.trim().toLowerCase();
+        const normalize = (value) => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+        const query = normalize(document.getElementById('product-search').value.trim());
         let shown = 0;
         document.querySelectorAll('#product-list [data-section]').forEach((section) => {
             let sectionShown = 0;
             section.querySelectorAll('[data-product-id]').forEach((row) => {
-                const visible = (!activeCategory || row.dataset.category === activeCategory) && (!query || row.dataset.name.includes(query));
+                const visible = (!activeCategory || row.dataset.category === activeCategory) && (!query || normalize(row.dataset.name).includes(query) || String(row.dataset.productId) === query);
                 row.classList.toggle('d-none', !visible);
                 sectionShown += visible ? 1 : 0;
             });
@@ -339,6 +358,22 @@
         submitButton.disabled = true;
     });
 
+    document.getElementById('save-draft').addEventListener('click', async () => {
+        const button = document.getElementById('save-draft');
+        const status = document.getElementById('draft-status');
+        button.disabled = true;
+        try {
+            const response = await fetch(@json(route('staff.pos.draft')), {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('[name=_token]').value},
+                body: JSON.stringify({cart_key: @json($cartKey), lines, request_key: document.querySelector('[name=request_key]').value}),
+            });
+            if (!response.ok) throw new Error('Không lưu được đơn nháp. Kiểm tra món và thử lại.');
+            status.textContent = lines.length ? 'Đã lưu đơn nháp. Mở lại màn gọi món này để tiếp tục.' : 'Đã xóa đơn nháp.';
+        } catch (error) {
+            status.textContent = error.message;
+        } finally { button.disabled = false; }
+    });
     render();
 })();
 </script>

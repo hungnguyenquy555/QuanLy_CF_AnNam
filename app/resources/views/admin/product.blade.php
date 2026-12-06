@@ -34,6 +34,20 @@
                         <div class="col-sm-6"><label class="form-label" for="product-price">Giá gốc (VND)</label><input class="form-control" id="product-price" name="price" type="number" min="0" max="100000000" value="{{ $product->price }}" required></div>
                     </div>
                     <div class="mb-3"><label class="form-label" for="product-description">Mô tả</label><textarea class="form-control" id="product-description" name="description" maxlength="1000" rows="3">{{ $product->description }}</textarea></div>
+                    @php
+                        $fromThisForm = old('category_id') !== null;
+                        $newUntil = old('new_until', ($product->new_until ?? null) ? \Carbon\Carbon::parse($product->new_until)->format('Y-m-d') : '');
+                    @endphp
+                    <fieldset class="border-top pt-3 mb-3">
+                        <legend class="fs-6 fw-semibold mb-2"><i class="bi bi-globe2 me-2"></i>Trên website</legend>
+                        <div class="mb-3"><label class="form-label" for="product-ingredients">Thành phần</label><textarea class="form-control" id="product-ingredients" name="ingredients" maxlength="500" rows="2" placeholder="Ví dụ: cà phê Robusta, sữa đặc, đá">{{ old('ingredients', $product->ingredients ?? '') }}</textarea></div>
+                        <div class="mb-3"><label class="form-label" for="product-allergens">Có thể gây dị ứng</label><input class="form-control" id="product-allergens" name="allergens" maxlength="255" value="{{ old('allergens', $product->allergens ?? '') }}" placeholder="Ví dụ: sữa bò, đậu phộng"></div>
+                        <div class="row g-3 align-items-end">
+                            <div class="col-sm-6"><label class="form-label" for="product-new-until">Nhãn "Mới" đến hết ngày</label><input class="form-control" id="product-new-until" name="new_until" type="date" value="{{ $newUntil }}"></div>
+                            <div class="col-sm-6"><div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="is_featured" value="1" id="product-featured" @checked($fromThisForm ? (bool) old('is_featured') : (bool) ($product->is_featured ?? false))><label class="form-check-label" for="product-featured">Món nổi bật</label></div></div>
+                        </div>
+                        <div class="form-text">Thành phần và dị ứng hiện ở trang món. Món nổi bật và món mới (còn hạn nhãn "Mới") hiện ở trang chủ khi đang bán. Để trống ngày nếu không phải món mới.</div>
+                    </fieldset>
                     <div class="mb-4">
                         <label class="form-label" for="product-available">Tình trạng</label>
                         <select class="form-select" id="product-available" name="available"><option value="1" @selected($product->available)>Đang bán</option><option value="0" @selected(!$product->available)>Tạm hết</option></select>

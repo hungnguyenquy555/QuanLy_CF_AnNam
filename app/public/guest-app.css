@@ -1,14 +1,14 @@
 /* Guest ordering app (QR menu, cart, order status). Mobile first, centred column on larger screens. */
 :root {
-    --g-espresso: #3b2418;
+    --g-espresso: #2b1a12;
     --g-brown: #7a4428;
     --g-brown-dark: #5e321c;
     --g-caramel: #e09a3e;
-    --g-cream: #f7f1ea;
+    --g-cream: #f6f3ef;
     --g-surface: #ffffff;
-    --g-line: #ece2d6;
-    --g-text: #24180f;
-    --g-muted: #7c6f63;
+    --g-line: #ebe4dc;
+    --g-text: #2a211b;
+    --g-muted: #5f544b;
     --g-green: #1f8a4c;
     --g-red: #c0392b;
     --g-blue: #2563eb;

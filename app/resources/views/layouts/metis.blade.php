@@ -14,6 +14,7 @@
     <script>try{var t=localStorage.getItem('theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-bs-theme',t)}catch(e){}</script>
     <link rel="stylesheet" href="{{ asset('vendor/metis/metis-cafe.css') }}">
     <link rel="stylesheet" href="{{ asset('cafe-metis.css') }}?v={{ filemtime(public_path('cafe-metis.css')) }}">
+    <link rel="stylesheet" href="{{ asset('cafe-theme.css') }}?v={{ filemtime(public_path('cafe-theme.css')) }}">
     <script type="module" src="{{ asset('vendor/metis/metis-cafe.js') }}"></script>
     @stack('head')
 </head>
@@ -27,6 +28,8 @@
             $canSee('floor') ? ['route' => 'staff.floor', 'active' => request()->is('staff/floor*') || request()->is('staff/tables*'), 'icon' => 'bi-grid-3x3-gap', 'label' => 'Sơ đồ bàn'] : null,
             $canSee('kitchen') ? ['route' => 'staff.kitchen', 'active' => request()->is('staff/kitchen*'), 'icon' => 'bi-fire', 'label' => 'Màn pha chế'] : null,
             $canSee('orders') ? ['route' => 'staff.orders', 'active' => request()->is('staff/orders*') || request()->is('staff/takeaway*'), 'icon' => 'bi-receipt', 'label' => 'Đơn hàng'] : null,
+            $canSee('orders') ? ['route' => 'staff.reservations', 'active' => request()->is('staff/reservations*'), 'icon' => 'bi-calendar-check', 'label' => 'Đặt bàn'] : null,
+            ['route' => 'staff.deliveries', 'active' => request()->is('staff/deliveries*'), 'icon' => 'bi-truck', 'label' => 'Giao hàng'],
             $canSee('shift') ? ['route' => 'staff.shift', 'active' => request()->is('staff/shift*'), 'icon' => 'bi-safe', 'label' => 'Ca & két tiền'] : null,
         ])),
         'Quản lý' => $currentUser->role === 'owner' ? [
@@ -35,12 +38,19 @@
             ['route' => 'admin.products', 'active' => request()->is('admin/products*'), 'icon' => 'bi-journal-text', 'label' => 'Thực đơn'],
             ['route' => 'admin.options', 'active' => request()->is('admin/options*'), 'icon' => 'bi-sliders', 'label' => 'Tùy chọn món'],
             ['route' => 'admin.inventory', 'active' => request()->is('admin/inventory*'), 'icon' => 'bi-box-seam', 'label' => 'Kho & công thức'],
+            ['route' => 'admin.warehouse', 'active' => request()->is('admin/warehouse*'), 'icon' => 'bi-boxes', 'label' => 'Chứng từ & lô kho'],
+            ['route' => 'admin.suppliers', 'active' => request()->is('admin/suppliers*'), 'icon' => 'bi-building', 'label' => 'Nhà cung cấp'],
+            ['route' => 'admin.purchasing', 'active' => request()->is('admin/purchasing*'), 'icon' => 'bi-bag-check', 'label' => 'Mua hàng'],
             ['route' => 'admin.tables', 'active' => request()->is('admin/tables*'), 'icon' => 'bi-qr-code', 'label' => 'Bàn & mã QR'],
+            ['route' => 'admin.website', 'active' => request()->is('admin/website*'), 'icon' => 'bi-globe2', 'label' => 'Website'],
             ['route' => 'admin.users', 'active' => request()->is('admin/users*'), 'icon' => 'bi-people', 'label' => 'Nhân viên'],
+            ['route' => 'admin.business', 'active' => request()->is('admin/business*'), 'icon' => 'bi-diagram-3', 'label' => 'Combo & tài chính'],
+            ['route' => 'admin.crm', 'active' => request()->is('admin/crm*'), 'icon' => 'bi-person-hearts', 'label' => 'CRM & Marketing'],
         ] : [],
         'Hệ thống' => $currentUser->role === 'owner' ? [
             ['route' => 'admin.settings', 'active' => request()->is('admin/settings*'), 'icon' => 'bi-gear', 'label' => 'Cấu hình quán'],
             ['route' => 'admin.audit-logs', 'active' => request()->is('admin/audit-logs*'), 'icon' => 'bi-clock-history', 'label' => 'Nhật ký thao tác'],
+            ['route' => 'admin.system', 'active' => request()->is('admin/system*'), 'icon' => 'bi-cpu', 'label' => 'Hệ thống'],
         ] : [],
     ];
 @endphp
@@ -55,6 +65,12 @@
                     <div class="header-actions">
                         @if(in_array($currentUser->role, ['owner', 'cashier'], true) && ! request()->is('staff/takeaway*'))
                             <a class="btn btn-primary d-none d-sm-inline-flex" href="{{ route('staff.takeaway.new') }}"><i class="bi bi-bag-plus me-1"></i> Đơn mang đi</a>
+                        @endif
+                        @if($currentUser->role === 'owner')
+                        <a class="btn btn-outline-secondary header-icon-btn position-relative" href="{{ route('admin.system') }}#thong-bao" title="Thông báo hệ thống" aria-label="Thông báo hệ thống">
+                            <i class="bi bi-bell"></i>
+                            @if(($systemNotificationCount ?? 0) > 0)<span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">{{ $systemNotificationCount }}</span>@endif
+                        </a>
                         @endif
                         <button class="btn btn-outline-secondary header-icon-btn" type="button" data-theme-toggle title="Đổi giao diện sáng / tối" aria-label="Đổi giao diện sáng / tối">
                             <i class="bi bi-sun theme-icon-light"></i>

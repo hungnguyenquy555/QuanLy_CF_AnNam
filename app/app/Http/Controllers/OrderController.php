@@ -7,7 +7,10 @@ use App\Support\OrderItems;
 use App\Support\OrderLedger;
 use App\Support\ShopSettings;
 use App\Support\Stock;
+use App\Support\TableGroup;
 use App\Support\VietQr;
+use App\Support\Voucher;
+use App\Support\Loyalty;
 use Endroid\QrCode\QrCode;
 use Endroid\QrCode\Writer\SvgWriter;
 use Illuminate\Http\RedirectResponse;
@@ -20,13 +23,53 @@ use Illuminate\View\View;
 
 class OrderController extends Controller
 {
+    public function cancel(Request $request, int $id): RedirectResponse
+    {
+        $this->role(['owner', 'cashier']);
+        $this->permission('orders.refund');
+        $data = $request->validate(['reason' => 'required|string|max:255']);
+        DB::transaction(function () use ($id, $data) {
+            $order = DB::table('orders')->where('id', $id)->lockForUpdate()->first();
+            abort_unless($order, 404);
+            if ($order->status === 'cancelled') {
+                return;
+            }
+            abort_unless($order->status === 'open', 409, 'Đơn đã hoàn tất.');
+            abort_if(OrderLedger::summary($order)['net_paid'] > 0, 409, 'Hãy hủy từng món và hoàn tiền trước khi đóng đơn.');
+            $batches = DB::table('order_batches')->where('order_id', $id)->get();
+            $items = DB::table('order_items')->whereIn('order_batch_id', $batches->where('status', 'confirmed')->pluck('id'))->where('status', '!=', 'cancelled')->get();
+            abort_if(Auth::user()->role !== 'owner' && $items->contains('status', 'served'), 409, 'Món đã giao cần chủ quán xử lý.');
+            foreach ($items as $item) {
+                Stock::releaseForItem($item->id);
+                DB::table('order_items')->where('id', $item->id)->update([
+                    'status' => 'cancelled', 'cancel_reason' => $data['reason'], 'cancelled_by' => Auth::id(), 'cancelled_at' => now(), 'updated_at' => now(),
+                ]);
+            }
+            DB::table('order_batches')->where('order_id', $id)->where('status', 'pending')->update([
+                'status' => 'rejected', 'rejection_reason' => $data['reason'], 'updated_at' => now(),
+            ]);
+            DB::table('payments')->where('order_id', $id)->where('status', 'pending')->update(['status' => 'cancelled', 'failure_reason' => $data['reason'], 'updated_at' => now()]);
+            DB::table('orders')->where('id', $id)->update(['status' => 'cancelled', 'updated_at' => now()]);
+            if ($order->table_session_id) {
+                DB::table('table_sessions')->where('id', $order->table_session_id)->update(['status' => 'closed', 'closed_at' => now(), 'updated_at' => now()]);
+                OrderLedger::closeGuestRequests($order->table_session_id);
+                TableGroup::release($order->table_session_id);
+            }
+            $this->audit('order.cancelled', 'order', $id, ['reason' => $data['reason']]);
+        }, 3);
+
+        return redirect()->route('staff.orders')->with('success', 'Đã hủy đơn và giải phóng bàn.');
+    }
+
     public function index(Request $request): View
     {
         $this->role(['owner', 'cashier']);
         $filters = $request->validate([
             'date' => 'nullable|date_format:Y-m-d',
-            'channel' => 'nullable|in:dine_in,takeaway',
+            'channel' => 'nullable|in:dine_in,takeaway,delivery',
             'status' => 'nullable|in:open,completed,cancelled',
+            'q' => 'nullable|string|max:100',
+            'source' => 'nullable|in:pos,qr,web',
         ]);
         $date = $filters['date'] ?? now()->toDateString();
         $orders = DB::table('orders as o')->leftJoin('table_sessions as s', 's.id', '=', 'o.table_session_id')
@@ -34,6 +77,8 @@ class OrderController extends Controller
             ->whereDate('o.created_at', $date)
             ->when($filters['channel'] ?? null, fn ($query, $channel) => $query->where('o.channel', $channel))
             ->when($filters['status'] ?? null, fn ($query, $status) => $query->where('o.status', $status))
+            ->when($filters['source'] ?? null, fn ($query, $source) => $query->whereExists(fn ($batch) => $batch->selectRaw('1')->from('order_batches')->whereColumn('order_batches.order_id', 'o.id')->where('order_batches.source', $source)))
+            ->when($filters['q'] ?? null, fn ($query, $term) => $query->where(fn ($search) => $search->where('o.id', ltrim($term, '#'))->orWhere('t.name', 'like', '%'.$term.'%')->orWhere('o.contact_name', 'like', '%'.$term.'%')))
             ->select('o.*', 't.name as table_name')->orderByDesc('o.id')->get();
         $itemsByOrder = DB::table('order_items as i')->join('order_batches as b', 'b.id', '=', 'i.order_batch_id')
             ->whereIn('b.order_id', $orders->pluck('id'))->where('b.status', 'confirmed')->where('i.status', '!=', 'cancelled')
@@ -41,6 +86,7 @@ class OrderController extends Controller
         foreach ($orders as $order) {
             $order->place = OrderLedger::label($order, $order->table_name);
             $order->summary = OrderLedger::summary($order);
+            $order->workflow = OrderLedger::workflow($order);
             $order->items = $itemsByOrder[$order->id] ?? collect();
         }
         $realOrders = $orders->where('is_demo', false);
@@ -110,6 +156,7 @@ class OrderController extends Controller
             return $orderId;
         }, 3);
         $pickupNumber = DB::table('orders')->where('id', $orderId)->value('pickup_number');
+        DB::table('pos_drafts')->where('user_id', Auth::id())->where('request_key', $data['request_key'])->delete();
 
         return redirect()->route('staff.orders.show', $orderId)->with('success', 'Đã tạo đơn mang đi số '.$pickupNumber.' và chuyển đến pha chế.');
     }
@@ -117,6 +164,7 @@ class OrderController extends Controller
     public function pay(Request $request, int $id): RedirectResponse
     {
         $this->role(['owner', 'cashier']);
+        $this->permission('orders.pay');
         $data = $request->validate([
             'method' => 'required|in:cash,transfer',
             'amount' => 'required|integer|min:1|max:1000000000',
@@ -124,19 +172,33 @@ class OrderController extends Controller
             'reference' => 'nullable|string|max:80',
             'request_key' => 'required|uuid',
             'transfer_verified' => 'accepted_if:method,transfer',
+            'voucher_code' => 'nullable|string|max:40',
         ], ['transfer_verified.accepted_if' => 'Hãy đối chiếu tiền chuyển khoản thực nhận rồi tích xác nhận.']);
-        $result = DB::transaction(function () use ($id, $data) {
+        $result = DB::transaction(function () use ($id, $data, $request) {
             $order = DB::table('orders')->where('id', $id)->lockForUpdate()->first();
             abort_unless($order, 404);
             $existing = DB::table('payments')->where('request_key', $data['request_key'])->first();
             if ($existing) {
                 abort_unless($existing->order_id === $id && $existing->amount === (int) $data['amount'] && $existing->method === $data['method'], 409);
 
-                return ['order' => $order, 'completed' => $order->status === 'completed'];
+                if ($existing->status === 'succeeded') {
+                    return ['order' => $order, 'completed' => $order->status === 'completed'];
+                }
+                abort_unless($existing->status === 'pending', 409, 'Giao dịch đã kết thúc. Hãy tạo yêu cầu mới.');
             }
             abort_unless($order->status === 'open', 409, 'Đơn đã đóng, không thể thu thêm.');
+            if ($order->channel === 'delivery') {
+                $delivery = DB::table('deliveries')->where('order_id', $id)->first();
+                if ($delivery && $delivery->cod_received > 0 && ! $delivery->reconciled_at) {
+                    abort_unless($request->attributes->get('delivery.reconcile_id') === $delivery->id, 409, 'COD đã thu bởi người giao. Hãy đối soát tiền bàn giao tại màn Giao hàng.');
+                }
+            }
             abort_if(DB::table('order_batches')->where('order_id', $id)->where('status', 'pending')->exists(), 409, 'Còn lượt gọi chờ xác nhận. Hãy xác nhận hoặc từ chối trước khi thu tiền.');
             $shift = CashDrawer::requireOpen();
+            if (filled($data['voucher_code'] ?? null)) {
+                Voucher::applyToOrder($id, (string) $data['voucher_code']);
+                $order = DB::table('orders')->where('id', $id)->lockForUpdate()->first();
+            }
             $summary = OrderLedger::summary($order);
             $amount = (int) $data['amount'];
             abort_if($summary['outstanding'] === 0, 409, 'Đơn không còn tiền cần thu.');
@@ -148,12 +210,23 @@ class OrderController extends Controller
                 abort_if($tendered < $amount, 422, 'Tiền khách đưa ít hơn số tiền thu.');
                 $change = $tendered - $amount;
             }
-            DB::table('payments')->insert([
+            if ($data['method'] === 'transfer' && filled($data['reference'] ?? null)) {
+                abort_if(DB::table('payments')->where('bank_transaction_id', $data['reference'])
+                    ->when($existing, fn ($query) => $query->where('id', '!=', $existing->id))->exists(), 409, 'Mã giao dịch ngân hàng đã được ghi nhận.');
+            }
+            $paymentValues = [
                 'order_id' => $id, 'user_id' => Auth::id(), 'cash_shift_id' => $shift->id, 'method' => $data['method'],
                 'amount' => $amount, 'tendered' => $tendered, 'change_given' => $change,
                 'reference' => $data['method'] === 'transfer' ? ($data['reference'] ?? null) : null,
                 'request_key' => $data['request_key'], 'status' => 'succeeded', 'created_at' => now(), 'updated_at' => now(),
-            ]);
+                'bank_transaction_id' => $data['method'] === 'transfer' ? ($data['reference'] ?? null) : null,
+            ];
+            if ($existing) {
+                unset($paymentValues['created_at']);
+                DB::table('payments')->where('id', $existing->id)->update($paymentValues);
+            } else {
+                DB::table('payments')->insert($paymentValues);
+            }
             $this->audit('order.paid', 'order', $id, ['method' => $data['method'], 'amount' => $amount, 'tendered' => $tendered, 'change' => $change]);
             $completed = OrderLedger::tryComplete($id);
 
@@ -163,7 +236,11 @@ class OrderController extends Controller
         $order = $result['order'];
         $changeText = ! empty($result['change']) ? ' Tiền thối khách: '.number_format($result['change'], 0, ',', '.').' ₫.' : '';
         if ($result['completed']) {
-            $message = $order->channel === 'takeaway' ? 'Đã thanh toán và hoàn tất đơn mang đi.' : 'Đã thanh toán và đóng bàn.';
+            $message = match ($order->channel) {
+                'delivery' => 'Đã đối soát tiền và hoàn tất đơn giao hàng.',
+                'takeaway' => 'Đã thanh toán và hoàn tất đơn mang đi.',
+                default => 'Đã thanh toán và đóng bàn.',
+            };
 
             return redirect()->route('staff.dashboard')->with('success', $message.$changeText);
         }
@@ -195,6 +272,7 @@ class OrderController extends Controller
     public function discount(Request $request, int $id): RedirectResponse
     {
         $this->role(['owner', 'cashier']);
+        $this->permission('orders.discount');
         $data = $request->validate([
             'type' => 'required|in:amount,percent',
             'value' => 'required|integer|min:0|max:1000000000',
@@ -230,6 +308,7 @@ class OrderController extends Controller
     public function refund(Request $request, int $id): RedirectResponse
     {
         $this->role(['owner']);
+        $this->permission('orders.refund');
         $data = $request->validate([
             'method' => 'required|in:cash,transfer',
             'amount' => 'required|integer|min:1|max:1000000000',
@@ -260,6 +339,9 @@ class OrderController extends Controller
                 'amount' => $data['amount'], 'revenue_adjustment' => $revenueAdjustment, 'reason' => $data['reason'],
                 'request_key' => $data['request_key'], 'created_at' => now(), 'updated_at' => now(),
             ]);
+            if ((int) ($order->customer_id ?? 0) > 0) {
+                Loyalty::reverseForRefund($refundId, (int) $order->customer_id, $revenueAdjustment);
+            }
             $this->audit('order.refunded', 'order', $id, ['refund_id' => $refundId, 'method' => $data['method'], 'amount' => (int) $data['amount'], 'revenue_adjustment' => $revenueAdjustment, 'reason' => $data['reason']]);
         }, 3);
 

@@ -71,7 +71,7 @@ class Stock
         ksort($totals);
         foreach ($totals as $ingredientId => $milli) {
             $ingredient = DB::table('ingredients')->where('id', $ingredientId)->lockForUpdate()->first();
-            $available = (int) $ingredient->stock_milli - (int) $ingredient->reserved_milli;
+            $available = min((int) $ingredient->stock_milli, StockLots::usable($ingredient)) - (int) $ingredient->reserved_milli;
             abort_if($available < $milli, 409, sprintf(
                 'Không đủ %s trong kho: còn dùng được %s %s, cần %s %s.',
                 $ingredient->name, self::format($available), $ingredient->unit, self::format($milli), $ingredient->unit,
@@ -110,6 +110,28 @@ class Stock
     }
 
     /**
+     * Consume ingredients again for an explicit re-preparation of an already prepared item.
+     * This is deliberately separate from the original consume movement.
+     */
+    public static function consumeReprepareForItem(int $itemId, string $reason = 'Pha lại món'): void
+    {
+        $item = DB::table('order_items')->find($itemId);
+        abort_unless($item, 404);
+        foreach (self::requirementsForItem($item) as $ingredientId => $milli) {
+            $ingredient = DB::table('ingredients')->where('id', $ingredientId)->lockForUpdate()->first();
+            abort_if(! $ingredient || (int) $ingredient->active !== 1, 409, 'Nguyên liệu không còn hoạt động.');
+            abort_if((int) $ingredient->stock_milli - (int) $ingredient->reserved_milli < $milli, 409,
+                'Không đủ '.$ingredient->name.' để pha lại; cần '.self::format($milli).' '.$ingredient->unit.'.');
+            DB::table('ingredients')->where('id', $ingredientId)->update([
+                'stock_milli' => $ingredient->stock_milli - $milli,
+                'updated_at' => now(),
+            ]);
+            self::movement($ingredientId, 'reprepare', -$milli, mb_substr($reason, 0, 200).' · '.$item->name_snapshot,
+                (string) $ingredient->avg_cost, ['order_batch_id' => $item->order_batch_id, 'order_item_id' => $itemId]);
+        }
+    }
+
+    /**
      * Give back an unprepared item's reservations. Returns whether anything was released.
      */
     public static function releaseForItem(int $itemId): bool
@@ -131,7 +153,7 @@ class Stock
      *
      * @return string The new average cost.
      */
-    public static function purchase(object $ingredient, int $quantityMilli, int $totalCost, string $reason): string
+    public static function purchase(object $ingredient, int $quantityMilli, int $totalCost, string $reason, array $links = []): string
     {
         $currentStock = bcdiv((string) max(0, (int) $ingredient->stock_milli), '1000', 3);
         $added = bcdiv((string) $quantityMilli, '1000', 3);
@@ -141,7 +163,7 @@ class Stock
         DB::table('ingredients')->where('id', $ingredient->id)->update([
             'stock_milli' => $ingredient->stock_milli + $quantityMilli, 'avg_cost' => $newAverage, 'updated_at' => now(),
         ]);
-        self::movement($ingredient->id, 'purchase', $quantityMilli, $reason, bcdiv((string) $totalCost, $added, 4));
+        self::movement($ingredient->id, 'purchase', $quantityMilli, $reason, bcdiv((string) $totalCost, $added, 4), $links);
 
         return $newAverage;
     }
@@ -153,10 +175,12 @@ class Stock
      */
     public static function movement(int $ingredientId, string $type, int $changeMilli, string $reason, ?string $unitCost = null, array $links = []): void
     {
+        StockLots::record($ingredientId, $changeMilli, $type, $links);
         DB::table('stock_movements')->insert([
             'ingredient_id' => $ingredientId, 'user_id' => Auth::id(), 'type' => $type, 'change_milli' => $changeMilli,
             'unit_cost' => $unitCost, 'reason' => mb_substr($reason, 0, 200), 'created_at' => now(), 'updated_at' => now(),
             'order_batch_id' => $links['order_batch_id'] ?? null, 'order_item_id' => $links['order_item_id'] ?? null,
+            'stock_document_id' => $links['stock_document_id'] ?? null, 'warehouse_id' => $links['warehouse_id'] ?? null,
         ]);
     }
 

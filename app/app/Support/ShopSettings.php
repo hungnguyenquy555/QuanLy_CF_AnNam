@@ -32,6 +32,47 @@ class ShopSettings
         'kds_warn_minutes' => '10',
         'qr_base_mode' => 'auto',
         'qr_base_url' => '',
+        // Public website content (SRS A01, A02, A09, E07). Empty text hides its section.
+        'site_tagline' => '',
+        'banner_title' => '',
+        'banner_text' => '',
+        'about_history' => '',
+        'about_story' => '',
+        'about_style' => '',
+        'about_ingredients' => '',
+        'about_space' => '',
+        'about_team' => '',
+        'social_facebook' => '',
+        'social_tiktok' => '',
+        'social_instagram' => '',
+        'social_zalo' => '',
+        'map_url' => '',
+        'open_time' => '07:00',
+        'close_time' => '22:00',
+        'closed_note' => '',
+        // Upcoming holidays as comma-separated Y-m-d dates: no pickup orders or bookings on these days (SRS A01.11).
+        'closed_dates' => '',
+        'best_seller_days' => '30',
+        // Online pickup orders (SRS A06) and table bookings (SRS A07).
+        'online_order_enabled' => '1',
+        'pickup_lead_minutes' => '15',
+        // Most online orders accepted for one pickup time (SRS A06.04); 0 means no limit.
+        'pickup_slot_capacity' => '0',
+        'booking_enabled' => '1',
+        'booking_capacity' => '20',
+        'booking_duration_minutes' => '90',
+        'booking_days_ahead' => '14',
+        // Policies shown on the website (SRS A09.11–A09.13). Empty uses the built-in default text.
+        'policy_privacy' => '',
+        'policy_terms' => '',
+        'policy_payment' => '',
+        'policies_updated_on' => '',
+        // SEO cơ bản (E08): thẻ mô tả, từ khóa, robots và ảnh chia sẻ mặc định.
+        'seo_title' => '',
+        'seo_description' => '',
+        'seo_keywords' => '',
+        'seo_robots_index' => '1',
+        'seo_og_image' => '',
     ];
 
     /**
@@ -41,6 +82,13 @@ class ShopSettings
      */
     public static function all(): array
     {
+        // Every rendered view asks for the settings (see AppServiceProvider), so a web request keeps one copy
+        // instead of reading the cache store again for each partial. Console runs (tests, queue workers) skip it.
+        $request = app()->runningInConsole() ? null : request();
+        $memo = $request?->attributes->get(self::CACHE_KEY);
+        if (is_array($memo)) {
+            return $memo;
+        }
         $stored = Cache::rememberForever(self::CACHE_KEY, function (): array {
             if (! Schema::hasTable('settings')) {
                 return [];
@@ -48,8 +96,10 @@ class ShopSettings
 
             return DB::table('settings')->pluck('value', 'key')->map(fn ($value) => (string) $value)->all();
         });
+        $settings = array_merge(self::DEFAULTS, array_intersect_key($stored, self::DEFAULTS));
+        $request?->attributes->set(self::CACHE_KEY, $settings);
 
-        return array_merge(self::DEFAULTS, array_intersect_key($stored, self::DEFAULTS));
+        return $settings;
     }
 
     public static function get(string $key): string
@@ -72,16 +122,31 @@ class ShopSettings
     {
         $current = self::all();
         $changes = [];
-        foreach (array_intersect_key($values, self::DEFAULTS) as $key => $value) {
-            $value = trim((string) $value);
-            if ($value === $current[$key]) {
-                continue;
+        try {
+            foreach (array_intersect_key($values, self::DEFAULTS) as $key => $value) {
+                $value = trim((string) $value);
+                if ($value === $current[$key]) {
+                    continue;
+                }
+                DB::table('settings')->updateOrInsert(['key' => $key], ['value' => $value, 'updated_at' => now(), 'created_at' => now()]);
+                $changes[$key] = ['from' => $current[$key], 'to' => $value];
             }
-            DB::table('settings')->updateOrInsert(['key' => $key], ['value' => $value, 'updated_at' => now(), 'created_at' => now()]);
-            $changes[$key] = ['from' => $current[$key], 'to' => $value];
+        } finally {
+            // Forget the cached copy even when a write fails half way, so no page keeps showing old values.
+            self::forget();
         }
-        Cache::forget(self::CACHE_KEY);
 
         return $changes;
+    }
+
+    /**
+     * Drop the cached settings so the next read comes from the database.
+     */
+    public static function forget(): void
+    {
+        Cache::forget(self::CACHE_KEY);
+        if (! app()->runningInConsole()) {
+            request()->attributes->remove(self::CACHE_KEY);
+        }
     }
 }

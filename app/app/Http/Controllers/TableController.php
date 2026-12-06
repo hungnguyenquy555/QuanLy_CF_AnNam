@@ -8,11 +8,26 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class TableController extends Controller
 {
+    public function regenerateQr(int $id): RedirectResponse
+    {
+        $this->role(['owner']);
+        DB::transaction(function () use ($id) {
+            $table = DB::table('cafe_tables')->where('id', $id)->whereNull('deleted_at')->lockForUpdate()->first();
+            abort_unless($table, 404);
+            abort_if(TableGroup::openSessionFor($id), 409, 'Hãy kết thúc phiên phục vụ trước khi cấp lại QR.');
+            DB::table('cafe_tables')->where('id', $id)->update(['qr_token' => Str::random(40), 'updated_at' => now()]);
+            $this->audit('table.qr_regenerated', 'cafe_table', $id);
+        }, 3);
+
+        return back()->with('success', 'Đã thu hồi QR cũ. Hãy tải và dán mã mới.');
+    }
+
     /**
      * Guest request labels by type.
      *

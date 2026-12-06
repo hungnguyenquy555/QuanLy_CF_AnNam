@@ -39,6 +39,7 @@
     <div class="stat"><span class="stat-label">Tiền mặt thu được</span><span class="stat-value">{{ $money($summary['collected_cash']) }}</span><span class="stat-note">Đã trừ hoàn tiền mặt</span></div>
     <div class="stat"><span class="stat-label">Chuyển khoản thu được</span><span class="stat-value">{{ $money($summary['collected_transfer']) }}</span><span class="stat-note">Đã trừ hoàn chuyển khoản</span></div>
     <div class="stat"><span class="stat-label">Lợi nhuận gộp ước tính</span><span class="stat-value">{{ $money($summary['gross_profit']) }}</span><span class="stat-note">Doanh thu thuần − giá vốn − hao hụt (gồm món hủy sau khi pha)</span></div>
+    <div class="stat"><span class="stat-label">Lợi nhuận ròng lõi</span><span class="stat-value">{{ $money($summary['net_profit']) }}</span><span class="stat-note">Lợi nhuận gộp − chi phí hoạt động + thu nhập khác</span></div>
 </div>
 
 @if(count($days) > 1)

@@ -22,6 +22,7 @@
 @endphp
 
 <div class="row g-4 align-items-start">
+    <p class="mb-0"><span class="badge bg-secondary-subtle text-secondary-emphasis">{{ \App\Support\OrderLedger::workflow($order) }}</span></p>
     <div class="col-lg-7 col-xxl-8">
         <div class="card mb-4">
             <div class="card-header d-flex justify-content-between align-items-center">
@@ -31,6 +32,7 @@
             @forelse($batches as $batch)
                 <div class="batch-head">
                     <span class="batch-title">Lượt {{ $loop->iteration }} · {{ \Carbon\Carbon::parse($batch->created_at)->format('H:i') }}</span>
+                    <small>{{ ['pos' => 'POS', 'qr' => 'QR tại bàn', 'web' => 'Website'][$batch->source] ?? $batch->source }}</small>
                     <span class="batch-status is-{{ $batch->status }}">{{ $batchStatusLabels[$batch->status] }}</span>
                     @if($batch->status === 'confirmed')<a class="batch-print" href="{{ route('staff.print-ticket', $batch->id) }}" target="_blank" title="In phiếu pha chế"><i class="bi bi-printer"></i><span class="d-none d-sm-inline"> Phiếu pha chế</span></a>@endif
                 </div>
@@ -86,8 +88,20 @@
                         <small class="text-muted">· {{ \Carbon\Carbon::parse($payment->created_at)->format('d/m H:i') }} · {{ $payment->user_name }}</small>
                         @if($payment->method === 'cash' && $payment->tendered)<br><small class="text-muted">Khách đưa {{ $money($payment->tendered) }} · thối {{ $money($payment->change_given) }}</small>@endif
                         @if($payment->reference)<br><small class="text-muted">Mã giao dịch: {{ $payment->reference }}</small>@endif
+                        <br><small>{{ ['pending' => 'Chờ đối chiếu', 'succeeded' => 'Thành công', 'failed' => 'Thất bại', 'cancelled' => 'Đã hủy'][$payment->status] ?? $payment->status }}</small>
+                        @if($payment->failure_reason)<br><small>{{ $payment->failure_reason }}</small>@endif
+                        @if($canCollect && $payment->status === 'pending')
+                            <form method="post" action="{{ route('staff.payment-attempts.resolve', [$order->id, $payment->id]) }}" class="mt-2">@csrf
+                                <input class="form-control form-control-sm mb-2" name="reference" placeholder="Mã giao dịch ngân hàng thực nhận" aria-label="Mã giao dịch ngân hàng">
+                                <label class="small d-block"><input type="checkbox" name="transfer_verified" value="1"> Đã đối chiếu tiền thực nhận</label>
+                                <input class="form-control form-control-sm my-2" name="reason" placeholder="Lý do thất bại hoặc hủy" aria-label="Lý do xử lý giao dịch">
+                                <button class="btn btn-sm btn-success" name="status" value="succeeded">Xác nhận đã nhận</button>
+                                <button class="btn btn-sm btn-outline-danger" name="status" value="failed">Thất bại</button>
+                                <button class="btn btn-sm btn-outline-secondary" name="status" value="cancelled">Hủy</button>
+                            </form>
+                        @endif
                     </span>
-                    <strong class="text-nowrap">+{{ $money($payment->amount) }}</strong>
+                    <strong class="text-nowrap">{{ $payment->status === 'succeeded' ? '+' : '' }}{{ $money($payment->amount) }}</strong>
                 </li>
                 @endforeach
                 @foreach($context['refunds'] as $refund)
@@ -106,6 +120,24 @@
     </div>
 
     <div class="col-lg-5 col-xxl-4 bill-column">
+        @if($canCollect && $isOpen)
+        <details class="card mb-3"><summary class="card-header">Hủy toàn bộ đơn</summary>
+            <form method="post" class="card-body" action="{{ route('staff.orders.cancel', $order->id) }}" onsubmit="return confirm('Hủy toàn bộ đơn này?')">@csrf
+                <input class="form-control mb-2" name="reason" maxlength="255" placeholder="Lý do hủy đơn" aria-label="Lý do hủy đơn" required>
+                <button class="btn btn-outline-danger">Hủy đơn</button>
+            </form>
+        </details>
+        @endif
+        @if($canPay && $shift)
+        <details class="card mb-3">
+            <summary class="card-header">Tạo chuyển khoản chờ đối chiếu</summary>
+            <form class="card-body" method="post" action="{{ route('staff.payment-attempts', $order->id) }}">@csrf
+                <input type="hidden" name="request_key" value="{{ \Illuminate\Support\Str::uuid() }}">
+                <label class="form-label">Số tiền chuyển khoản<input class="form-control" name="amount" type="number" min="1" max="{{ $summary['outstanding'] }}" value="{{ $summary['outstanding'] }}" required></label>
+                <button class="btn btn-outline-primary">Tạo giao dịch chờ</button>
+            </form>
+        </details>
+        @endif
         <div class="card bill-card mb-3">
             <div class="bill-due">
                 <span class="bill-due-label">{{ $dueLabel }}</span>
@@ -114,6 +146,7 @@
             </div>
             <dl class="bill-rows">
                 <div><dt>Tiền món</dt><dd>{{ $money($summary['subtotal']) }}</dd></div>
+                @if(($summary['delivery_fee'] ?? 0) > 0)<div><dt>Phí giao hàng</dt><dd>{{ $money($summary['delivery_fee']) }}</dd></div>@endif
                 @if($summary['discount'] > 0)<div><dt>Giảm giá @if($order->discount_reason)<small>· {{ $order->discount_reason }}</small>@endif</dt><dd class="text-success">−{{ $money($summary['discount']) }}</dd></div>@endif
                 <div class="is-strong"><dt>Phải trả</dt><dd>{{ $money($summary['payable']) }}</dd></div>
                 <div><dt>Đã thu</dt><dd>{{ $money($summary['paid']) }}</dd></div>

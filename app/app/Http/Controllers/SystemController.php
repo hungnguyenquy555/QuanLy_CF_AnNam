@@ -1,0 +1,234 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Support\BackupVault;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\Process\Process;
+use Illuminate\View\View;
+
+class SystemController extends Controller
+{
+    public const PERMISSIONS = [
+        'orders.view' => 'Xem đơn hàng',
+        'orders.pay' => 'Thu tiền',
+        'orders.discount' => 'Giảm giá',
+        'orders.refund' => 'Hoàn tiền',
+        'kitchen.operate' => 'Vận hành pha chế',
+        'inventory.manage' => 'Quản lý kho',
+        'reports.view' => 'Xem báo cáo',
+        'users.manage' => 'Quản lý nhân viên',
+        'settings.manage' => 'Cấu hình hệ thống',
+        'audit.view' => 'Xem nhật ký',
+    ];
+
+    public function index(): View
+    {
+        $this->role(['owner']);
+        $branches = DB::table('branches')->orderBy('name')->get();
+        $permissions = DB::table('role_permissions')->get()->keyBy(fn ($row) => $row->role.'|'.$row->permission);
+        $notifications = DB::table('system_notifications')->orderByDesc('id')->limit(50)->get();
+        $integrations = DB::table('system_integrations')->orderBy('kind')->orderBy('name')->get();
+        $documents = DB::table('document_records as d')->leftJoin('users as u', 'u.id', '=', 'd.uploaded_by')
+            ->select('d.*', 'u.name as uploader_name')->orderByDesc('d.id')->limit(50)->get();
+        $insights = DB::table('ai_insights as a')->join('users as u', 'u.id', '=', 'a.created_by')
+            ->select('a.*', 'u.name as creator_name')->orderByDesc('a.id')->limit(20)->get();
+
+        $backupDir = storage_path('app/private/backups');
+        $backups = collect(is_dir($backupDir) ? glob($backupDir.DIRECTORY_SEPARATOR.'an-nam-*') ?: [] : [])
+            ->sortDesc()->take(30)->map(fn (string $path) => [
+                'name' => basename($path),
+                'size' => is_file($path) ? filesize($path) : 0,
+                'mtime' => is_file($path) ? filemtime($path) : null,
+                'encrypted' => str_ends_with($path, '.gz.enc'),
+            ])->values();
+
+        return view('admin.system', [
+            'branches' => $branches,
+            'permissions' => $permissions,
+            'notifications' => $notifications,
+            'integrations' => $integrations,
+            'documents' => $documents,
+            'insights' => $insights,
+            'backups' => $backups,
+            'permissionCatalog' => self::PERMISSIONS,
+            'backupConfigured' => BackupVault::key() !== null && BackupVault::disk() !== null,
+        ]);
+    }
+
+    public function savePermissions(Request $request): RedirectResponse
+    {
+        $this->role(['owner']);
+        $data = $request->validate([
+            'allowed' => 'nullable|array',
+            'allowed.*' => 'string',
+        ]);
+        $allowed = collect($data['allowed'] ?? []);
+        foreach (['cashier', 'barista'] as $role) {
+            foreach (array_keys(self::PERMISSIONS) as $permission) {
+                $value = $allowed->contains($role.'|'.$permission);
+                DB::table('role_permissions')->updateOrInsert(
+                    ['role' => $role, 'permission' => $permission],
+                    ['allowed' => $value, 'updated_at' => now(), 'created_at' => now()],
+                );
+            }
+        }
+        $this->audit('system.permissions_updated', 'role_permissions', 0);
+
+        return back()->with('success', 'Đã lưu ma trận phân quyền.');
+    }
+
+    public function branch(Request $request): RedirectResponse
+    {
+        $this->role(['owner']);
+        $data = $request->validate([
+            'name' => 'required|string|max:120',
+            'code' => 'required|string|max:30|alpha_dash|unique:branches,code',
+            'address' => 'nullable|string|max:255',
+            'phone' => 'nullable|string|max:30',
+        ]);
+        $data['code'] = strtoupper($data['code']);
+        $id = DB::table('branches')->insertGetId($data + ['active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $this->audit('system.branch_created', 'branch', $id, ['code' => $data['code']]);
+
+        return back()->with('success', 'Đã thêm chi nhánh.');
+    }
+
+    public function notify(Request $request): RedirectResponse
+    {
+        $this->role(['owner']);
+        $data = $request->validate([
+            'user_id' => 'nullable|integer|exists:users,id',
+            'title' => 'required|string|max:160',
+            'message' => 'required|string|max:500',
+            'level' => 'required|in:info,warning,danger,success',
+            'link' => 'nullable|string|max:255',
+        ]);
+        $id = DB::table('system_notifications')->insertGetId($data + ['read_at' => null, 'created_at' => now(), 'updated_at' => now()]);
+        $this->audit('system.notification_created', 'notification', $id);
+
+        return back()->with('success', 'Đã gửi thông báo trong hệ thống.');
+    }
+
+    public function readNotification(int $id): RedirectResponse
+    {
+        $notification = DB::table('system_notifications')->find($id);
+        abort_unless($notification && ($notification->user_id === null || (int) $notification->user_id === (int) Auth::id()), 404);
+        DB::table('system_notifications')->where('id', $id)->update(['read_at' => now(), 'updated_at' => now()]);
+
+        return redirect($notification->link ?: route('admin.system'));
+    }
+
+    public function integration(Request $request): RedirectResponse
+    {
+        $this->role(['owner']);
+        $data = $request->validate([
+            'kind' => 'required|string|max:40',
+            'name' => 'required|string|max:120',
+            'endpoint' => 'nullable|url:http,https|max:300',
+            'secret' => 'nullable|string|max:500',
+            'active' => 'nullable|boolean',
+        ]);
+        $config = array_filter([
+            'endpoint' => $data['endpoint'] ?? null,
+            'secret_set' => filled($data['secret'] ?? null),
+        ], fn ($value) => $value !== null && $value !== '');
+        $id = DB::table('system_integrations')->updateOrInsert(
+            ['kind' => $data['kind'], 'name' => $data['name']],
+            ['config' => json_encode($config, JSON_UNESCAPED_UNICODE), 'active' => $request->boolean('active'),
+                'last_status' => 'configured', 'updated_at' => now(), 'created_at' => now()],
+        );
+        $this->audit('system.integration_configured', 'integration', 0, ['kind' => $data['kind'], 'name' => $data['name']]);
+
+        return back()->with('success', 'Đã lưu cấu hình tích hợp.');
+    }
+
+    public function documentUpload(Request $request): RedirectResponse
+    {
+        $this->role(['owner']);
+        $data = $request->validate([
+            'kind' => 'required|in:invoice,receipt,contract,id_card,other',
+            'title' => 'required|string|max:160',
+            'file' => 'required|file|mimes:pdf,png,jpg,jpeg,webp|max:10240',
+        ]);
+        $path = $request->file('file')->store('documents', 'local');
+        abort_unless($path, 422, 'Không lưu được tài liệu.');
+        $id = DB::table('document_records')->insertGetId([
+            'kind' => $data['kind'], 'title' => $data['title'], 'file_path' => $path,
+            'mime_type' => $request->file('file')->getMimeType(), 'status' => 'pending',
+            'uploaded_by' => Auth::id(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        if (str_starts_with((string) $request->file('file')->getMimeType(), 'image/')) {
+            $binary = env('TESSERACT_BINARY');
+            if (! $binary && is_file('C:/Program Files/Tesseract-OCR/tesseract.exe')) {
+                $binary = 'C:/Program Files/Tesseract-OCR/tesseract.exe';
+            }
+            if ($binary) {
+                try {
+                    $process = new Process([$binary, Storage::disk('local')->path($path), 'stdout', '-l', 'vie+eng']);
+                    $process->setTimeout(60)->run();
+                    if ($process->isSuccessful() && trim($process->getOutput()) !== '') {
+                        DB::table('document_records')->where('id', $id)->update([
+                            'status' => 'extracted',
+                            'extracted_text' => mb_substr(trim($process->getOutput()), 0, 20000),
+                            'updated_at' => now(),
+                        ]);
+                    }
+                } catch (\Throwable) {
+                    // OCR is optional; the document remains available for manual review.
+                }
+            }
+        }
+        $this->audit('system.document_uploaded', 'document', $id, ['kind' => $data['kind']]);
+
+        return back()->with('success', 'Đã tải tài liệu chờ xem xét.');
+    }
+
+    public function documentReview(Request $request, int $id): RedirectResponse
+    {
+        $this->role(['owner']);
+        $data = $request->validate([
+            'status' => 'required|in:reviewed,needs_recheck,rejected',
+            'extracted_text' => 'nullable|string|max:20000',
+            'review_note' => 'nullable|string|max:2000',
+        ]);
+        abort_unless(DB::table('document_records')->where('id', $id)->exists(), 404);
+        DB::table('document_records')->where('id', $id)->update([
+            'status' => $data['status'],
+            'extracted_text' => $data['extracted_text'] ?? null,
+            'review_note' => $data['review_note'] ?? null,
+            'reviewed_by' => Auth::id(),
+            'reviewed_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $this->audit('system.document_reviewed', 'document', $id, ['status' => $data['status']]);
+
+        return back()->with('success', 'Đã lưu kết quả tài liệu.');
+    }
+
+    public function aiGenerate(Request $request): RedirectResponse
+    {
+        $this->role(['owner']);
+        $data = $request->validate([
+            'kind' => 'required|in:daily_summary,revenue_alert,stock_alert',
+            'input_summary' => 'required|string|max:5000',
+        ]);
+        $output = match ($data['kind']) {
+            'daily_summary' => "Tóm tắt vận hành do quy tắc tạo:\n".$data['input_summary'],
+            'revenue_alert' => "Cảnh báo doanh thu cần kiểm tra:\n".$data['input_summary'],
+            'stock_alert' => "Cảnh báo kho cần kiểm kê:\n".$data['input_summary'],
+        };
+        DB::table('ai_insights')->insert([
+            'kind' => $data['kind'], 'input_summary' => $data['input_summary'], 'output' => $output,
+            'source' => 'rules', 'created_by' => Auth::id(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->audit('system.ai_summary_generated', 'ai_insight', 0, ['kind' => $data['kind']]);
+
+        return back()->with('success', 'Đã tạo bản tóm tắt nội bộ bằng quy tắc.');
+    }
+}

@@ -9,6 +9,8 @@ use App\Support\TableGroup;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
@@ -25,12 +27,13 @@ class KitchenController extends Controller
     public function index(): View
     {
         $this->role(['owner', 'cashier', 'barista']);
+        $this->permission('kitchen.operate');
         $items = DB::table('order_items as i')->join('order_batches as b', 'b.id', '=', 'i.order_batch_id')
             ->join('orders as o', 'o.id', '=', 'b.order_id')
             ->leftJoin('table_sessions as s', 's.id', '=', 'o.table_session_id')
             ->leftJoin('cafe_tables as t', 't.id', '=', 's.cafe_table_id')
             ->where('b.status', 'confirmed')->where('o.status', 'open')->whereIn('i.status', ['pending', 'preparing', 'ready'])
-            ->select('i.*', 'b.order_id', 'b.confirmed_at', 'b.created_at as ordered_at', 'o.channel', 'o.pickup_number', 't.name as table_name', 's.id as session_id')
+            ->select('i.*', 'b.order_id', 'b.confirmed_at', 'b.created_at as ordered_at', 'o.channel', 'o.pickup_number', 'o.source', 'o.pickup_at', 't.name as table_name', 's.id as session_id')
             ->orderBy('b.confirmed_at')->orderBy('b.id')->orderBy('i.id')->get();
         $firstBatchIds = DB::table('order_batches')->where('status', 'confirmed')->whereIn('order_id', $items->pluck('order_id')->unique())
             ->groupBy('order_id')->selectRaw('order_id, min(id) as first_id')->pluck('first_id', 'order_id');
@@ -41,7 +44,7 @@ class KitchenController extends Controller
             return (object) [
                 'batch_id' => $first->order_batch_id,
                 'order_id' => $first->order_id,
-                'place' => OrderLedger::label($first, $partyLabels[$first->session_id] ?? $first->table_name),
+                'place' => OrderLedger::label($first, $partyLabels[$first->session_id] ?? $first->table_name).self::onlineNote($first),
                 'channel' => $first->channel,
                 'confirmed_at' => $first->confirmed_at ?? $first->ordered_at,
                 'is_add_on' => (int) ($firstBatchIds[$first->order_id] ?? $first->order_batch_id) !== (int) $first->order_batch_id,
@@ -67,6 +70,19 @@ class KitchenController extends Controller
     }
 
     /**
+     * Extra words after the place label of an online pickup order, so staff know it was ordered on the website
+     * and when the guest comes for it (SRS A06.04).
+     */
+    public static function onlineNote(object $row): string
+    {
+        if (($row->source ?? null) !== 'web') {
+            return '';
+        }
+
+        return ' · online'.(! empty($row->pickup_at) ? ', lấy lúc '.Carbon::parse($row->pickup_at)->format('H:i') : '');
+    }
+
+    /**
      * Cheap fingerprint of everything shown on the live staff screens, polled every few seconds.
      */
     public function pulse(): JsonResponse
@@ -75,14 +91,41 @@ class KitchenController extends Controller
         $batches = DB::table('order_batches')->selectRaw('max(id) as max_id, max(confirmed_at) as confirmed, max(updated_at) as updated, sum(case when status = ? then 1 else 0 end) as pending', ['pending'])->first();
         $items = DB::table('order_items')->selectRaw('max(updated_at) as updated, max(cancelled_at) as cancelled')->first();
         $requests = DB::table('service_requests')->selectRaw('max(id) as max_id, max(updated_at) as updated, sum(case when status = ? then 1 else 0 end) as open', ['open'])->first();
-        $alertKey = implode('|', [$batches->max_id, $batches->confirmed, $items->cancelled, $requests->max_id]);
+        $bookings = DB::table('reservations')->selectRaw('max(id) as max_id, max(updated_at) as updated')->first();
+        // A new booking request beeps only for the people who confirm bookings (SRS A07.07).
+        $newBooking = in_array(Auth::user()->role, ['owner', 'cashier'], true) ? $bookings->max_id : null;
+        $alertKey = implode('|', [$batches->max_id, $batches->confirmed, $items->cancelled, $requests->max_id, $newBooking]);
         $state = implode('|', [
             $alertKey, $batches->updated, $batches->pending, $items->updated, $requests->updated, $requests->open,
             DB::table('orders')->max('updated_at'), DB::table('payments')->max('id'), DB::table('refunds')->max('id'),
-            DB::table('table_sessions')->max('updated_at'), DB::table('cafe_tables')->max('updated_at'),
+            DB::table('table_sessions')->max('updated_at'), DB::table('cafe_tables')->max('updated_at'), $bookings->updated,
         ]);
 
         return response()->json(['state' => md5($state), 'alert' => md5($alertKey)]);
+    }
+
+    public function reprepare(Request $request, int $itemId): RedirectResponse
+    {
+        $this->role(['owner', 'cashier', 'barista']);
+        $this->permission('kitchen.operate');
+        $data = $request->validate([
+            'reason' => 'required|string|max:255',
+        ]);
+        DB::transaction(function () use ($itemId, $data): void {
+            $item = DB::table('order_items')->where('id', $itemId)->lockForUpdate()->first();
+            abort_unless($item && in_array($item->status, ['ready', 'served'], true), 409, 'Chỉ món đã pha hoặc đã giao mới được yêu cầu pha lại.');
+            Stock::consumeReprepareForItem($itemId, $data['reason']);
+            DB::table('order_items')->where('id', $itemId)->update([
+                'status' => 'preparing',
+                'reprepare_reason' => $data['reason'],
+                'reprepare_count' => (int) ($item->reprepare_count ?? 0) + 1,
+                'reprepare_at' => now(),
+                'updated_at' => now(),
+            ]);
+            $this->audit('item.reprepared', 'order_item', $itemId, ['reason' => $data['reason']]);
+        }, 3);
+
+        return back()->with('success', 'Đã ghi pha lại và trừ kho riêng cho lần pha lại.');
     }
 
     /**

@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 class OrderItems
 {
     /**
-     * Validation rules for an order request with its lines. Repeated ids inside one line are refused in insert();
+     * Validation rules for an order request with its lines. Repeated ids inside one line are refused in price();
      * a "distinct" rule here would also wrongly refuse two lines that share a topping or an option such as "Ít đá".
      *
      * @return array<string, string>
@@ -94,6 +94,21 @@ class OrderItems
      */
     public static function insert(int $batchId, array $lines, bool $isDemo): void
     {
+        foreach (self::price($lines, $isDemo) as $row) {
+            DB::table('order_items')->insert(['order_batch_id' => $batchId] + $row + ['status' => 'pending', 'created_at' => now(), 'updated_at' => now()]);
+        }
+    }
+
+    /**
+     * Price order lines on the server from what is on sale now, without saving them. Stops the request with the
+     * reason when a dish, size, topping or option is no longer on sale.
+     *
+     * @param  array<int, array<string, mixed>>  $lines
+     * @return list<array<string, mixed>>
+     */
+    public static function price(array $lines, bool $isDemo): array
+    {
+        $rows = [];
         foreach ($lines as $line) {
             $product = DB::table('products')->where('id', $line['product_id'])->where('available', true)->where('is_demo', $isDemo)->first();
             abort_unless($product, 422, 'Món vừa chọn hiện không còn bán.');
@@ -104,7 +119,7 @@ class OrderItems
             $toppingIds = collect($line['topping_ids'] ?? [])->map(fn ($id) => (int) $id)->sort()->values()->all();
             $toppings = DB::table('product_toppings')->where('product_id', $product->id)->where('available', true)->whereIn('id', $toppingIds)->orderBy('id')->get();
             abort_unless($toppings->count() === count($toppingIds), 422, 'Topping đã chọn không còn bán.');
-            $unitPrice = ($size?->price ?? $product->price) + $toppings->sum('price');
+            $unitPrice = (int) ($size?->price ?? $product->price) + (int) $toppings->sum('price');
             $requestedOptionIds = collect($line['option_value_ids'] ?? [])->map(fn ($id) => (int) $id)->sort()->values()->all();
             $optionsSnapshot = [];
             $matchedOptionIds = [];
@@ -116,17 +131,18 @@ class OrderItems
                 $optionsSnapshot[] = ['group' => $group['name'], 'value' => $value['name']];
             }
             abort_unless(count($matchedOptionIds) === count($requestedOptionIds), 422, 'Tùy chọn đã chọn không còn áp dụng cho món này.');
-            DB::table('order_items')->insert([
-                'order_batch_id' => $batchId, 'product_id' => $product->id, 'product_size_id' => $size?->id,
+            $rows[] = [
+                'product_id' => $product->id, 'product_size_id' => $size?->id,
                 'name_snapshot' => $product->name, 'size_name_snapshot' => $size?->name, 'unit_price' => $unitPrice,
                 'topping_ids' => json_encode($toppingIds),
                 'toppings_snapshot' => json_encode($toppings->map(fn ($topping) => ['name' => $topping->name, 'price' => $topping->price])->all()),
                 'option_value_ids' => json_encode($requestedOptionIds),
                 'options_snapshot' => json_encode($optionsSnapshot),
-                'quantity' => $line['quantity'], 'line_total' => $unitPrice * $line['quantity'],
-                'note' => $line['note'] ?? null, 'status' => 'pending',
-                'created_at' => now(), 'updated_at' => now(),
-            ]);
+                'quantity' => (int) $line['quantity'], 'line_total' => $unitPrice * (int) $line['quantity'],
+                'note' => $line['note'] ?? null,
+            ];
         }
+
+        return $rows;
     }
 }

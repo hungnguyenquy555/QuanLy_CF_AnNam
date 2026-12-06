@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Support\OrderLedger;
+use App\Support\Finance;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonPeriod;
 use Illuminate\Http\Request;
@@ -19,6 +20,7 @@ class ReportController extends Controller
     public function index(Request $request): View|StreamedResponse
     {
         $this->role(['owner']);
+        $this->permission('reports.view');
         $data = $request->validate([
             'from' => 'nullable|date_format:Y-m-d',
             'to' => 'nullable|date_format:Y-m-d|after_or_equal:from',
@@ -127,6 +129,9 @@ class ReportController extends Controller
             ->orderByDesc('i.cancelled_at')->get(['i.cancelled_at', 'i.product_id', 'i.name_snapshot', 'i.size_name_snapshot', 'i.quantity', 'i.line_total', 'i.cancel_reason', 'b.order_id', 'u.name as user_name']);
         $discountedOrders = $orders->where('discount_amount', '>', 0)->sortByDesc('completed_at')->values();
         $discountUsers = DB::table('users')->whereIn('id', $discountedOrders->pluck('discount_by')->filter())->pluck('name', 'id');
+        $operatingExpenses = Finance::expenseTotal($start, $end);
+        $otherIncome = Finance::otherIncomeTotal($start, $end);
+        $grossProfit = $netSales - $cogs - $cancelledAfterPrep - $waste + $stocktake;
 
         return [
             'summary' => [
@@ -144,6 +149,9 @@ class ReportController extends Controller
                 'waste' => $waste,
                 'stocktake' => $stocktake,
                 'gross_profit' => $netSales - $cogs - $cancelledAfterPrep - $waste + $stocktake,
+                'operating_expenses' => $operatingExpenses,
+                'other_income' => $otherIncome,
+                'net_profit' => $grossProfit - $operatingExpenses + $otherIncome,
             ],
             'days' => $days,
             'hours' => $hours,

@@ -82,10 +82,23 @@
         <div class="g-summary-row total"><span>Tạm tính lượt này</span><span>{{ $money($activeItems->sum('line_total')) }}</span></div>
     </section>
 
+    @if($billItems->isNotEmpty())
+    <section class="g-card" aria-labelledby="bill-title">
+        <div class="g-card-head"><h2 id="bill-title">Hóa đơn tạm tính của bàn</h2></div>
+        @foreach($billItems as $line)
+            <div class="g-summary-row"><span>{{ $line->quantity }} × {{ $line->name_snapshot }}@if($line->size_name_snapshot) · {{ $line->size_name_snapshot }}@endif</span><span>{{ $money($line->line_total) }}</span></div>
+        @endforeach
+        @if($bill['discount'] > 0)<div class="g-summary-row"><span>Giảm giá</span><span>−{{ $money($bill['discount']) }}</span></div>@endif
+        @if($bill['net_paid'] > 0)<div class="g-summary-row"><span>Đã thanh toán</span><span>−{{ $money($bill['net_paid']) }}</span></div>@endif
+        <div class="g-summary-row total"><span>Còn phải trả</span><span>{{ $money($bill['outstanding']) }}</span></div>
+    </section>
+    @endif
+
     <div class="g-actions-grid">
         <a class="g-btn" href="{{ route('qr.menu', $batch->qr_token) }}">@include('guest.partials.icon', ['name' => 'plus']) {{ $isRejected ? 'Chọn lại món' : 'Gọi thêm món' }}</a>
         <form method="post" action="{{ route('qr.request', $batch->qr_token) }}">@csrf<input type="hidden" name="type" value="request_bill"><button class="g-btn light" type="submit" aria-label="Yêu cầu thanh toán">@include('guest.partials.icon', ['name' => 'receipt']) Thanh toán</button></form>
     </div>
+    @if($isConfirmed)<p class="g-help"><a href="{{ route('site.reviews', ['ref' => $batch->receipt_token]) }}">Đánh giá món và cách phục vụ của quán</a></p>@endif
     <p class="g-help">Thanh toán tại quầy hoặc chuyển khoản sau khi dùng món. @if(! in_array($stage, ['served', 'rejected'], true))Trang tự cập nhật vài giây một lần.@endif</p>
 </main>
 <script>sessionStorage.removeItem('an-nam-cart:{{ $batch->qr_token }}');</script>

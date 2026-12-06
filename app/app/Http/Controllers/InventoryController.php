@@ -14,6 +14,7 @@ class InventoryController extends Controller
     public function index(): View
     {
         $this->role(['owner']);
+        $this->permission('inventory.manage');
         $ingredients = DB::table('ingredients')->orderBy('name')->get();
         $products = DB::table('products')->where('available', true)->orderBy('is_demo')->orderBy('category')->orderBy('name')->get();
         $sizes = DB::table('product_sizes')->whereIn('product_id', $products->pluck('id'))->orderBy('sort_order')->orderBy('price')->get();
@@ -44,6 +45,8 @@ class InventoryController extends Controller
         $this->role(['owner']);
         $data = $request->validate([
             'name' => 'required|string|max:100|unique:ingredients,name',
+            'code' => 'nullable|string|max:30|unique:ingredients,code',
+            'category' => 'nullable|string|max:60',
             'unit' => 'required|string|max:20',
             'low_stock' => 'required|numeric|min:0|max:100000|decimal:0,3',
             'purchase_unit' => 'nullable|string|max:20|required_with:purchase_factor',
@@ -51,6 +54,7 @@ class InventoryController extends Controller
         ]);
         $id = DB::table('ingredients')->insertGetId([
             'name' => $data['name'], 'unit' => $data['unit'],
+            'code' => $data['code'] ?? null, 'category' => $data['category'] ?? null, 'active' => true,
             'low_stock_milli' => (int) round((float) $data['low_stock'] * 1000),
             'purchase_unit' => $data['purchase_unit'] ?? null, 'purchase_factor' => $data['purchase_factor'] ?? null,
             'created_at' => now(), 'updated_at' => now(),
@@ -67,6 +71,9 @@ class InventoryController extends Controller
         abort_unless($ingredient, 404);
         $data = $request->validate([
             'low_stock' => 'required|numeric|min:0|max:100000|decimal:0,3',
+            'code' => ['nullable','string','max:30',Rule::unique('ingredients','code')->ignore($id)],
+            'category' => 'nullable|string|max:60',
+            'active' => 'nullable|boolean',
             'purchase_unit' => 'nullable|string|max:20|required_with:purchase_factor',
             'purchase_factor' => 'nullable|numeric|gt:0|max:1000000|decimal:0,3|required_with:purchase_unit',
         ]);
@@ -74,6 +81,9 @@ class InventoryController extends Controller
             'low_stock_milli' => (int) round((float) $data['low_stock'] * 1000),
             'purchase_unit' => $data['purchase_unit'] ?? null,
             'purchase_factor' => isset($data['purchase_factor']) ? number_format((float) $data['purchase_factor'], 3, '.', '') : null,
+            'code' => $data['code'] ?? null,
+            'category' => $data['category'] ?? null,
+            'active' => $request->boolean('active', true),
         ];
         DB::table('ingredients')->where('id', $id)->update($changes + ['updated_at' => now()]);
         $this->audit('ingredient.updated', 'inventory', $id, [
@@ -174,6 +184,8 @@ class InventoryController extends Controller
             'product_size_id' => ['nullable', 'integer', Rule::exists('product_sizes', 'id')->where('product_id', $request->integer('product_id'))],
             'ingredient_id' => 'required|integer|exists:ingredients,id',
             'quantity' => 'required|numeric|min:0|max:100000|decimal:0,3',
+            'takeaway' => 'nullable|boolean',
+            'reason' => 'nullable|string|max:255',
         ]);
         $quantityMilli = (int) round((float) $data['quantity'] * 1000);
         $sizeId = $data['product_size_id'] ?? null;
@@ -183,13 +195,25 @@ class InventoryController extends Controller
         if ($quantityMilli === 0) {
             $line->delete();
         } elseif ($previous !== null) {
-            $line->update(['quantity_milli' => $quantityMilli, 'updated_at' => now()]);
+            $line->update(['quantity_milli' => $quantityMilli, 'takeaway' => $request->boolean('takeaway'), 'updated_at' => now()]);
         } else {
             DB::table('product_recipes')->insert([
                 'product_id' => $data['product_id'], 'product_size_id' => $sizeId, 'ingredient_id' => $data['ingredient_id'],
-                'quantity_milli' => $quantityMilli, 'created_at' => now(), 'updated_at' => now(),
+                'quantity_milli' => $quantityMilli, 'takeaway' => $request->boolean('takeaway'), 'created_at' => now(), 'updated_at' => now(),
             ]);
         }
+        $version = (int) (DB::table('recipe_versions')
+            ->where('product_id', $data['product_id'])
+            ->where(fn ($query) => $sizeId ? $query->where('product_size_id', $sizeId) : $query->whereNull('product_size_id'))
+            ->max('version') ?? 0) + 1;
+        $payload = DB::table('product_recipes')->where('product_id', $data['product_id'])
+            ->where(fn ($query) => $sizeId ? $query->where('product_size_id', $sizeId) : $query->whereNull('product_size_id'))
+            ->get(['ingredient_id', 'quantity_milli', 'takeaway'])->map(fn ($row) => (array) $row)->all();
+        DB::table('recipe_versions')->insert([
+            'product_id' => $data['product_id'], 'product_size_id' => $sizeId, 'version' => $version,
+            'payload' => json_encode($payload, JSON_UNESCAPED_UNICODE), 'reason' => $data['reason'] ?? null,
+            'created_by' => \Illuminate\Support\Facades\Auth::id(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
         $this->audit('recipe.updated', 'inventory', (int) $data['product_id'], [
             'product_size_id' => $sizeId, 'ingredient_id' => (int) $data['ingredient_id'], 'from' => $previous, 'to' => $quantityMilli,
         ]);

@@ -4,6 +4,7 @@ use App\Http\Middleware\EnsureUserIsActive;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
@@ -15,6 +16,9 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(append: [EnsureUserIsActive::class]);
+        // Website customers sign in on their own page; staff keep the staff sign-in.
+        $middleware->redirectGuestsTo(fn (Request $request) => $request->is('tai-khoan*') ? route('customer.login') : route('login'));
+        $middleware->redirectUsersTo(fn (Request $request) => $request->is('tai-khoan*') ? route('customer.account') : '/staff');
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
@@ -34,6 +38,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
             return redirect()->back()
                 ->withInput($request->except(['password', 'password_confirmation', 'current_password', '_token']))
-                ->withErrors(['action' => $exception->getMessage() ?: $blockedStatuses[$status]]);
+                // The rate limiter's own message is English ("Too Many Attempts."): show ours instead.
+                ->withErrors(['action' => $exception instanceof ThrottleRequestsException
+                    ? $blockedStatuses[429]
+                    : ($exception->getMessage() ?: $blockedStatuses[$status])]);
         });
     })->create();

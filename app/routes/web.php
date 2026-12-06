@@ -2,43 +2,110 @@
 
 use App\Http\Controllers\AreaController;
 use App\Http\Controllers\AuditLogController;
+use App\Http\Controllers\BusinessManagementController;
+use App\Http\Controllers\CrmMarketingController;
 use App\Http\Controllers\CafeController;
+use App\Http\Controllers\CampaignController;
 use App\Http\Controllers\CategoryController;
+use App\Http\Controllers\CustomerAccountController;
+use App\Http\Controllers\DeliveryController;
 use App\Http\Controllers\DemoLoginController;
+use App\Http\Controllers\FeedbackController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\KitchenController;
+use App\Http\Controllers\OnlineOrderController;
 use App\Http\Controllers\OptionController;
 use App\Http\Controllers\OrderController;
+use App\Http\Controllers\PaymentAttemptController;
+use App\Http\Controllers\PosController;
+use App\Http\Controllers\PurchasingController;
 use App\Http\Controllers\ReportController;
+use App\Http\Controllers\ReservationController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\ShiftController;
+use App\Http\Controllers\SiteController;
+use App\Http\Controllers\SupplierController;
+use App\Http\Controllers\SystemController;
 use App\Http\Controllers\TableController;
 use App\Http\Controllers\TwoFactorController;
+use App\Http\Controllers\VoucherController;
+use App\Http\Controllers\WarehouseController;
+use App\Http\Controllers\WebsiteAdminController;
 use App\Http\Middleware\EnsureOwnerTwoFactor;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', fn () => redirect('/login'));
+// Public website (SRS part A).
+Route::get('/robots.txt', [SiteController::class, 'robots'])->name('site.robots');
+Route::get('/sitemap.xml', [SiteController::class, 'sitemap'])->name('site.sitemap');
+Route::get('/', [SiteController::class, 'home'])->name('site.home');
+Route::get('/gioi-thieu', [SiteController::class, 'about'])->name('site.about');
+Route::get('/menu', [SiteController::class, 'menu'])->name('site.menu');
+Route::get('/menu/{id}', [SiteController::class, 'product'])->whereNumber('id')->name('site.product');
+Route::get('/gio-hang', [SiteController::class, 'cart'])->name('site.cart');
+Route::post('/gio-hang/kiem-tra', [SiteController::class, 'cartCheck'])->middleware('throttle:site-check')->name('site.cart.check');
+Route::post('/dat-mon', [OnlineOrderController::class, 'store'])->middleware('throttle:site-form')->name('site.order.store');
+// Orders and bookings are opened by their link alone, so wrong tokens and codes are counted (throttle:site-lookup).
+Route::get('/don/{token}', [OnlineOrderController::class, 'show'])->where('token', '[A-Za-z0-9]{20,64}')->middleware('throttle:site-lookup')->name('site.order');
+Route::post('/don/{token}/huy', [OnlineOrderController::class, 'cancel'])->where('token', '[A-Za-z0-9]{20,64}')->middleware(['throttle:site-lookup', 'throttle:site-action'])->name('site.order.cancel');
+Route::get('/dat-ban', [ReservationController::class, 'create'])->name('site.booking');
+Route::post('/dat-ban', [ReservationController::class, 'store'])->middleware('throttle:site-form')->name('site.booking.store');
+Route::get('/dat-ban/{code}', [ReservationController::class, 'show'])->where('code', '[A-Za-z0-9-]{4,20}')->middleware('throttle:site-lookup')->name('site.booking.show');
+Route::post('/dat-ban/{code}', [ReservationController::class, 'update'])->where('code', '[A-Za-z0-9-]{4,20}')->middleware(['throttle:site-lookup', 'throttle:site-form'])->name('site.booking.update');
+Route::post('/dat-ban/{code}/huy', [ReservationController::class, 'cancel'])->where('code', '[A-Za-z0-9-]{4,20}')->middleware(['throttle:site-lookup', 'throttle:site-action'])->name('site.booking.cancel');
+Route::get('/tin-tuc', [SiteController::class, 'posts'])->name('site.posts');
+Route::get('/tin-tuc/{slug}', [SiteController::class, 'post'])->name('site.post');
+Route::get('/hoi-dap', [SiteController::class, 'faq'])->name('site.faq');
+Route::get('/chinh-sach/{page}', [SiteController::class, 'policy'])->where('page', '[a-z0-9-]+')->name('site.policy');
+Route::get('/danh-gia', [FeedbackController::class, 'reviews'])->name('site.reviews');
+Route::post('/danh-gia', [FeedbackController::class, 'storeReview'])->middleware('throttle:site-form')->name('site.reviews.store');
+Route::get('/lien-he', [FeedbackController::class, 'contact'])->name('site.contact');
+Route::post('/lien-he', [FeedbackController::class, 'storeContact'])->middleware('throttle:site-form')->name('site.contact.store');
+Route::post('/ma-giam-gia/kiem-tra', [VoucherController::class, 'validateVoucher'])->middleware('throttle:site-check')->name('site.voucher.check');
+Route::prefix('tai-khoan')->group(function () {
+    Route::middleware('guest:customer')->group(function () {
+        Route::get('/dang-ky', [CustomerAccountController::class, 'registerPage'])->name('customer.register');
+        Route::post('/dang-ky', [CustomerAccountController::class, 'register'])->middleware('throttle:site-form');
+        Route::get('/dang-nhap', [CustomerAccountController::class, 'loginPage'])->name('customer.login');
+        Route::post('/dang-nhap', [CustomerAccountController::class, 'login'])->middleware('throttle:customer-login');
+        Route::get('/quen-mat-khau', [CustomerAccountController::class, 'forgotPage'])->name('customer.password.request');
+        Route::post('/quen-mat-khau', [CustomerAccountController::class, 'forgot'])->middleware('throttle:customer-reset');
+        Route::get('/dat-lai-mat-khau/{token}', [CustomerAccountController::class, 'resetPage'])->where('token', '[A-Za-z0-9]+')->name('customer.password.reset');
+        Route::post('/dat-lai-mat-khau', [CustomerAccountController::class, 'reset'])->middleware('throttle:site-action')->name('customer.password.update');
+    });
+    Route::middleware('auth:customer')->group(function () {
+        Route::get('/', [CustomerAccountController::class, 'account'])->name('customer.account');
+        Route::post('/dang-xuat', [CustomerAccountController::class, 'logout'])->name('customer.logout');
+        Route::post('/thong-tin', [CustomerAccountController::class, 'updateProfile'])->name('customer.profile');
+        Route::post('/mat-khau', [CustomerAccountController::class, 'changePassword'])->middleware('throttle:customer-account')->name('customer.password.change');
+        Route::post('/email/gui-ma', [CustomerAccountController::class, 'sendEmailVerification'])->middleware('throttle:customer-account')->name('customer.email.send');
+        Route::post('/email/xac-minh', [CustomerAccountController::class, 'verifyEmail'])->middleware('throttle:customer-account')->name('customer.email.verify');
+        Route::post('/nhan-tin', [CustomerAccountController::class, 'consent'])->name('customer.consent');
+        Route::post('/yeu-thich/{productId}', [CustomerAccountController::class, 'toggleFavorite'])->whereNumber('productId')->name('customer.favorite');
+        Route::post('/xoa', [CustomerAccountController::class, 'destroy'])->middleware('throttle:customer-account')->name('customer.destroy');
+    });
+});
 Route::get('/login', [CafeController::class, 'loginPage'])->name('login');
 Route::post('/login', [CafeController::class, 'login'])->middleware('throttle:login');
 Route::post('/login/demo/{role}', [DemoLoginController::class, 'store'])->middleware('throttle:demo-login')->name('login.demo');
-Route::post('/logout', [CafeController::class, 'logout'])->middleware('auth');
+Route::post('/logout', [CafeController::class, 'logout'])->middleware('auth:web');
 Route::get('/login/two-factor', [TwoFactorController::class, 'challengePage'])->name('two-factor.challenge');
 Route::post('/login/two-factor', [TwoFactorController::class, 'challenge'])->middleware('throttle:login');
 Route::post('/login/two-factor/email', [TwoFactorController::class, 'sendChallengeEmail'])->middleware('throttle:3,1')->name('two-factor.email');
-Route::get('/account/two-factor', [TwoFactorController::class, 'setupPage'])->middleware('auth')->name('account.two-factor');
-Route::post('/account/two-factor', [TwoFactorController::class, 'enable'])->middleware(['auth', 'throttle:5,1'])->name('account.two-factor.enable');
-Route::post('/account/two-factor/disable', [TwoFactorController::class, 'disable'])->middleware(['auth', 'throttle:5,1'])->name('account.two-factor.disable');
-Route::post('/account/two-factor/email', [TwoFactorController::class, 'sendEmailVerification'])->middleware(['auth', 'throttle:3,1'])->name('account.two-factor.email');
-Route::post('/account/two-factor/email/verify', [TwoFactorController::class, 'verifyEmail'])->middleware(['auth', 'throttle:5,1'])->name('account.two-factor.email.verify');
-Route::post('/account/two-factor/email/remove', [TwoFactorController::class, 'removeEmail'])->middleware(['auth', 'throttle:5,1'])->name('account.two-factor.email.remove');
-Route::get('/account/password', [CafeController::class, 'passwordPage'])->middleware('auth')->name('account.password');
-Route::post('/account/password', [CafeController::class, 'changePassword'])->middleware(['auth', 'throttle:5,1']);
+Route::get('/account/two-factor', [TwoFactorController::class, 'setupPage'])->middleware('auth:web')->name('account.two-factor');
+Route::post('/account/two-factor', [TwoFactorController::class, 'enable'])->middleware(['auth:web', 'throttle:5,1'])->name('account.two-factor.enable');
+Route::post('/account/two-factor/disable', [TwoFactorController::class, 'disable'])->middleware(['auth:web', 'throttle:5,1'])->name('account.two-factor.disable');
+Route::post('/account/two-factor/email', [TwoFactorController::class, 'sendEmailVerification'])->middleware(['auth:web', 'throttle:3,1'])->name('account.two-factor.email');
+Route::post('/account/two-factor/email/verify', [TwoFactorController::class, 'verifyEmail'])->middleware(['auth:web', 'throttle:5,1'])->name('account.two-factor.email.verify');
+Route::post('/account/two-factor/email/remove', [TwoFactorController::class, 'removeEmail'])->middleware(['auth:web', 'throttle:5,1'])->name('account.two-factor.email.remove');
+Route::get('/account/password', [CafeController::class, 'passwordPage'])->middleware('auth:web')->name('account.password');
+Route::post('/account/password', [CafeController::class, 'changePassword'])->middleware(['auth:web', 'throttle:5,1']);
 Route::get('/qr/{token}', [CafeController::class, 'menu'])->name('qr.menu');
 Route::get('/qr/{token}/cart', [CafeController::class, 'cart'])->name('qr.cart');
 Route::post('/qr/{token}/order', [CafeController::class, 'submitOrder'])->middleware('throttle:qr-order');
 Route::post('/qr/{token}/request', [TableController::class, 'guestRequest'])->middleware('throttle:qr-request')->name('qr.request');
 Route::get('/request/{receipt}', [CafeController::class, 'receipt'])->name('qr.receipt');
-Route::middleware(['auth', EnsureOwnerTwoFactor::class])->prefix('staff')->group(function () {
+// Staff and admin screens check the staff guard by name, never a signed-in website customer.
+Route::middleware(['auth:web', EnsureOwnerTwoFactor::class])->prefix('staff')->group(function () {
     Route::get('/', [CafeController::class, 'dashboard'])->name('staff.dashboard');
     Route::get('/floor', [TableController::class, 'floor'])->name('staff.floor');
     Route::get('/tables/{id}', [CafeController::class, 'tableDetail'])->name('staff.table');
@@ -57,8 +124,13 @@ Route::middleware(['auth', EnsureOwnerTwoFactor::class])->prefix('staff')->group
     Route::post('/items/{id}/status', [CafeController::class, 'itemStatus']);
     Route::post('/items/{id}/cancel', [CafeController::class, 'cancelItem'])->name('staff.items.cancel');
     Route::get('/orders', [OrderController::class, 'index'])->name('staff.orders');
+    Route::get('/pos', [PosController::class, 'index'])->name('staff.pos');
+    Route::post('/pos/draft', [PosController::class, 'saveDraft'])->name('staff.pos.draft');
+    Route::post('/orders/{id}/payment-attempts', [PaymentAttemptController::class, 'store'])->name('staff.payment-attempts');
+    Route::post('/orders/{id}/payment-attempts/{payment}', [PaymentAttemptController::class, 'resolve'])->name('staff.payment-attempts.resolve');
     Route::get('/orders/{id}', [OrderController::class, 'show'])->whereNumber('id')->name('staff.orders.show');
     Route::post('/orders/{id}/pay', [OrderController::class, 'pay'])->name('staff.orders.pay');
+    Route::post('/orders/{id}/cancel', [OrderController::class, 'cancel'])->name('staff.orders.cancel');
     Route::post('/orders/{id}/discount', [OrderController::class, 'discount'])->name('staff.orders.discount');
     Route::post('/orders/{id}/refund', [OrderController::class, 'refund'])->name('staff.orders.refund');
     Route::get('/takeaway/new', [OrderController::class, 'takeawayPage'])->name('staff.takeaway.new');
@@ -66,21 +138,49 @@ Route::middleware(['auth', EnsureOwnerTwoFactor::class])->prefix('staff')->group
     Route::get('/kitchen', [KitchenController::class, 'index'])->name('staff.kitchen');
     Route::get('/pulse', [KitchenController::class, 'pulse'])->name('staff.pulse');
     Route::post('/batches/{id}/advance', [KitchenController::class, 'advanceBatch'])->name('staff.batches.advance');
+    Route::post('/items/{itemId}/reprepare', [KitchenController::class, 'reprepare'])->whereNumber('itemId')->name('staff.items.reprepare');
     Route::get('/shift', [ShiftController::class, 'index'])->name('staff.shift');
+    Route::get('/shift/{id}/print', [ShiftController::class, 'report'])->name('staff.shift.print');
     Route::post('/shift/open', [ShiftController::class, 'open'])->name('staff.shift.open');
     Route::post('/shift/movement', [ShiftController::class, 'movement'])->name('staff.shift.movement');
     Route::post('/shift/close', [ShiftController::class, 'close'])->name('staff.shift.close');
+    Route::get('/reservations', [ReservationController::class, 'index'])->name('staff.reservations');
+    Route::post('/reservations', [ReservationController::class, 'staffStore'])->name('staff.reservations.store');
+    Route::post('/reservations/{id}/seat', [ReservationController::class, 'seat'])->whereNumber('id')->name('staff.reservations.seat');
+    Route::post('/waiting-guests', [ReservationController::class, 'waiting'])->name('staff.waiting.store');
+    Route::post('/waiting-guests/{id}', [ReservationController::class, 'waiting'])->whereNumber('id')->name('staff.waiting.update');
+    Route::get('/deliveries', [DeliveryController::class, 'index'])->name('staff.deliveries');
+    Route::get('/deliveries/new', [DeliveryController::class, 'create'])->name('staff.deliveries.new');
+    Route::post('/deliveries', [DeliveryController::class, 'store'])->name('staff.deliveries.store');
+    Route::post('/deliveries/{id}', [DeliveryController::class, 'update'])->whereNumber('id')->name('staff.deliveries.update');
+    Route::post('/deliveries/{id}/reconcile', [DeliveryController::class, 'reconcile'])->whereNumber('id')->name('staff.deliveries.reconcile');
+    Route::post('/delivery-zones', [DeliveryController::class, 'zone'])->name('staff.delivery-zones.store');
+    Route::post('/reservations/{id}', [ReservationController::class, 'decide'])->whereNumber('id')->name('staff.reservations.decide');
 });
-Route::middleware(['auth', EnsureOwnerTwoFactor::class])->prefix('admin')->group(function () {
+Route::middleware(['auth:web', EnsureOwnerTwoFactor::class])->prefix('admin')->group(function () {
     Route::get('/', [CafeController::class, 'admin'])->name('admin.dashboard');
     Route::get('/tables', [CafeController::class, 'tablesPage'])->name('admin.tables');
     Route::get('/products', [CafeController::class, 'productsPage'])->name('admin.products');
     Route::get('/products/{id}', [CafeController::class, 'productPage'])->whereNumber('id')->name('admin.products.edit');
     Route::get('/users', [CafeController::class, 'usersPage'])->name('admin.users');
+    Route::get('/warehouse', [WarehouseController::class, 'index'])->name('admin.warehouse');
+    Route::post('/warehouse/locations', [WarehouseController::class, 'createWarehouse'])->name('admin.warehouse.locations');
+    Route::post('/warehouse/documents', [WarehouseController::class, 'store'])->name('admin.warehouse.documents');
+    Route::post('/warehouse/documents/{id}/post', [WarehouseController::class, 'post'])->name('admin.warehouse.post');
+    Route::post('/warehouse/documents/{id}/reverse', [WarehouseController::class, 'reverse'])->name('admin.warehouse.reverse');
+    Route::get('/suppliers', [SupplierController::class, 'index'])->name('admin.suppliers');
+    Route::post('/suppliers', [SupplierController::class, 'save'])->name('admin.suppliers.store');
+    Route::post('/suppliers/quotes', [SupplierController::class, 'quote'])->name('admin.suppliers.quote');
+    Route::post('/suppliers/payments', [SupplierController::class, 'payment'])->name('admin.suppliers.payment');
+    Route::post('/suppliers/{id}', [SupplierController::class, 'save'])->whereNumber('id')->name('admin.suppliers.update');
+    Route::get('/purchasing', [PurchasingController::class, 'index'])->name('admin.purchasing');
+    Route::post('/purchasing', [PurchasingController::class, 'store'])->name('admin.purchasing.store');
+    Route::post('/purchasing/{id}/approve', [PurchasingController::class, 'approve'])->name('admin.purchasing.approve');
     Route::post('/tables', [CafeController::class, 'addTable']);
     Route::get('/tables/{id}/qr.svg', [CafeController::class, 'tableQr'])->name('admin.tableQr');
     Route::post('/tables/{id}/toggle', [CafeController::class, 'toggleTable']);
     Route::post('/tables/{id}/update', [TableController::class, 'update'])->name('admin.tables.update');
+    Route::post('/tables/{id}/regenerate-qr', [TableController::class, 'regenerateQr'])->name('admin.tables.regenerate-qr');
     Route::post('/tables/{id}/delete', [CafeController::class, 'deleteTable'])->name('admin.tables.delete');
     Route::post('/products', [CafeController::class, 'addProduct']);
     Route::post('/products/{id}/update', [CafeController::class, 'updateProduct']);
@@ -114,4 +214,53 @@ Route::middleware(['auth', EnsureOwnerTwoFactor::class])->prefix('admin')->group
     Route::post('/topping-recipes', [InventoryController::class, 'setToppingRecipe'])->name('admin.topping-recipes.set');
     Route::post('/ingredients/{id}/update', [InventoryController::class, 'updateIngredient'])->name('admin.ingredients.update');
     Route::post('/ingredients/{id}/purchase', [InventoryController::class, 'purchase'])->name('admin.ingredients.purchase');
+    Route::get('/website', [WebsiteAdminController::class, 'index'])->name('admin.website');
+    Route::post('/website/content', [WebsiteAdminController::class, 'updateContent'])->name('admin.website.content');
+    Route::post('/website/photos', [WebsiteAdminController::class, 'storePhoto'])->name('admin.website.photos.store');
+    Route::post('/website/photos/{id}', [WebsiteAdminController::class, 'updatePhoto'])->whereNumber('id')->name('admin.website.photos.update');
+    Route::post('/website/photos/{id}/delete', [WebsiteAdminController::class, 'destroyPhoto'])->whereNumber('id')->name('admin.website.photos.delete');
+    Route::get('/website/posts/new', [WebsiteAdminController::class, 'editPost'])->name('admin.website.posts.create');
+    Route::post('/website/posts', [WebsiteAdminController::class, 'savePost'])->name('admin.website.posts.store');
+    Route::get('/website/posts/{id}', [WebsiteAdminController::class, 'editPost'])->whereNumber('id')->name('admin.website.posts.edit');
+    Route::post('/website/posts/{id}', [WebsiteAdminController::class, 'savePost'])->whereNumber('id')->name('admin.website.posts.update');
+    Route::post('/website/posts/{id}/delete', [WebsiteAdminController::class, 'destroyPost'])->whereNumber('id')->name('admin.website.posts.delete');
+    Route::post('/website/reviews/{id}', [WebsiteAdminController::class, 'moderateReview'])->whereNumber('id')->name('admin.website.reviews.moderate');
+    Route::post('/website/messages/{id}/handled', [WebsiteAdminController::class, 'handleMessage'])->whereNumber('id')->name('admin.website.messages.handle');
+    Route::get('/system', [SystemController::class, 'index'])->name('admin.system');
+    Route::post('/system/notifications/{id}/read', [SystemController::class, 'readNotification'])->whereNumber('id')->name('admin.system.notifications.read');
+    Route::post('/system/permissions', [SystemController::class, 'savePermissions'])->name('admin.system.permissions');
+    Route::post('/system/branches', [SystemController::class, 'branch'])->name('admin.system.branches');
+    Route::post('/system/notifications', [SystemController::class, 'notify'])->name('admin.system.notifications');
+    Route::post('/system/integrations', [SystemController::class, 'integration'])->name('admin.system.integrations');
+    Route::post('/system/documents', [SystemController::class, 'documentUpload'])->name('admin.system.documents');
+    Route::post('/system/documents/{id}/review', [SystemController::class, 'documentReview'])->whereNumber('id')->name('admin.system.documents.review');
+    Route::post('/system/ai', [SystemController::class, 'aiGenerate'])->name('admin.system.ai');
+    Route::get('/crm', [CrmMarketingController::class, 'index'])->name('admin.crm');
+    Route::get('/crm/customers/{id}', [CrmMarketingController::class, 'customer'])->whereNumber('id')->name('admin.crm.customer');
+    Route::post('/crm/segments', [CrmMarketingController::class, 'segment'])->name('admin.crm.segment');
+    Route::post('/crm/customers/{id}/interactions', [CrmMarketingController::class, 'interaction'])->whereNumber('id')->name('admin.crm.interaction');
+    Route::post('/crm/customers/{id}/loyalty', [CrmMarketingController::class, 'loyalty'])->whereNumber('id')->name('admin.crm.loyalty');
+    Route::post('/crm/campaigns', [CampaignController::class, 'campaign'])->name('admin.crm.campaign');
+    Route::post('/crm/vouchers', [VoucherController::class, 'voucher'])->name('admin.crm.voucher');
+    Route::post('/crm/vouchers/{id}/toggle', [VoucherController::class, 'toggleVoucher'])->whereNumber('id')->name('admin.crm.voucher.toggle');
+    Route::get('/business', [BusinessManagementController::class, 'index'])->name('admin.business');
+    Route::post('/business/combos', [BusinessManagementController::class, 'storeCombo'])->name('admin.business.combos');
+    Route::post('/business/combos/{id}/toggle', [BusinessManagementController::class, 'toggleCombo'])->whereNumber('id')->name('admin.business.combos.toggle');
+    Route::post('/business/attendance', [BusinessManagementController::class, 'attendance'])->name('admin.business.attendance');
+    Route::post('/business/salary', [BusinessManagementController::class, 'salary'])->name('admin.business.salary');
+    Route::post('/business/expenses', [BusinessManagementController::class, 'expense'])->name('admin.business.expenses');
+    Route::post('/business/transfers', [BusinessManagementController::class, 'transfer'])->name('admin.business.transfers');
+    Route::post('/business/assets', [BusinessManagementController::class, 'asset'])->name('admin.business.assets');
+    Route::post('/business/debts', [BusinessManagementController::class, 'debt'])->name('admin.business.debt');
 });
+
+// Each file below belongs to one SRS work package (see the comment at its top).
+foreach ([
+    'srs-a08-customer', 'srs-c01-remake', 'srs-c02-c03-inventory', 'srs-d01-d02-catalog',
+    'srs-d04-d10-d11-business', 'srs-d05-staff', 'srs-d06-d07-hr', 'srs-d08-d09-finance',
+    'srs-d12-d13-reports', 'srs-e01-e02-crm', 'srs-e03-e04-offers', 'srs-e05-campaigns',
+    'srs-e06-care', 'srs-e07-e08-website', 'srs-f02-f08-f10-system', 'srs-f03-notifications',
+    'domain_a', 'domain_b', 'domain_c', 'domain_d', 'domain_ef',
+] as $srsRoutes) {
+    require __DIR__.'/'.$srsRoutes.'.php';
+}

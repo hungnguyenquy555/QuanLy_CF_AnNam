@@ -6,9 +6,12 @@ use App\Domains\Management\Services\D07_Payroll\PayrollRuleService;
 use App\Domains\Operations\Services\C04_Inventory\StocktakeScheduleService;
 use App\Domains\Shared\InventoryService;
 use App\Domains\Shared\RbacService;
+use App\Domains\Shared\XlsxReader;
 use App\Models\User;
+use App\Support\Loyalty;
 use App\Support\OrderLedger;
 use App\Support\Stock;
+use App\Support\Voucher;
 use Carbon\CarbonImmutable;
 use Database\Seeders\DemoCafeSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -272,5 +275,89 @@ class ChiefIntegrationTest extends TestCase
         $this->assertSame(12345, InventoryService::roundVnd('12345.4999'));
         $this->assertSame(-12346, InventoryService::roundVnd('-12345.5000'));
         $this->assertSame(9007199254740993, InventoryService::roundVnd('9007199254740992.5000'));
+    }
+
+    public function test_e01_e02_chief_loyalty_ledger_tier_merged_login_voucher_guard_and_shared_xlsx_reader(): void
+    {
+        $owner = User::factory()->create(['role' => 'owner', 'branch_id' => RbacService::defaultBranchId(), 'active' => true, 'two_factor_confirmed_at' => now()]);
+        $primaryId = (int) DB::table('customers')->insertGetId([
+            'name' => 'Khách Chính', 'email' => 'chinh@annam.test', 'phone' => '0901112223',
+            'password' => bcrypt('SecretPass123!'), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $mergedId = (int) DB::table('customers')->insertGetId([
+            'name' => 'Khách Phụ', 'email' => 'phu@annam.test', 'phone' => '0901112224',
+            'password' => bcrypt('SecretPass123!'), 'merged_into_id' => $primaryId, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        // 1. Phone-only customer allowed (nullable email/password).
+        $phoneOnlyId = (int) DB::table('customers')->insertGetId([
+            'name' => 'Khách Quầy SĐT', 'phone' => '0908889990', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->assertDatabaseHas('customers', ['id' => $phoneOnlyId, 'email' => null, 'password' => null]);
+
+        // 2. A08 blocks merged customer login.
+        $this->post('/tai-khoan/dang-nhap', ['email' => 'phu@annam.test', 'password' => 'SecretPass123!'])
+            ->assertRedirect();
+        $this->assertGuest('customer');
+
+        // 3. Loyalty reads loyalty_programs, respects loyalty_excluded, never overwrites tier, and keeps ledger == balance on shortfall.
+        DB::table('loyalty_programs')->insert([
+            'name' => 'Chương trình 2027', 'earn_vnd_per_point' => 10000, 'earn_base' => 'net_paid', 'earn_rounding' => 'down',
+            'point_value_vnd' => 100, 'min_redeem_points' => 5, 'max_order_percent' => 50, 'points_valid_months' => 6,
+            'active' => true, 'created_by' => $owner->id, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $catId = (int) DB::table('categories')->insertGetId(['name' => 'Đồ uống', 'code' => 'DRINK', 'slug' => 'do-uong', 'created_at' => now(), 'updated_at' => now()]);
+        $okProd = (int) DB::table('products')->insertGetId(['name' => 'Phin Sữa', 'category_id' => $catId, 'category' => 'Đồ uống', 'price' => 50000, 'available' => true, 'loyalty_excluded' => false, 'created_at' => now(), 'updated_at' => now()]);
+        $exProd = (int) DB::table('products')->insertGetId(['name' => 'Nước đóng chai', 'category_id' => $catId, 'category' => 'Đồ uống', 'price' => 20000, 'available' => true, 'loyalty_excluded' => true, 'created_at' => now(), 'updated_at' => now()]);
+
+        DB::table('customer_loyalty')->insert([
+            'customer_id' => $primaryId, 'points' => 0, 'lifetime_points' => 0, 'tier' => 'custom_vip',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $orderId = (int) DB::table('orders')->insertGetId(['channel' => 'takeaway', 'customer_id' => $primaryId, 'status' => 'completed', 'created_at' => now(), 'updated_at' => now()]);
+        $batchId = (int) DB::table('order_batches')->insertGetId(['order_id' => $orderId, 'request_key' => (string) Str::uuid(), 'receipt_token' => Str::random(32), 'status' => 'confirmed', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('order_items')->insert([
+            ['order_batch_id' => $batchId, 'product_id' => $okProd, 'name_snapshot' => 'Phin Sữa', 'unit_price' => 50000, 'quantity' => 1, 'line_total' => 50000, 'status' => 'served', 'created_at' => now(), 'updated_at' => now()],
+            ['order_batch_id' => $batchId, 'product_id' => $exProd, 'name_snapshot' => 'Nước đóng chai', 'unit_price' => 20000, 'quantity' => 1, 'line_total' => 20000, 'status' => 'served', 'created_at' => now(), 'updated_at' => now()],
+        ]);
+        DB::table('payments')->insert(['order_id' => $orderId, 'user_id' => $owner->id, 'method' => 'cash', 'amount' => 70000, 'request_key' => (string) Str::uuid(), 'status' => 'succeeded', 'created_at' => now(), 'updated_at' => now()]);
+
+        // Eligible = 70000 - 20000 = 50000 / 10000 = 5 points; tier custom_vip must stay intact.
+        $awarded = Loyalty::awardForCompletedOrder($orderId);
+        $this->assertSame(5, $awarded);
+        $this->assertDatabaseHas('customer_loyalty', ['customer_id' => $primaryId, 'points' => 5, 'tier' => 'custom_vip']);
+
+        // Spend 3 points (balance=2), then refund 50000 (wants 5 points) -> caps at 2, ledger == balance == 0.
+        DB::table('customer_loyalty')->where('customer_id', $primaryId)->update(['points' => 2]);
+        DB::table('loyalty_transactions')->insert(['customer_id' => $primaryId, 'kind' => 'redeem', 'points' => -3, 'note' => 'Dùng thử', 'source_key' => 'chief-test-spend', 'created_at' => now(), 'updated_at' => now()]);
+        $refundId = (int) DB::table('refunds')->insertGetId(['order_id' => $orderId, 'user_id' => $owner->id, 'method' => 'cash', 'amount' => 50000, 'revenue_adjustment' => 50000, 'reason' => 'Hoàn tiền', 'request_key' => (string) Str::uuid(), 'created_at' => now(), 'updated_at' => now()]);
+        $reversed = Loyalty::reverseForRefund($refundId, $primaryId, 50000);
+        $this->assertSame(2, $reversed);
+        $this->assertSame(0, (int) DB::table('customer_loyalty')->where('customer_id', $primaryId)->value('points'));
+        $this->assertSame(0, (int) DB::table('loyalty_transactions')->where('customer_id', $primaryId)->sum('points'));
+
+        // 4. Voucher::validateCode checks assigned_customer_id and max_discount.
+        DB::table('marketing_vouchers')->insert([
+            'code' => 'VIPONLY50', 'name' => 'Ưu đãi riêng', 'type' => 'percent', 'value' => 50, 'max_discount' => 20000,
+            'min_order' => 0, 'usage_limit' => 5, 'per_customer_limit' => 1, 'active' => true,
+            'assigned_customer_id' => $primaryId, 'created_by' => $owner->id, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->assertFalse(Voucher::validateCode('VIPONLY50', 100000, null)['ok']);
+        $this->assertFalse(Voucher::validateCode('VIPONLY50', 100000, $phoneOnlyId)['ok']);
+        $okVoucher = Voucher::validateCode('VIPONLY50', 100000, $primaryId);
+        $this->assertTrue($okVoucher['ok']);
+        $this->assertSame(20000, $okVoucher['discount']);
+
+        // 5. Shared XlsxReader reads pure PHP XLSX without extra packages.
+        $tmpXlsx = tempnam(sys_get_temp_dir(), 'chief_xlsx_');
+        $zip = new \ZipArchive();
+        $zip->open($tmpXlsx, \ZipArchive::CREATE | \ZipArchive::OVERWRITE);
+        $zip->addFromString('xl/sharedStrings.xml', '<?xml version="1.0" encoding="UTF-8"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>name</t></si><si><t>Khách XLSX</t></si></sst>');
+        $zip->addFromString('xl/worksheets/sheet1.xml', '<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c></row><row r="2"><c r="A2" t="s"><v>1</v></c></row></sheetData></worksheet>');
+        $zip->close();
+        $matrix = XlsxReader::readMatrix($tmpXlsx);
+        @unlink($tmpXlsx);
+        $this->assertSame([['name'], ['Khách XLSX']], $matrix);
     }
 }

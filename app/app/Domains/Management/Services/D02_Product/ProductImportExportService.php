@@ -4,6 +4,7 @@ namespace App\Domains\Management\Services\D02_Product;
 
 use App\Domains\Shared\AuditService;
 use App\Domains\Shared\IdempotencyService;
+use App\Domains\Shared\XlsxReader;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -488,69 +489,7 @@ final class ProductImportExportService
      */
     private function readXlsxMatrix(string $path): array
     {
-        abort_unless(class_exists(\ZipArchive::class), 422, 'Hệ thống chưa bật ZipArchive để đọc XLSX.');
-        $zip = new \ZipArchive();
-        abort_if($zip->open($path) !== true, 422, 'Tệp XLSX không hợp lệ hoặc bị hỏng.');
-
-        $sharedStrings = [];
-        $sharedXml = $zip->getFromName('xl/sharedStrings.xml');
-        if ($sharedXml !== false) {
-            $sx = @simplexml_load_string($sharedXml);
-            if ($sx !== false) {
-                foreach ($sx->si as $si) {
-                    if (isset($si->t)) {
-                        $sharedStrings[] = (string) $si->t;
-                    } else {
-                        $text = '';
-                        foreach ($si->r as $run) {
-                            $text .= (string) $run->t;
-                        }
-                        $sharedStrings[] = $text;
-                    }
-                }
-            }
-        }
-
-        $sheetXml = $zip->getFromName('xl/worksheets/sheet1.xml');
-        $zip->close();
-        abort_if($sheetXml === false, 422, 'Không tìm thấy sheet dữ liệu trong tệp XLSX.');
-
-        $xml = @simplexml_load_string($sheetXml);
-        abort_if($xml === false, 422, 'Nội dung XLSX không đúng định dạng XML.');
-
-        $matrix = [];
-        if (isset($xml->sheetData->row)) {
-            foreach ($xml->sheetData->row as $row) {
-                $line = [];
-                $nextIdx = 0;
-                foreach ($row->c as $cell) {
-                    $ref = (string) $cell['r'];
-                    $colIdx = $ref !== '' ? $this->colIndexFromRef($ref) : $nextIdx;
-                    $nextIdx = $colIdx + 1;
-                    $type = (string) $cell['t'];
-                    $val = '';
-                    if ($type === 's') {
-                        $idx = (int) $cell->v;
-                        $val = $sharedStrings[$idx] ?? '';
-                    } elseif ($type === 'inlineStr') {
-                        $val = (string) ($cell->is->t ?? '');
-                    } else {
-                        $val = (string) ($cell->v ?? '');
-                    }
-                    $line[$colIdx] = $val;
-                }
-                if ($line !== []) {
-                    $maxIdx = max(array_keys($line));
-                    $filled = [];
-                    for ($i = 0; $i <= $maxIdx; $i++) {
-                        $filled[] = $line[$i] ?? '';
-                    }
-                    $matrix[] = $filled;
-                }
-            }
-        }
-
-        return $matrix;
+        return XlsxReader::readMatrix($path);
     }
 
     /**
@@ -607,16 +546,5 @@ final class ProductImportExportService
         }
 
         return $letter;
-    }
-
-    private function colIndexFromRef(string $ref): int
-    {
-        $letters = preg_replace('/[^A-Z]/', '', strtoupper($ref)) ?? 'A';
-        $idx = 0;
-        for ($i = 0; $i < strlen($letters); $i++) {
-            $idx = $idx * 26 + (ord($letters[$i]) - 64);
-        }
-
-        return max(0, $idx - 1);
     }
 }

@@ -4,6 +4,7 @@ namespace App\Support;
 
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 final class Loyalty
 {
@@ -20,31 +21,76 @@ final class Loyalty
         if ($existing !== null) {
             return (int) $existing;
         }
+
+        $program = self::activeProgram();
+        $vndPerPoint = max(1, (int) ($program->earn_vnd_per_point ?? self::POINTS_PER_VND));
+        $rounding = (string) ($program->earn_rounding ?? 'down');
+        $earnBase = (string) ($program->earn_base ?? 'net_paid');
+        $validMonths = isset($program->points_valid_months) ? (int) $program->points_valid_months : 0;
+
         $summary = OrderLedger::summary($order);
-        $points = intdiv(max(0, $summary['net_paid'] + $summary['deposit']), self::POINTS_PER_VND);
-        if ($points === 0) {
+        $baseAmount = $earnBase === 'subtotal'
+            ? max(0, (int) $summary['subtotal'])
+            : max(0, (int) $summary['net_paid'] + (int) $summary['deposit']);
+
+        if (Schema::hasColumn('products', 'loyalty_excluded')) {
+            $excludedAmount = self::excludedItemsAmount($orderId);
+            if ($excludedAmount > 0) {
+                $baseAmount = max(0, $baseAmount - $excludedAmount);
+            }
+        }
+
+        $points = $rounding === 'nearest'
+            ? intdiv($baseAmount + intdiv($vndPerPoint, 2), $vndPerPoint)
+            : intdiv($baseAmount, $vndPerPoint);
+
+        if ($points <= 0) {
             return 0;
         }
-        DB::transaction(function () use ($order, $points, $sourceKey): void {
+
+        $expiresAt = $validMonths > 0 ? now()->addMonthsNoOverflow($validMonths) : null;
+
+        DB::transaction(function () use ($order, $points, $sourceKey, $expiresAt): void {
             $loyalty = DB::table('customer_loyalty')->where('customer_id', $order->customer_id)->lockForUpdate()->first();
             $current = (int) ($loyalty->points ?? 0);
             $lifetime = (int) ($loyalty->lifetime_points ?? 0) + $points;
-            $tier = $lifetime >= 10000 ? 'gold' : ($lifetime >= 3000 ? 'silver' : 'standard');
+
             if ($loyalty) {
+                // Giữ nguyên tier do E02 TierService quản lý, tuyệt đối không ghi đè cứng.
                 DB::table('customer_loyalty')->where('customer_id', $order->customer_id)->update([
-                    'points' => $current + $points, 'lifetime_points' => $lifetime, 'tier' => $tier, 'updated_at' => now(),
+                    'points' => $current + $points,
+                    'lifetime_points' => $lifetime,
+                    'updated_at' => now(),
                 ]);
             } else {
                 DB::table('customer_loyalty')->insert([
-                    'customer_id' => $order->customer_id, 'points' => $points, 'lifetime_points' => $points,
-                    'tier' => $tier, 'created_at' => now(), 'updated_at' => now(),
+                    'customer_id' => $order->customer_id,
+                    'points' => $points,
+                    'lifetime_points' => $points,
+                    'tier' => 'standard',
+                    'created_at' => now(),
+                    'updated_at' => now(),
                 ]);
             }
-            DB::table('loyalty_transactions')->insert([
-                'customer_id' => $order->customer_id, 'kind' => 'earn', 'points' => $points,
-                'note' => 'Cộng từ đơn #'.$order->id, 'source_key' => $sourceKey,
-                'created_by' => Auth::guard('web')->id(), 'created_at' => now(), 'updated_at' => now(),
-            ]);
+
+            $txPayload = [
+                'customer_id' => $order->customer_id,
+                'kind' => 'earn',
+                'points' => $points,
+                'note' => 'Cộng từ đơn #'.$order->id,
+                'source_key' => $sourceKey,
+                'created_by' => Auth::guard('web')->id(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ];
+            if (Schema::hasColumn('loyalty_transactions', 'order_id')) {
+                $txPayload['order_id'] = $order->id;
+            }
+            if ($expiresAt !== null && Schema::hasColumn('loyalty_transactions', 'expires_at')) {
+                $txPayload['expires_at'] = $expiresAt;
+            }
+
+            DB::table('loyalty_transactions')->insert($txPayload);
             DB::table('orders')->where('id', $order->id)->update(['loyalty_points_awarded' => $points, 'updated_at' => now()]);
         }, 3);
 
@@ -54,31 +100,105 @@ final class Loyalty
     public static function reverseForRefund(int $refundId, int $customerId, int $revenueAdjustment): int
     {
         $sourceKey = 'refund:'.$refundId.':loyalty-reverse';
-        if (DB::table('loyalty_transactions')->where('source_key', $sourceKey)->exists()) {
+        $existingPoints = DB::table('loyalty_transactions')->where('source_key', $sourceKey)->value('points');
+        if ($existingPoints !== null) {
+            return abs((int) $existingPoints);
+        }
+
+        $program = self::activeProgram();
+        $vndPerPoint = max(1, (int) ($program->earn_vnd_per_point ?? self::POINTS_PER_VND));
+        $rounding = (string) ($program->earn_rounding ?? 'down');
+        $rawBase = max(0, $revenueAdjustment);
+
+        $points = $rounding === 'nearest'
+            ? intdiv($rawBase + intdiv($vndPerPoint, 2), $vndPerPoint)
+            : intdiv($rawBase, $vndPerPoint);
+
+        if ($points <= 0) {
             return 0;
         }
-        $points = intdiv(max(0, $revenueAdjustment), self::POINTS_PER_VND);
-        if ($points === 0) {
-            return 0;
-        }
-        DB::transaction(function () use ($customerId, $points, $sourceKey, $refundId): void {
+
+        $refundOrderId = DB::table('refunds')->where('id', $refundId)->value('order_id');
+        $deducted = 0;
+
+        DB::transaction(function () use ($customerId, $points, $sourceKey, $refundId, $refundOrderId, &$deducted): void {
             $loyalty = DB::table('customer_loyalty')->where('customer_id', $customerId)->lockForUpdate()->first();
             if (! $loyalty) {
                 return;
             }
-            $newPoints = max(0, (int) $loyalty->points - $points);
-            $newLifetime = max(0, (int) $loyalty->lifetime_points - $points);
-            $tier = $newLifetime >= 10000 ? 'gold' : ($newLifetime >= 3000 ? 'silver' : 'standard');
+
+            $currentBalance = max(0, (int) $loyalty->points);
+            $deducted = min($points, $currentBalance);
+            $shortfall = $points - $deducted;
+
+            $newPoints = $currentBalance - $deducted;
+            $newLifetime = max(0, (int) $loyalty->lifetime_points - $deducted);
+
+            // Không ghi đè tier và luôn trừ đúng số điểm khớp giữa balance và ledger.
             DB::table('customer_loyalty')->where('customer_id', $customerId)->update([
-                'points' => $newPoints, 'lifetime_points' => $newLifetime, 'tier' => $tier, 'updated_at' => now(),
+                'points' => $newPoints,
+                'lifetime_points' => $newLifetime,
+                'updated_at' => now(),
             ]);
-            DB::table('loyalty_transactions')->insert([
-                'customer_id' => $customerId, 'kind' => 'refund', 'points' => -$points,
-                'note' => 'Trừ khi hoàn tiền lần hoàn #'.$refundId, 'source_key' => $sourceKey,
-                'created_by' => Auth::guard('web')->id(), 'created_at' => now(), 'updated_at' => now(),
-            ]);
+
+            $note = 'Trừ khi hoàn tiền lần hoàn #'.$refundId;
+            if ($shortfall > 0) {
+                $note .= " (thiếu {$shortfall} điểm so với {$points} điểm cần thu hồi)";
+            }
+
+            $txPayload = [
+                'customer_id' => $customerId,
+                'kind' => 'refund',
+                'points' => -$deducted,
+                'note' => mb_substr($note, 0, 255),
+                'source_key' => $sourceKey,
+                'created_by' => Auth::guard('web')->id(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ];
+            if ($refundOrderId !== null && Schema::hasColumn('loyalty_transactions', 'order_id')) {
+                $txPayload['order_id'] = (int) $refundOrderId;
+            }
+
+            DB::table('loyalty_transactions')->insert($txPayload);
         }, 3);
 
-        return $points;
+        return $deducted;
+    }
+
+    private static function activeProgram(): ?object
+    {
+        if (! Schema::hasTable('loyalty_programs')) {
+            return null;
+        }
+
+        $today = now()->toDateString();
+
+        return DB::table('loyalty_programs')
+            ->where('active', true)
+            ->where(fn ($q) => $q->whereNull('starts_on')->orWhere('starts_on', '<=', $today))
+            ->where(fn ($q) => $q->whereNull('ends_on')->orWhere('ends_on', '>=', $today))
+            ->orderByDesc('id')
+            ->first();
+    }
+
+    private static function excludedItemsAmount(int $orderId): int
+    {
+        $rows = DB::table('order_items as oi')
+            ->join('order_batches as ob', 'ob.id', '=', 'oi.order_batch_id')
+            ->join('products as p', 'p.id', '=', 'oi.product_id')
+            ->where('ob.order_id', $orderId)
+            ->where('ob.status', 'confirmed')
+            ->where('oi.status', '!=', 'cancelled')
+            ->where('p.loyalty_excluded', true)
+            ->select(['oi.line_total', 'oi.discount_allocated'])
+            ->get();
+
+        $total = 0;
+        foreach ($rows as $row) {
+            $total += max(0, (int) $row->line_total - (int) ($row->discount_allocated ?? 0));
+        }
+
+        return $total;
     }
 }

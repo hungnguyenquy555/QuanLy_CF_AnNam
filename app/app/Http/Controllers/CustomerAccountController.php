@@ -101,6 +101,17 @@ class CustomerAccountController extends Controller
     {
         $this->lowercaseEmail($request);
         $data = $request->validate(['email' => 'required|email', 'password' => 'required|string'], self::MESSAGES, self::ATTRIBUTES);
+        $customer = DB::table('customers')->where('email', $data['email'])->first(['id', 'password', 'merged_into_id']);
+        if ($customer && $customer->merged_into_id !== null) {
+            return back()->withErrors([
+                'email' => 'Hồ sơ này đã được hợp nhất vào tài khoản chính. Vui lòng đăng nhập bằng tài khoản chính.',
+            ])->onlyInput('email', 'remember', 'next');
+        }
+        if ($customer && $customer->password === null) {
+            return back()->withErrors([
+                'email' => 'Tài khoản chưa thiết lập mật khẩu đăng nhập. Vui lòng dùng Quên mật khẩu để kích hoạt.',
+            ])->onlyInput('email', 'remember', 'next');
+        }
         if (! Auth::guard('customer')->attempt(['email' => $data['email'], 'password' => $data['password']], $request->boolean('remember'))) {
             return back()->withErrors(['email' => 'Email hoặc mật khẩu chưa đúng.'])->onlyInput('email', 'remember', 'next');
         }
@@ -363,6 +374,7 @@ class CustomerAccountController extends Controller
             DB::table('reservations')->where('customer_id', $customer->id)->update(['customer_id' => null, 'name' => $gone, 'phone' => '', 'email' => null, 'note' => null]);
             DB::table('reviews')->where('customer_id', $customer->id)->update(['customer_id' => null, 'author_name' => 'Khách hàng']);
             DB::table('customer_favorites')->where('customer_id', $customer->id)->delete();
+            DB::table('customer_addresses')->where('customer_id', $customer->id)->delete();
             DB::table('customer_password_reset_tokens')->where('email', $customer->email)->delete();
             $this->auditCustomer('customer.deleted', $customer->id);
             $customer->delete();

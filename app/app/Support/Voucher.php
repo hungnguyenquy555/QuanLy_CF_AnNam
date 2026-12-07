@@ -9,9 +9,14 @@ final class Voucher
 {
     public static function calculate(object $voucher, int $subtotal): int
     {
-        $discount = $voucher->type === 'percent'
-            ? (int) round($subtotal * (int) $voucher->value / 100)
-            : (int) $voucher->value;
+        if ($voucher->type === 'percent') {
+            $discount = intdiv(max(0, $subtotal) * max(0, (int) $voucher->value) + 50, 100);
+            if (! empty($voucher->max_discount)) {
+                $discount = min($discount, (int) $voucher->max_discount);
+            }
+        } else {
+            $discount = (int) $voucher->value;
+        }
 
         return min($subtotal, max(0, $discount));
     }
@@ -25,6 +30,16 @@ final class Voucher
         $now = now();
         if (($voucher->starts_at && $now->lt($voucher->starts_at)) || ($voucher->expires_at && $now->gt($voucher->expires_at))) {
             return ['ok' => false, 'message' => 'Mã ưu đãi chưa bắt đầu hoặc đã hết hạn.', 'voucher' => null, 'discount' => 0];
+        }
+        if ($voucher->assigned_customer_id !== null) {
+            if ($customerId === null || (int) $voucher->assigned_customer_id !== $customerId) {
+                return ['ok' => false, 'message' => 'Mã ưu đãi này chỉ áp dụng cho khách hàng được cấp.', 'voucher' => null, 'discount' => 0];
+            }
+        }
+        if ($voucher->assigned_segment_id !== null) {
+            if ($customerId === null || ! DB::table('crm_segment_members')->where('segment_id', (int) $voucher->assigned_segment_id)->where('customer_id', $customerId)->exists()) {
+                return ['ok' => false, 'message' => 'Mã ưu đãi này chỉ áp dụng cho nhóm khách hàng được chỉ định.', 'voucher' => null, 'discount' => 0];
+            }
         }
         if ($subtotal < (int) $voucher->min_order) {
             return ['ok' => false, 'message' => 'Đơn chưa đạt giá trị tối thiểu.', 'voucher' => null, 'discount' => 0];

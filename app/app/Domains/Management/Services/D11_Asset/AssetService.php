@@ -244,9 +244,11 @@ final class AssetService
                 'residual_value' => $payload['residual_value'],
                 'status' => $payload['status'],
                 'note' => $payload['note'] !== '' ? mb_substr($payload['note'], 0, 255) : null,
+                'branch_id' => RbacService::defaultBranchId(),
                 'created_at' => $now,
                 'updated_at' => $now,
             ]);
+            DB::table('business_assets')->where('id', $id)->update(['code' => self::displayCode($id)]);
 
             $voucherId = null;
             if ($payload['payment'] !== 'none') {

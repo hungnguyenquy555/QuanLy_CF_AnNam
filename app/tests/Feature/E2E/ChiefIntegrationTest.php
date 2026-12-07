@@ -232,6 +232,40 @@ class ChiefIntegrationTest extends TestCase
         DB::table('business_debts')->where('id', $debtId)->delete();
     }
 
+    public function test_d11_asset_code_maintenance_links_and_disposal_facts_use_real_columns(): void
+    {
+        $owner = User::factory()->create(['role' => 'owner', 'branch_id' => RbacService::defaultBranchId(), 'active' => true, 'two_factor_confirmed_at' => now()]);
+        $assetId = (int) $this->actingAs($owner)->postJson('/mgmt/d11/assets', [
+            'name' => 'Máy xay Mazzer', 'category' => 'espresso_machine', 'acquired_on' => now()->subMonths(3)->toDateString(),
+            'quantity' => 1, 'cost' => 12000000, 'residual_value' => 0, 'status' => 'in_use', 'payment' => 'none', 'request_key' => (string) Str::uuid(),
+        ])->assertCreated()->json('data.id');
+        $this->assertSame('TS-'.str_pad((string) $assetId, 6, '0', STR_PAD_LEFT), DB::table('business_assets')->where('id', $assetId)->value('code'));
+
+        $schedule = fn () => (int) $this->postJson('/mgmt/d11/assets/'.$assetId.'/maintenances', [
+            'kind' => 'repair', 'scheduled_on' => now()->toDateString(), 'note' => 'Lưỡi xay mòn', 'request_key' => (string) Str::uuid(),
+        ])->assertCreated()->json('data.id');
+        $repairId = $schedule();
+        $this->assertDatabaseHas('asset_maintenances', ['id' => $repairId, 'created_by' => $owner->id, 'issue' => 'Lưỡi xay mòn']);
+        $this->postJson('/mgmt/d11/maintenances/'.$repairId.'/complete', ['completed_on' => now()->toDateString()])->assertOk();
+        $this->postJson('/mgmt/d11/maintenances/'.$repairId.'/cost', ['cost' => 800000, 'method' => 'cash', 'request_key' => (string) Str::uuid()])->assertSuccessful();
+        $voucherId = (int) DB::table('finance_vouchers')->where('source_key', 'd11:maintenance:'.$repairId)->value('id');
+        $this->assertSame($voucherId, (int) DB::table('asset_maintenances')->where('id', $repairId)->value('finance_voucher_id'));
+
+        $cancelId = $schedule();
+        $this->postJson('/mgmt/d11/maintenances/'.$cancelId.'/cancel', ['reason' => 'Đổi nhà sửa'])->assertOk();
+        $this->assertDatabaseHas('asset_maintenances', ['id' => $cancelId, 'status' => 'cancelled', 'cancel_reason' => 'Đổi nhà sửa']);
+
+        $this->postJson('/mgmt/d11/assets/'.$assetId.'/dispose', [
+            'disposed_on' => now()->toDateString(), 'proceeds' => 3000000, 'method' => 'cash', 'reason' => 'Thay máy mới', 'request_key' => (string) Str::uuid(),
+        ])->assertSuccessful();
+        $asset = DB::table('business_assets')->find($assetId);
+        $this->assertSame(['disposed', 3000000, 'Thay máy mới', (int) $owner->id], [$asset->status, (int) $asset->disposal_proceeds, $asset->disposal_reason, (int) $asset->disposed_by]);
+        $this->assertNotNull($asset->disposal_book_value);
+
+        $this->expectException(\Illuminate\Database\QueryException::class);
+        DB::table('business_assets')->where('id', $assetId)->delete();
+    }
+
     public function test_round_vnd_rounds_half_away_from_zero_without_float(): void
     {
         $this->assertSame(12346, InventoryService::roundVnd('12345.5000'));

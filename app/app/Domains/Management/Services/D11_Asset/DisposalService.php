@@ -76,7 +76,15 @@ final class DisposalService
                 AssetService::tagVoucher($voucherId, (string) $asset->name, 'other_income');
             }
 
-            DB::table('business_assets')->where('id', $id)->update(['status' => 'disposed', 'updated_at' => now()]);
+            DB::table('business_assets')->where('id', $id)->update([
+                'status' => 'disposed',
+                'disposed_on' => $disposedOn,
+                'disposal_book_value' => $bookValue,
+                'disposal_proceeds' => $proceeds,
+                'disposal_reason' => mb_substr($reason, 0, 255),
+                'disposed_by' => (int) $actor->id,
+                'updated_at' => now(),
+            ]);
             AuditService::record(
                 action: 'd11.asset_disposed',
                 subjectType: 'business_asset',

@@ -110,7 +110,9 @@ final class MaintenanceService
                 'cost' => 0,
                 'status' => 'scheduled',
                 'note' => $note !== '' ? mb_substr($note, 0, 255) : null,
+                'issue' => $kind === 'repair' && $note !== '' ? mb_substr($note, 0, 255) : null,
                 'performed_by' => $assignee,
+                'created_by' => (int) $actor->id,
                 'created_at' => $now,
                 'updated_at' => $now,
             ]);
@@ -192,6 +194,7 @@ final class MaintenanceService
                 'status' => 'scheduled',
                 'note' => $record->note,
                 'performed_by' => $record->performed_by,
+                'created_by' => (int) $actor->id,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
@@ -220,7 +223,7 @@ final class MaintenanceService
             abort_unless($record !== null, 404, 'Không tìm thấy lịch bảo trì / sửa chữa.');
             abort_unless($record->status === 'scheduled', 409, 'Chỉ hủy được công việc chưa hoàn thành.');
 
-            DB::table('asset_maintenances')->where('id', $id)->update(['status' => 'cancelled', 'updated_at' => now()]);
+            DB::table('asset_maintenances')->where('id', $id)->update(['status' => 'cancelled', 'cancel_reason' => mb_substr($reason, 0, 255), 'updated_at' => now()]);
             AuditService::record(
                 action: 'd11.maintenance_cancelled',
                 subjectType: 'asset_maintenance',
@@ -275,6 +278,7 @@ final class MaintenanceService
                     (int) $actor->id,
                 );
                 AssetService::tagVoucher($voucherId, (string) $asset->name, 'maintenance');
+                DB::table('asset_maintenances')->where('id', $id)->update(['finance_voucher_id' => $voucherId]);
             }
 
             AuditService::record(

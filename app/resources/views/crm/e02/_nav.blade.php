@@ -1,0 +1,5 @@
+<ul class="nav nav-pills mb-3 gap-1">
+    <li class="nav-item"><a class="nav-link {{ request()->routeIs('e02.index') ? 'active' : '' }}" href="{{ route('e02.index') }}">Tổng quan thành viên &amp; điểm</a></li>
+    <li class="nav-item"><a class="nav-link" href="{{ route('e02.index') }}#hang-thanh-vien">Hạng thành viên</a></li>
+    <li class="nav-item"><a class="nav-link" href="{{ route('e02.index') }}#danh-sach-thanh-vien">Danh sách thành viên</a></li>
+</ul>

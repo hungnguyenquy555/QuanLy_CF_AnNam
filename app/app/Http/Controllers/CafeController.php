@@ -55,13 +55,13 @@ class CafeController extends Controller
     {
         $data = $request->validate(['email' => 'required|email', 'password' => 'required|string']);
         if (! Auth::validate($data)) {
-            $this->auditFor(null, 'auth.login_failed', Auth::getLastAttempted()?->id ?? 0, ['email' => mb_substr($data['email'], 0, 120), 'ip' => $request->ip()]);
+            $this->auditFor(null, 'auth.login_failed', Auth::getLastAttempted()?->id ?? 0, ['email' => mb_substr($data['email'], 0, 120)] + $this->signInSource($request));
 
             return back()->withErrors(['email' => 'Email hoặc mật khẩu chưa đúng.'])->onlyInput('email');
         }
         $user = Auth::getLastAttempted();
         if (! $user->active) {
-            $this->auditFor(null, 'auth.login_blocked', $user->id, ['ip' => $request->ip()]);
+            $this->auditFor(null, 'auth.login_blocked', $user->id, $this->signInSource($request));
 
             return back()->withErrors(['email' => 'Tài khoản đã bị khóa. Hãy liên hệ chủ quán.'])->onlyInput('email');
         }
@@ -72,7 +72,7 @@ class CafeController extends Controller
                 RateLimiter::hit('staff-verify-link:'.$user->id, 600);
                 $sent = StaffEmailVerification::send($user);
             }
-            $this->auditFor(null, 'auth.login_unverified_email', $user->id, ['ip' => $request->ip()]);
+            $this->auditFor(null, 'auth.login_unverified_email', $user->id, $this->signInSource($request));
 
             return back()->withErrors(['email' => 'Email của bạn chưa được xác thực. '.($sent ? 'Đã gửi link xác thực đến '.TwoFactorEmail::masked($user->email).'. Bấm vào link trong email rồi đăng nhập lại.' : 'Mở email xác thực đã gửi trước đó (kiểm tra cả Thư rác), hoặc nhờ chủ quán gửi lại.')])->onlyInput('email');
         }
@@ -84,7 +84,7 @@ class CafeController extends Controller
         }
         Auth::login($user);
         $request->session()->regenerate();
-        $this->audit('auth.login', 'user', $user->id, ['two_factor' => false, 'ip' => $request->ip()]);
+        $this->recordSignIn($request, $user->id, ['two_factor' => false]);
 
         return redirect()->intended(StaffRoles::home($user->role));
     }

@@ -14,7 +14,11 @@ $need = 'pdo_sqlite','sqlite3','mbstring','openssl','fileinfo','bcmath','curl' |
 $iniDir = Join-Path $PSScriptRoot '.php-ini'
 New-Item -ItemType Directory -Force -Path $iniDir | Out-Null
 $ext = Join-Path (Split-Path -Parent $php) 'ext'
-$lines = @()
+# Khong lo phien ban PHP, nhan anh chup tu dien thoai (toi da 10 MB), giu san ma da bien dich de mo trang nhanh hon.
+$lines = @('expose_php=Off', 'upload_max_filesize=12M', 'post_max_size=16M')
+$opcache = Join-Path $ext 'php_opcache.dll'
+if (($loaded -notcontains 'zend opcache') -and (Test-Path -LiteralPath $opcache)) { $lines += "zend_extension=`"$opcache`"" }
+$lines += 'opcache.enable=1', 'opcache.revalidate_freq=0'
 if ($need.Count -gt 0) { $lines += "extension_dir=`"$ext`""; $need | ForEach-Object { $lines += "extension=$_" } }
 Set-Content -LiteralPath (Join-Path $iniDir 'an-nam.ini') -Value $lines -Encoding Ascii
 $env:PHP_INI_SCAN_DIR = $iniDir
@@ -25,6 +29,12 @@ Set-Location -LiteralPath $app
 if (-not (Test-Path -LiteralPath (Join-Path $app 'public\storage'))) { & $php artisan storage:link --no-interaction | Out-Null }
 Write-Host ''
 Write-Host 'An Nam Cafe dang chay tai http://127.0.0.1:8001/login'
-Write-Host 'Tai khoan thu: owner@annam.test / thungan@annam.test / phache@annam.test - mat khau MatKhauThu-2026'
 Write-Host 'Dong cua so nay de tat may chu.'
-& $php artisan serve --host=0.0.0.0 --port=8001
+# Bo hen gio: tu sao luu, tu ngat ca, ap dung cong thuc den gio. Chay trong cua so nay va tat cung web.
+$log = Join-Path $app 'storage\logs\hen-gio.log'
+$scheduler = Start-Process -FilePath $php -ArgumentList 'artisan', 'schedule:work' -WorkingDirectory $app -NoNewWindow -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.loi"
+try {
+    & $php artisan serve --host=0.0.0.0 --port=8001
+} finally {
+    if (-not $scheduler.HasExited) { Stop-Process -Id $scheduler.Id -Force -ErrorAction SilentlyContinue }
+}

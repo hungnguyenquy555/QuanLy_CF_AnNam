@@ -131,6 +131,18 @@
 | `cms_banners`, `cms_pages`, `cms_page_versions`, `site_posts`, `site_photos` | Banner, trang tĩnh draft/published, bài viết/sự kiện/FAQ/chính sách, thư viện ảnh | `E07` | `A01`, `A02`, `A09` |
 | `seo_redirects`, `analytics_events` | Redirect 301/302 chống vòng lặp, sự kiện phân tích tuân thủ cookie consent | `E08` | `A01`–`A09` |
 
+### Chỉ mục tốc độ (`2026_12_23_200000_add_speed_indexes`)
+
+| Bảng | Chỉ mục |
+|---|---|
+| `orders` | `(status, completed_at)`, `(created_at)` |
+| `order_batches` | `(order_id, status)` |
+| `order_items` | `(order_batch_id, status)`, `(product_id, status)` |
+| `payments` | `(order_id, status)`, `(status, created_at)`, `(cash_shift_id)` |
+| `stock_movements` | `(ingredient_id, created_at)`, `(order_item_id)` |
+| `audit_logs` | `(subject_type, subject_id)` |
+| `cash_movements` | `(cash_shift_id)` |
+
 ---
 
 ## 3. Chữ ký hàm dùng chung trong `App\Domains\Shared`

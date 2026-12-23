@@ -90,6 +90,8 @@
                             </button>
                             <ul class="dropdown-menu dropdown-menu-end">
                                 <li><h6 class="dropdown-header">{{ $currentUser->email }}</h6></li>
+                                <li><a class="dropdown-item" href="{{ route('f01.profile') }}"><i class="bi bi-person-badge me-2"></i>Hồ sơ của tôi</a></li>
+                                <li><a class="dropdown-item" href="{{ route('f01.sessions') }}"><i class="bi bi-phone me-2"></i>Thiết bị đang đăng nhập</a></li>
                                 <li><a class="dropdown-item" href="{{ route('account.password') }}"><i class="bi bi-key me-2"></i>Đổi mật khẩu</a></li>
                                 <li><a class="dropdown-item" href="{{ route('account.two-factor') }}"><i class="bi bi-shield-lock me-2"></i>Xác thực 2 lớp</a></li>
                                 <li><hr class="dropdown-divider"></li>

@@ -231,14 +231,14 @@ class TwoFactorController extends Controller
             return redirect()->route('login')->withErrors(['email' => 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.']);
         }
         if (! $this->acceptEmailCode($request, $user, $data['code']) && ! $this->acceptSecondFactor($user, $data['code'])) {
-            $this->auditFor($user->id, 'auth.two_factor_failed', $user->id);
+            $this->auditFor($user->id, 'auth.two_factor_failed', $user->id, $this->signInSource($request));
 
             return back()->withErrors(['code' => 'Mã xác thực không đúng hoặc đã được dùng.']);
         }
         $request->session()->forget(['two_factor.pending', 'two_factor.email_code', 'two_factor.email_sent_at']);
         Auth::login($user);
         $request->session()->regenerate();
-        $this->audit('auth.login', 'user', $user->id, ['two_factor' => true]);
+        $this->recordSignIn($request, $user->id, ['two_factor' => true]);
 
         return redirect()->intended(StaffRoles::home($user->role));
     }

@@ -21,4 +21,11 @@ if (-not (Get-NetTCPConnection -LocalPort 3307 -State Listen -ErrorAction Silent
 Set-Location -LiteralPath $app
 if (-not (Test-Path -LiteralPath (Join-Path $app 'public\storage'))) { & $php artisan storage:link --no-interaction | Out-Null }
 Write-Host "An Nam Cafe is starting at http://127.0.0.1:$Port/login"
-& $php artisan serve --host=0.0.0.0 --port=$Port
+# Bo hen gio: tu sao luu, tu ngat ca, ap dung cong thuc den gio. Chay trong cua so nay va tat cung web.
+$log = Join-Path $app 'storage\logs\hen-gio.log'
+$scheduler = Start-Process -FilePath $php -ArgumentList 'artisan', 'schedule:work' -WorkingDirectory $app -NoNewWindow -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.loi"
+try {
+    & $php artisan serve --host=0.0.0.0 --port=$Port
+} finally {
+    if (-not $scheduler.HasExited) { Stop-Process -Id $scheduler.Id -Force -ErrorAction SilentlyContinue }
+}

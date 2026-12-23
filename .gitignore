@@ -15,3 +15,6 @@ Thumbs.db
 .DS_Store
 *(1)*
 /_tep_trung/
+
+# Tao lai moi lan chay chay-web.ps1, chua duong dan PHP cua tung may
+/.php-ini/

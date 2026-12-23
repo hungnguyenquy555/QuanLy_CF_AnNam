@@ -36,13 +36,17 @@ return [
     | key: base64 of 32 random bytes (php artisan cafe:backup-key). Backups are
     | encrypted with it. disk: a filesystem disk outside this computer that
     | receives a copy, e.g. "offsite" (a synced cloud folder or USB drive set by
-    | CAFE_BACKUP_OFFSITE_PATH) or "s3".
+    | CAFE_BACKUP_OFFSITE_PATH) or "s3". "php artisan cafe:backup-setup <folder>"
+    | fills in both. path: the backup folder on this computer. mysqldump: full
+    | path of that program, only needed for MySQL when it is not found by itself.
     |
     */
 
     'backup' => [
         'key' => env('CAFE_BACKUP_KEY'),
         'disk' => env('CAFE_BACKUP_DISK'),
+        'path' => env('CAFE_BACKUP_PATH', storage_path('app/private/backups')),
+        'mysqldump' => env('MYSQLDUMP_BINARY'),
     ],
 
 ];

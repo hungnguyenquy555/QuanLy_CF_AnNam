@@ -8,6 +8,7 @@ use App\Support\DashboardStats;
 use App\Support\OrderLedger;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -110,36 +111,65 @@ class MoneyAndBackupFixesTest extends TestCase
         $key = random_bytes(32);
         config(['cafe.backup.key' => 'base64:'.base64_encode($key), 'cafe.backup.disk' => 'offsite']);
         Storage::fake('offsite');
-        $dump = "CREATE TABLE orders (id int);\nINSERT INTO orders VALUES (1);\n";
+        $directory = $this->temporaryFolder();
+        // Longer than two encryption blocks, so the block boundaries are covered too.
+        $dump = "CREATE TABLE orders (id int);\n".str_repeat("INSERT INTO orders VALUES (1);\n", 80000);
+        file_put_contents($directory.'/dump.sql', $dump);
 
-        $sealed = BackupVault::encrypt($dump, BackupVault::key());
-        $this->assertStringNotContainsString('INSERT INTO', $sealed);
-        $this->assertSame($dump, BackupVault::decrypt($sealed, $key));
-        $this->expectExceptionOnDecryptWithWrongKey($sealed);
-
-        $directory = storage_path('framework/testing/backups');
-        @mkdir($directory, 0777, true);
         foreach (['20261201', '20261202', '20261203'] as $day) {
-            file_put_contents($directory.'/an-nam-'.$day.'-000000-aaaaaa.sql.gz.enc', $sealed);
-            BackupVault::ship($directory.'/an-nam-'.$day.'-000000-aaaaaa.sql.gz.enc', $key);
+            BackupVault::encryptFile($directory.'/dump.sql', $directory.'/an-nam-'.$day.'-000000-aaaaaa.zip.enc', (string) BackupVault::key());
+            BackupVault::ship($directory.'/an-nam-'.$day.'-000000-aaaaaa.zip.enc');
         }
-        Storage::disk('offsite')->assertExists('an-nam-20261203-000000-aaaaaa.sql.gz.enc');
+        $sealed = (string) Storage::disk('offsite')->get('an-nam-20261203-000000-aaaaaa.zip.enc');
+        $this->assertStringNotContainsString('INSERT INTO', $sealed);
         $this->assertSame(1, BackupVault::pruneRemote(2));
-        Storage::disk('offsite')->assertMissing('an-nam-20261201-000000-aaaaaa.sql.gz.enc');
+        Storage::disk('offsite')->assertMissing('an-nam-20261201-000000-aaaaaa.zip.enc');
 
         $out = $directory.'/restored.sql';
-        $this->artisan('cafe:backup-decrypt', ['file' => $directory.'/an-nam-20261203-000000-aaaaaa.sql.gz.enc', '--out' => $out])->assertSuccessful();
+        $this->artisan('cafe:backup-decrypt', ['file' => $directory.'/an-nam-20261203-000000-aaaaaa.zip.enc', '--out' => $out])->assertSuccessful();
         $this->assertSame($dump, file_get_contents($out));
-        array_map('unlink', glob($directory.'/*'));
+
+        $lastBlock = 5 + 8 + 2 * (20 + 1048576);
+        $this->assertDecryptFails($sealed, random_bytes(32));
+        $this->assertDecryptFails(substr($sealed, 0, $lastBlock), $key);
+        $this->assertDecryptFails(substr($sealed, 0, -1), $key);
     }
 
-    private function expectExceptionOnDecryptWithWrongKey(string $sealed): void
+    public function test_backups_in_the_first_encrypted_format_still_open(): void
     {
+        $key = random_bytes(32);
+        $iv = random_bytes(12);
+        $cipher = openssl_encrypt((string) gzencode('CREATE TABLE orders (id int);'), 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag, 'ANBK1');
+        $directory = $this->temporaryFolder();
+        file_put_contents($directory.'/an-nam-20261201-000000-aaaaaa.sql.gz.enc', 'ANBK1'.$iv.$tag.$cipher);
+
+        BackupVault::decryptFile($directory.'/an-nam-20261201-000000-aaaaaa.sql.gz.enc', $directory.'/restored.sql', $key);
+
+        $this->assertSame('CREATE TABLE orders (id int);', file_get_contents($directory.'/restored.sql'));
+    }
+
+    /**
+     * A folder of its own for every test run, since several test runs may share this computer.
+     */
+    private function temporaryFolder(): string
+    {
+        $directory = storage_path('framework/testing/backups-'.bin2hex(random_bytes(4)));
+        File::ensureDirectoryExists($directory);
+        $this->beforeApplicationDestroyed(fn () => File::deleteDirectory($directory));
+
+        return $directory;
+    }
+
+    private function assertDecryptFails(string $sealed, string $key): void
+    {
+        $directory = $this->temporaryFolder();
+        file_put_contents($directory.'/hong.enc', $sealed);
         try {
-            BackupVault::decrypt($sealed, random_bytes(32));
-            $this->fail('Giải mã bằng khóa sai phải báo lỗi.');
+            BackupVault::decryptFile($directory.'/hong.enc', $directory.'/hong.sql', $key);
+            $this->fail('Khóa sai hoặc tệp bị cắt phải báo lỗi.');
         } catch (\RuntimeException $exception) {
             $this->assertStringContainsString('Sai khóa', $exception->getMessage());
+            $this->assertFileDoesNotExist($directory.'/hong.sql');
         }
     }
 }

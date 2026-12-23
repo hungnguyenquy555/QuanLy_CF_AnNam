@@ -2,15 +2,17 @@
 
 namespace App\Http\Controllers;
 
+use App\Domains\System\Services\F07_SecurityBackup\BackupService;
 use App\Support\BackupVault;
+use App\Support\SchedulerHeartbeat;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
-use Symfony\Component\Process\Process;
 use Illuminate\View\View;
+use Symfony\Component\Process\Process;
+use Throwable;
 
 class SystemController extends Controller
 {
@@ -39,14 +41,12 @@ class SystemController extends Controller
         $insights = DB::table('ai_insights as a')->join('users as u', 'u.id', '=', 'a.created_by')
             ->select('a.*', 'u.name as creator_name')->orderByDesc('a.id')->limit(20)->get();
 
-        $backupDir = storage_path('app/private/backups');
-        $backups = collect(is_dir($backupDir) ? glob($backupDir.DIRECTORY_SEPARATOR.'an-nam-*') ?: [] : [])
-            ->sortDesc()->take(30)->map(fn (string $path) => [
-                'name' => basename($path),
-                'size' => is_file($path) ? filesize($path) : 0,
-                'mtime' => is_file($path) ? filemtime($path) : null,
-                'encrypted' => str_ends_with($path, '.gz.enc'),
-            ])->values();
+        $backups = BackupVault::localFiles()->reverse()->take(30)->map(fn (string $path): array => [
+            'name' => basename($path),
+            'size' => (int) filesize($path),
+            'mtime' => (int) filemtime($path),
+            'encrypted' => BackupVault::isEncrypted($path),
+        ])->values();
 
         return view('admin.system', [
             'branches' => $branches,
@@ -58,7 +58,31 @@ class SystemController extends Controller
             'backups' => $backups,
             'permissionCatalog' => self::PERMISSIONS,
             'backupConfigured' => BackupVault::key() !== null && BackupVault::disk() !== null,
+            'schedulerIsAlive' => SchedulerHeartbeat::isAlive(),
+            'schedulerLastBeat' => SchedulerHeartbeat::lastBeat(),
         ]);
+    }
+
+    /**
+     * Back up right now, e.g. before a big change (F07.12).
+     */
+    public function backup(BackupService $backups): RedirectResponse
+    {
+        $this->role(['owner']);
+        $page = redirect()->to(route('admin.system').'#tab=sao-luu');
+        try {
+            $result = $backups->run(30);
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return $page->withErrors('Chưa sao lưu được: '.$exception->getMessage());
+        }
+        $this->audit('system.backup_created', 'system', 0, ['file' => basename($result['path']), 'offsite' => $result['offsite'] !== null]);
+        if ($result['offsite_error'] !== null) {
+            return $page->withErrors('Đã sao lưu trên máy này nhưng chưa gửi được bản sao ra ngoài máy: '.$result['offsite_error']);
+        }
+
+        return $page->with('success', 'Đã sao lưu và mở thử thành công'.($result['offsite'] === null ? '. Bản này mới chỉ nằm trên máy quán.' : ', bản mã hóa đã nằm ngoài máy quán.'));
     }
 
     public function savePermissions(Request $request): RedirectResponse
@@ -179,7 +203,7 @@ class SystemController extends Controller
                             'updated_at' => now(),
                         ]);
                     }
-                } catch (\Throwable) {
+                } catch (Throwable) {
                     // OCR is optional; the document remains available for manual review.
                 }
             }

@@ -389,7 +389,7 @@ a.chip { text-decoration: none; }
 .table-responsive:has(.dropdown-menu.show) { overflow: visible; }
 
 /* Page tabs */
-.page-tabs { display: flex; gap: .25rem; border-bottom: 1px solid var(--line); margin-bottom: 1.1rem; flex-wrap: nowrap; overflow-x: auto; }
+.page-tabs { display: flex; gap: .25rem; border-bottom: 1px solid var(--line); margin-bottom: 1.1rem; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; }
 .page-tabs .nav-link { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--ink-muted); font-weight: 600; font-size: .9rem; padding: .6rem .9rem; margin-bottom: -1px; white-space: nowrap; }
 .page-tabs .nav-link:hover { color: var(--ink); }
 .page-tabs .nav-link.active { color: var(--brand); border-bottom-color: var(--brand); background: none !important; }

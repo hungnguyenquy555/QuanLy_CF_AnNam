@@ -4,8 +4,8 @@
 
 ## Chạy trên máy hiện tại
 
-1. Mở PowerShell và chạy D:\\QuanLy_CF_AnNam\\scripts\\start-local.ps1.
-2. Mở http://127.0.0.1:8000/login.
+1. Mở PowerShell và chạy D:\\QuanLy_CF_AnNam\\chay-web.ps1 (dữ liệu SQLite, không cần MySQL). Cửa sổ này chạy cả web lẫn bộ hẹn giờ (tự sao lưu, tự ngắt ca), nên hãy để nó mở suốt giờ bán.
+2. Mở http://127.0.0.1:8001/login.
 3. Thông tin đăng nhập chủ quán lần đầu nằm ở C:\\Users\\ADMIN\\.cache\\an-nam-tooling\\first-login.txt. Đổi mật khẩu tại mục **Đổi mật khẩu** sau khi đăng nhập.
 4. Vào **Quản trị** để thêm bàn và menu thật, sau đó tải mã QR từng bàn.
 5. Mở **Vận hành** trên máy quầy và máy pha chế. Khách quét QR bằng điện thoại để gửi món.
@@ -14,7 +14,7 @@
 
 Chạy `php artisan db:seed --class=DemoCafeSeeder` trong thư mục `app` để tạo 2 bàn mẫu và 8 món minh họa. Chạy lại lệnh này không tạo bản trùng. Trong **Quản trị → Bàn & mã QR**, chọn **Mở menu** ở “Bàn Mẫu 01” hoặc “Bàn Mẫu 02” để trải nghiệm các màn hình menu, giỏ hàng và theo dõi món. Đơn mẫu vẫn xuất hiện ở **Vận hành** để thử quy trình, nhưng không tính vào chỉ số doanh thu và đơn hoàn tất hôm nay của quán. QR của bàn mẫu chỉ thấy món mẫu; QR của bàn thật chỉ thấy món thật. Không in mã QR của bàn mẫu để phục vụ khách.
 
-Ứng dụng đang dùng MySQL cục bộ ở 127.0.0.1:3307; cấu hình đăng nhập DB nằm trong app/.env. Script khởi động MySQL và Laravel ở chế độ local. Để điện thoại truy cập được khi thử trong mạng quán, cần cấu hình địa chỉ LAN/domain và HTTPS phù hợp; QR tạo từ địa chỉ của trang quản trị đang mở. Không in QR trỏ tới 127.0.0.1 để dán tại bàn.
+Muốn chạy bằng MySQL cục bộ (127.0.0.1:3307), dùng scripts/start-local.ps1 và mở http://127.0.0.1:8000/login; cấu hình đăng nhập DB nằm trong app/.env. Để điện thoại truy cập được khi thử trong mạng quán, cần cấu hình địa chỉ LAN/domain và HTTPS phù hợp; QR tạo từ địa chỉ của trang quản trị đang mở. Không in QR trỏ tới 127.0.0.1 để dán tại bàn.
 
 ## Công nghệ và cấu trúc
 
@@ -27,12 +27,25 @@ Chạy `php artisan db:seed --class=DemoCafeSeeder` trong thư mục `app` để
 
 Chạy kiểm thử bằng php artisan test trong thư mục app sau khi PHP có extension pdo_sqlite. Nếu chuyển sang máy khác, cài PHP/Composer/MySQL, chạy composer install, tạo app/.env từ app/.env.example, điền MySQL, chạy php artisan key:generate và php artisan migrate. Tạo tài khoản chủ đầu tiên bằng lệnh php artisan cafe:create-owner sau khi đặt hai biến môi trường tiến trình AN_NAM_OWNER_EMAIL và AN_NAM_OWNER_PASSWORD (mật khẩu từ 12 ký tự).
 
-## Sao lưu ra ngoài máy (bắt buộc trước khi vận hành)
+## Sao lưu và khôi phục
 
-1. Chạy `php artisan cafe:backup-key` trong thư mục `app`, dán kết quả vào `CAFE_BACKUP_KEY` trong `app/.env`. Lưu thêm khóa này ở nơi khác (trình quản lý mật khẩu); mất khóa thì không khôi phục được.
-2. Đặt `CAFE_BACKUP_DISK=offsite` và `CAFE_BACKUP_OFFSITE_PATH` trỏ tới thư mục đồng bộ Google Drive/OneDrive hoặc ổ USB (không nằm cùng ổ đĩa với ứng dụng).
-3. `php artisan cafe:backup` sẽ mã hóa bản dump (AES-256-GCM), ghi sang ổ ngoài, đọc lại và giải mã thử. Lệnh báo lỗi nếu chưa cấu hình hai biến trên. Lịch tự chạy 02:30 mỗi ngày, giữ 30 bản ở cả hai nơi.
-4. Khôi phục: `php artisan cafe:backup-decrypt <tệp .sql.gz.enc>` rồi nạp tệp `.sql` vào MySQL. Nên diễn tập khôi phục trên máy thử định kỳ.
+Khi web đang chạy, hệ thống tự sao lưu lúc 02:30 mỗi ngày; máy tắt lúc đó thì sao lưu bù sau khi mở lại. Mỗi bản là một tệp `an-nam-<ngày>-<giờ>-….zip` trong `app/storage/app/private/backups`, gồm toàn bộ dữ liệu, ảnh món và giấy tờ đã tải lên. Máy giữ 30 bản gần nhất. Xem tình trạng và bấm **Sao lưu ngay** ở **Quản trị → Hệ thống → Sao lưu**.
+
+### Cất bản sao ngoài máy (bắt buộc trước khi vận hành)
+
+1. Cắm USB, hoặc cài Google Drive cho máy tính. Không chọn thư mục thường trên ổ C hay D: hỏng ổ cứng là mất cả hai.
+2. Mở PowerShell tại thư mục `app`, chạy `php artisan cafe:backup-setup "E:\SaoLuuAnNam"` (đổi thành thư mục bạn chọn). Lệnh tạo khóa mã hóa, ghi cấu hình vào `app/.env` rồi sao lưu ngay một bản.
+3. Tắt rồi mở lại web để bộ hẹn giờ dùng nơi cất mới.
+4. Chép dòng `CAFE_BACKUP_KEY` trong `app/.env` vào một nơi khác máy này, ví dụ trình quản lý mật khẩu. Mất khóa là không mở được bản sao lưu.
+
+### Kiểm tra và khôi phục (chạy trong thư mục `app`)
+
+- `php artisan cafe:restore --check`: mở thử bản mới nhất, không đụng tới dữ liệu.
+- `php artisan cafe:restore`: đưa dữ liệu về bản mới nhất. Thêm đường dẫn tệp để chọn bản khác. Lệnh hỏi lại trước khi làm và cất dữ liệu hiện tại thành một bản sao lưu, nên có thể quay lại. Xong thì mọi người phải đăng nhập lại.
+- Khôi phục sang máy mới: cài đặt như mục **Công nghệ và cấu trúc**, đặt `CAFE_BACKUP_KEY` cũ vào `app/.env`, rồi chạy `php artisan cafe:restore "<tệp .zip.enc>"`. Nếu máy mới có `APP_KEY` khác, lệnh in ra khóa cũ cần đặt.
+- Bản sao lưu cũ dạng `.sql.gz.enc`: giải mã bằng `php artisan cafe:backup-decrypt <tệp>`.
+
+Khi chạy bằng MySQL, sao lưu dùng `mysqldump` (đặt `MYSQLDUMP_BINARY` trong `app/.env` nếu máy không tìm thấy lệnh này). `cafe:restore` chỉ thay được dữ liệu SQLite; với MySQL, giải nén bản sao lưu rồi nạp tệp `database.sql` vào một cơ sở dữ liệu trống.
 
 ## Quy tắc đang áp dụng
 
@@ -46,6 +59,6 @@ Chạy kiểm thử bằng php artisan test trong thư mục app sau khi PHP có
 ## Còn cần làm trước khi vận hành thật
 
 - Nhập bàn, menu, giá và nhân viên thật; xác nhận quy tắc nhiều điện thoại cùng bàn và thanh toán.
-- Bổ sung size/topping, hủy hoặc đổi món sau xác nhận, hoàn tiền, kiểm kho/công thức, ca/két, báo cáo đối chiếu, máy in và sao lưu/khôi phục theo SRS.
-- Kiểm tra trên điện thoại, máy quầy, màn hình pha chế và mạng thật của quán. Cấu hình domain, HTTPS, APP_DEBUG=false, sao lưu DB và quản lý mật khẩu trước khi mở cho khách.
+- Bổ sung size/topping, hủy hoặc đổi món sau xác nhận, hoàn tiền, kiểm kho/công thức, ca/két, báo cáo đối chiếu, máy in theo SRS.
+- Kiểm tra trên điện thoại, máy quầy, màn hình pha chế và mạng thật của quán. Cấu hình domain, HTTPS, nơi cất bản sao lưu ngoài máy và quản lý mật khẩu trước khi mở cho khách. Giữ APP_DEBUG=false trên máy chạy thật.
 - Xác minh nghĩa vụ hóa đơn và chứng từ thực tế trước khi sử dụng cho giao dịch thật.

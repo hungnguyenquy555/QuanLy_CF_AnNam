@@ -19,3 +19,9 @@ Danh sách việc đã biết nhưng chưa làm. Mỗi mục ghi nguồn, phạm
 - **D12:** toàn bộ `docs/contract-requests/D12.md`, gồm ngưỡng cảnh báo, bố cục, KPI, giờ chốt ngày, chi phí theo cơ sở và số khách mang đi.
 - **D13.45:** lịch gửi báo cáo tự động, gồm bảng `report_schedules`, `report_delivery_logs`, hàng đợi và mailer.
 - **D09:** cọc đặt bàn bằng chuyển khoản (C07) chưa vào sổ; chưa có `cash_movements.kind` và `finance_voucher_id`.
+
+## Đăng nhập và sao lưu (ghi 2026-12-23)
+- **F01.09, F01.12:** nối `LoginAttemptService` vào `/login` để khóa tạm theo tài khoản khi sai nhiều lần. Làm trước khi web mở ra internet.
+- **F01.04:** trang đăng nhập chưa có link tới `f01.password.forgot`; chỉ hiện khi quán đã có hộp thư gửi mã.
+- **F07.13:** chuyển "Sao lưu ngay" sang chạy nền khi dữ liệu lớn (177 MB mất khoảng 19 giây trong một lượt mở trang).
+- **F07.17:** `cafe:restore` chưa thay được dữ liệu MySQL.

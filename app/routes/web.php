@@ -241,6 +241,7 @@ Route::middleware(['auth:web', EnsureOwnerTwoFactor::class])->prefix('admin')->g
     Route::get('/system', [SystemController::class, 'index'])->name('admin.system');
     Route::post('/system/notifications/{id}/read', [SystemController::class, 'readNotification'])->whereNumber('id')->name('admin.system.notifications.read');
     Route::post('/system/permissions', [SystemController::class, 'savePermissions'])->name('admin.system.permissions');
+    Route::post('/system/backup', [SystemController::class, 'backup'])->middleware('throttle:5,1')->name('admin.system.backup');
     Route::post('/system/branches', [SystemController::class, 'branch'])->name('admin.system.branches');
     Route::post('/system/notifications', [SystemController::class, 'notify'])->name('admin.system.notifications');
     Route::post('/system/integrations', [SystemController::class, 'integration'])->name('admin.system.integrations');

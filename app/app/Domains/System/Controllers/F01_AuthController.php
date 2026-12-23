@@ -8,6 +8,8 @@ use App\Domains\System\Services\F01_Auth\AccountSecurityService;
 use App\Domains\System\Services\F01_Auth\PasswordSecurityService;
 use App\Domains\System\Services\F01_Auth\SessionAndDeviceService;
 use App\Models\User;
+use App\Support\StaffEmailVerification;
+use App\Support\TwoFactorEmail;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -165,12 +167,18 @@ class F01_AuthController extends DomainController
             $request->file('avatar'),
             $data['current_password'] ?? null
         );
-
-        if ($request->expectsJson()) {
-            return response()->json(['message' => 'Đã cập nhật hồ sơ tài khoản.', 'changed' => array_keys($changes)]);
+        $message = 'Đã cập nhật hồ sơ tài khoản.';
+        if (isset($changes['email'])) {
+            $message .= StaffEmailVerification::send($user)
+                ? ' Đã gửi link xác thực đến '.TwoFactorEmail::masked($user->email).'. Hãy bấm link đó trước lần đăng nhập sau.'
+                : ' Email mới chưa được xác thực vì quán chưa có hộp thư gửi mã.';
         }
 
-        return redirect()->route('f01.profile')->with('success', 'Đã cập nhật hồ sơ tài khoản.');
+        if ($request->expectsJson()) {
+            return response()->json(['message' => $message, 'changed' => array_keys($changes)]);
+        }
+
+        return redirect()->route('f01.profile')->with('success', $message);
     }
 
     /**
@@ -301,6 +309,7 @@ class F01_AuthController extends DomainController
             'accounts' => $this->accountSecurity->listManagedUsers($user, $filters),
             'filters' => $filters,
             'roleLabels' => RbacService::SYSTEM_ROLES,
+            'isOwner' => RbacService::hasAnyRole(['owner'], $user),
             'canManageSecurity' => true,
         ]);
     }
@@ -318,7 +327,7 @@ class F01_AuthController extends DomainController
         ], self::MESSAGES, self::ATTRIBUTES);
 
         $revoked = $this->accountSecurity->lockUserAccount($id, $data['reason'], $actor);
-        $message = "Đã khóa tài khoản và thu hồi {$revoked} phiên đăng nhập đang hoạt động.";
+        $message = 'Đã khóa tài khoản và đăng xuất khỏi mọi thiết bị.';
 
         if ($request->expectsJson()) {
             return response()->json(['message' => $message, 'revoked' => $revoked]);
@@ -361,7 +370,7 @@ class F01_AuthController extends DomainController
             'reason' => ['nullable', 'string', 'max:255'],
         ], self::MESSAGES, self::ATTRIBUTES);
 
-        $target = DB::table('users')->where('id', $id)->first();
+        $target = DB::table('users')->where('id', $id)->whereNull('deleted_at')->first();
         abort_unless($target !== null, 404, 'Không tìm thấy tài khoản.');
         abort_if((int) $target->id === (int) $actor->id, 422, 'Hãy dùng trang Phiên đăng nhập để đăng xuất thiết bị của chính bạn.');
         $this->accountSecurity->guardManageableTarget($target, $actor);

@@ -29,8 +29,8 @@ class SessionAndDeviceService
             ->get(['id', 'user_id', 'ip_address', 'user_agent', 'last_activity'])
             ->map(function (object $row) use ($currentSessionId, $lifetimeSeconds): object {
                 $parsed = DeviceAgentParser::parse($row->user_agent);
-                $lastActivityAt = Carbon::createFromTimestamp((int) $row->last_activity);
-                $expiresAt = Carbon::createFromTimestamp((int) $row->last_activity + $lifetimeSeconds);
+                $lastActivityAt = Carbon::createFromTimestamp((int) $row->last_activity, config('app.timezone'));
+                $expiresAt = Carbon::createFromTimestamp((int) $row->last_activity + $lifetimeSeconds, config('app.timezone'));
                 $isExpired = $expiresAt->isPast();
                 $isCurrent = $currentSessionId !== null && hash_equals($currentSessionId, (string) $row->id);
 

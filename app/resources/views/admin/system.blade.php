@@ -81,8 +81,62 @@
     </div>
 
     <div class="tab-pane fade" id="sao-luu">
-        <div class="alert {{ $backupConfigured ? 'alert-success' : 'alert-warning' }}">{{ $backupConfigured ? 'Đã cấu hình khóa mã hóa và ổ sao lưu ngoài máy.' : 'Chưa cấu hình đầy đủ CAFE_BACKUP_KEY và CAFE_BACKUP_DISK.' }}</div>
-        <div class="card"><div class="card-header"><h2 class="h6 mb-0">Bản sao lưu gần đây</h2></div><div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th class="ps-3">Tệp</th><th>Kích thước</th><th>Mã hóa</th><th>Thời gian</th></tr></thead><tbody>@foreach($backups as $backup)<tr><td class="ps-3"><code>{{ $backup['name'] }}</code></td><td>{{ number_format((int) $backup['size']) }} bytes</td><td>{{ $backup['encrypted'] ? 'Có' : 'Không' }}</td><td>{{ $backup['mtime'] ? \Carbon\Carbon::createFromTimestamp($backup['mtime'])->format('d/m/Y H:i') : '—' }}</td></tr>@endforeach</tbody></table></div></div>
+        @php
+            $backupTime = fn (int $timestamp) => \Carbon\Carbon::createFromTimestamp($timestamp, config('app.timezone'));
+            $latestBackup = $backups->first();
+            $backedUpToday = $latestBackup !== null && $backupTime($latestBackup['mtime'])->isToday();
+        @endphp
+        <div class="stat-strip">
+            <div class="stat">
+                <span class="stat-label">Bản sao lưu mới nhất</span>
+                <span class="stat-value {{ $backedUpToday ? 'text-success' : 'text-danger' }}">{{ $latestBackup ? $backupTime($latestBackup['mtime'])->format('H:i d/m') : 'Chưa có' }}</span>
+                <span class="stat-note">{{ $backedUpToday ? 'Đã sao lưu hôm nay' : 'Hôm nay chưa sao lưu' }}</span>
+            </div>
+            <div class="stat">
+                <span class="stat-label">Bản sao ngoài máy quán</span>
+                <span class="stat-value {{ $backupConfigured ? 'text-success' : 'text-danger' }}">{{ $backupConfigured ? 'Đã chọn nơi cất' : 'Chưa có' }}</span>
+                <span class="stat-note">{{ $backupConfigured ? 'Mỗi bản được mã hóa trước khi gửi' : 'Hỏng ổ cứng là mất cả bản sao lưu' }}</span>
+            </div>
+            <div class="stat">
+                <span class="stat-label">Bộ hẹn giờ</span>
+                <span class="stat-value {{ $schedulerIsAlive ? 'text-success' : 'text-danger' }}">{{ $schedulerIsAlive ? 'Đang chạy' : 'Không chạy' }}</span>
+                <span class="stat-note">{{ $schedulerLastBeat ? 'Lần cuối '.$schedulerLastBeat->format('H:i d/m') : 'Tự sao lưu, tự ngắt ca sẽ không diễn ra' }}</span>
+            </div>
+        </div>
+        @unless($schedulerIsAlive)
+            <div class="alert alert-warning"><i class="bi bi-alarm me-2"></i>Bộ hẹn giờ không chạy nên quán sẽ không tự sao lưu và không tự ngắt ca. Nếu vừa mở web, chờ 1 phút rồi tải lại trang này. Vẫn báo như vậy thì tắt cửa sổ đang chạy web và mở lại bằng tệp <code>chay-web.ps1</code>.</div>
+        @endunless
+        @unless($backupConfigured)
+            <div class="alert alert-warning">
+                <div class="fw-semibold mb-1"><i class="bi bi-hdd-network me-2"></i>Chưa có bản sao ngoài máy quán</div>
+                Cắm USB, hoặc cài Google Drive cho máy tính. Sau đó mở terminal tại thư mục <code>app</code> và chạy lệnh dưới đây, đổi đường dẫn thành thư mục bạn chọn. Từ lần đó, mỗi bản sao lưu được mã hóa và gửi sang thư mục này.
+                <div class="mt-2"><code>php artisan cafe:backup-setup "E:\SaoLuuAnNam"</code></div>
+            </div>
+        @endunless
+        <div class="card">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <h2 class="h6 mb-0">Bản sao lưu trên máy này</h2>
+                <form method="post" action="{{ route('admin.system.backup') }}">@csrf
+                    <button class="btn btn-sm btn-primary"><i class="bi bi-cloud-arrow-down me-1"></i>Sao lưu ngay</button>
+                </form>
+            </div>
+            <div class="table-responsive"><table class="table align-middle mb-0">
+                <thead><tr><th class="ps-3">Thời gian</th><th>Tệp</th><th class="text-end">Kích thước</th><th class="pe-3">Mã hóa</th></tr></thead>
+                <tbody>
+                @forelse($backups as $backup)
+                    <tr>
+                        <td class="ps-3 text-nowrap">{{ $backupTime($backup['mtime'])->format('H:i d/m/Y') }}</td>
+                        <td><code>{{ $backup['name'] }}</code></td>
+                        <td class="text-end text-nowrap">{{ number_format($backup['size'] / 1048576, 1, ',', '.') }} MB</td>
+                        <td class="pe-3">{{ $backup['encrypted'] ? 'Có' : 'Không' }}</td>
+                    </tr>
+                @empty
+                    <tr><td colspan="4" class="ps-3 text-muted">Chưa có bản nào. Bấm "Sao lưu ngay" để tạo bản đầu tiên.</td></tr>
+                @endforelse
+                </tbody>
+            </table></div>
+            <div class="card-footer small text-muted">Mỗi bản gồm toàn bộ dữ liệu, ảnh món và giấy tờ đã tải lên. Hệ thống tự sao lưu lúc 02:30, máy tắt lúc đó thì sao lưu bù khi mở lại, và giữ 30 bản gần nhất. Để khôi phục, chạy <code>php artisan cafe:restore</code> tại thư mục <code>app</code>.</div>
+        </div>
     </div>
 
     <div class="tab-pane fade" id="ai">
@@ -94,4 +148,12 @@
         </form></div></div></div><div class="col-lg-7"><div class="card"><div class="card-header"><h2 class="h6 mb-0">Tóm tắt gần đây</h2></div><div class="table-responsive"><table class="table align-middle mb-0"><tbody>@foreach($insights as $insight)<tr><td class="ps-3"><strong>{{ $insight->kind }}</strong><div class="small text-muted">{{ $insight->creator_name }} · {{ \Carbon\Carbon::parse($insight->created_at)->format('d/m H:i') }}</div><div class="mt-1">{{ $insight->output }}</div></td></tr>@endforeach</tbody></table></div></div></div></div>
     </div>
 </div>
+<script>
+    // Links and the backup button open a tab by its name, e.g. #tab=sao-luu. The name alone would match the tab's own
+    // id, and the browser would scroll past the result message at the top of the page.
+    document.addEventListener('DOMContentLoaded', () => {
+        const tab = [...document.querySelectorAll('[data-bs-toggle="pill"]')].find((button) => button.dataset.bsTarget === location.hash.replace('#tab=', '#'));
+        if (tab) tab.click();
+    });
+</script>
 @endsection

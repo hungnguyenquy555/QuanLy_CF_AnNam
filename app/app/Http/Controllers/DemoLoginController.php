@@ -43,7 +43,7 @@ class DemoLoginController extends Controller
 
         Auth::login($user);
         $request->session()->regenerate();
-        $this->audit('auth.login', 'user', $user->id, ['demo' => true, 'ip' => $request->ip()]);
+        $this->recordSignIn($request, $user->id, ['demo' => true]);
 
         return redirect(StaffRoles::home($role));
     }

@@ -22,6 +22,7 @@ class AccountSecurityService
         'auth.login',
         'auth.login_failed',
         'auth.login_blocked',
+        'auth.login_unverified_email',
         'auth.logout',
         'auth.two_factor_failed',
         'auth.recovery_code_used',
@@ -43,6 +44,7 @@ class AccountSecurityService
         'auth.login' => 'Đăng nhập thành công',
         'auth.login_failed' => 'Đăng nhập thất bại',
         'auth.login_blocked' => 'Đăng nhập bị chặn (tài khoản khóa)',
+        'auth.login_unverified_email' => 'Đăng nhập bị chặn (email chưa xác thực)',
         'auth.logout' => 'Đăng xuất',
         'auth.two_factor_failed' => 'Xác thực 2 lớp thất bại',
         'auth.recovery_code_used' => 'Dùng mã khôi phục 2FA',
@@ -66,6 +68,7 @@ class AccountSecurityService
 
     /**
      * Update user profile (name, phone, email, avatar) with re-authentication when sensitive fields change (F01.11).
+     * A new email counts as unverified: the old address proved nothing about it.
      *
      * @param  array{name: string, email: string, phone?: string|null}  $data
      * @return array<string, array{from: mixed, to: mixed}>
@@ -113,14 +116,15 @@ class AccountSecurityService
 
         $diff = AuditService::diff($before, $after);
 
-        DB::transaction(function () use ($user, $after, $diff): void {
+        $verification = isset($diff['email']) ? ['email_verified_at' => null, 'remember_token' => null] : [];
+        DB::transaction(function () use ($user, $after, $diff, $verification): void {
             DB::table('users')->where('id', $user->id)->update([
                 'name' => $after['name'],
                 'email' => $after['email'],
                 'phone' => $after['phone'],
                 'avatar_path' => $after['avatar_path'],
                 'updated_at' => now(),
-            ]);
+            ] + $verification);
 
             $employee = DB::table('employees')->where('user_id', $user->id)->first();
             if ($employee) {
@@ -203,7 +207,8 @@ class AccountSecurityService
         }
 
         if (! empty($filters['ip'])) {
-            $query->where('al.ip_address', 'like', '%'.trim((string) $filters['ip']).'%');
+            $ip = '%'.trim((string) $filters['ip']).'%';
+            $query->where(fn ($q) => $q->where('al.ip_address', 'like', $ip)->orWhere('al.details->ip', 'like', $ip));
         }
 
         if (! empty($filters['from'])) {
@@ -236,6 +241,7 @@ class AccountSecurityService
             $details = json_decode((string) ($row->details ?? '{}'), true);
             $details = is_array($details) ? $details : [];
             $row->details_array = $details;
+            $row->ip_address ??= $details['ip'] ?? null;
             $row->action_label = self::ACTION_LABELS[$row->action] ?? $row->action;
             $row->device_label = $details['device'] ?? 'Không rõ thiết bị';
 
@@ -255,6 +261,7 @@ class AccountSecurityService
     {
         $sessionCounts = DB::table('sessions')
             ->whereNotNull('user_id')
+            ->where('last_activity', '>=', now()->subMinutes((int) config('session.lifetime', 120))->timestamp)
             ->groupBy('user_id')
             ->selectRaw('user_id, COUNT(*) as session_count')
             ->pluck('session_count', 'user_id');
@@ -274,6 +281,7 @@ class AccountSecurityService
                 'u.two_factor_confirmed_at',
                 'b.name as branch_name',
             ])
+            ->whereNull('u.deleted_at')
             ->orderBy('u.id');
 
         if (! RbacService::hasAnyRole(['owner'], $actor)) {
@@ -318,7 +326,7 @@ class AccountSecurityService
     public function lockUserAccount(int $targetUserId, string $reason, User $actor): int
     {
         return DB::transaction(function () use ($targetUserId, $reason, $actor): int {
-            $target = DB::table('users')->where('id', $targetUserId)->lockForUpdate()->first();
+            $target = DB::table('users')->where('id', $targetUserId)->whereNull('deleted_at')->lockForUpdate()->first();
             abort_unless($target !== null, 404, 'Không tìm thấy tài khoản.');
             abort_if((int) $target->id === (int) $actor->id, 422, 'Không thể tự khóa tài khoản đang đăng nhập.');
 
@@ -367,7 +375,7 @@ class AccountSecurityService
     public function unlockUserAccount(int $targetUserId, string $reason, User $actor): void
     {
         DB::transaction(function () use ($targetUserId, $reason, $actor): void {
-            $target = DB::table('users')->where('id', $targetUserId)->lockForUpdate()->first();
+            $target = DB::table('users')->where('id', $targetUserId)->whereNull('deleted_at')->lockForUpdate()->first();
             abort_unless($target !== null, 404, 'Không tìm thấy tài khoản.');
 
             $this->guardManageableTarget($target, $actor);

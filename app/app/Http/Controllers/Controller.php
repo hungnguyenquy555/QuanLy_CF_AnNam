@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Domains\System\Services\F01_Auth\DeviceAgentParser;
+use App\Support\StaffRoles;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
@@ -10,8 +13,9 @@ abstract class Controller
     protected function permission(string $permission): void
     {
         $user = Auth::user();
-        abort_unless($user && (\App\Support\StaffRoles::allowed($user->role, $permission)), 403, 'Tài khoản không có quyền thao tác này.');
+        abort_unless($user && (StaffRoles::allowed($user->role, $permission)), 403, 'Tài khoản không có quyền thao tác này.');
     }
+
     /**
      * Stop the request unless the signed-in user holds one of the allowed roles.
      *
@@ -49,6 +53,27 @@ abstract class Controller
             'subject_id' => $subjectUserId, 'details' => json_encode($details, JSON_UNESCAPED_UNICODE),
             'created_at' => now(), 'updated_at' => now(),
         ]);
+    }
+
+    /**
+     * Note a successful staff sign-in, shown in the sign-in history and as the account's last sign-in.
+     *
+     * @param  array<string, mixed>  $details
+     */
+    protected function recordSignIn(Request $request, int $userId, array $details = []): void
+    {
+        DB::table('users')->where('id', $userId)->update(['last_login_at' => now()]);
+        $this->audit('auth.login', 'user', $userId, $details + $this->signInSource($request));
+    }
+
+    /**
+     * Where a sign-in attempt came from.
+     *
+     * @return array{ip: ?string, device: string}
+     */
+    protected function signInSource(Request $request): array
+    {
+        return ['ip' => $request->ip(), 'device' => DeviceAgentParser::parse($request->userAgent())['device_label']];
     }
 
     /**

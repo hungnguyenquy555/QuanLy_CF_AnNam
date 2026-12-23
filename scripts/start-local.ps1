@@ -19,5 +19,6 @@ if (-not (Get-NetTCPConnection -LocalPort 3307 -State Listen -ErrorAction Silent
     throw 'MySQL did not start on port 3307.'
 }
 Set-Location -LiteralPath $app
+if (-not (Test-Path -LiteralPath (Join-Path $app 'public\storage'))) { & $php artisan storage:link --no-interaction | Out-Null }
 Write-Host "An Nam Cafe is starting at http://127.0.0.1:$Port/login"
-& $php artisan serve --host=127.0.0.1 --port=$Port
+& $php artisan serve --host=0.0.0.0 --port=$Port

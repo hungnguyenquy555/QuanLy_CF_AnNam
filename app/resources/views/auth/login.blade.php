@@ -73,14 +73,14 @@
                     <label class="form-label" for="login-email">Email</label>
                     <div class="login-field">
                         <i class="bi bi-envelope"></i>
-                        <input type="email" class="form-control" id="login-email" name="email" value="{{ old('email') }}" autocomplete="username" placeholder="ban@annam.vn" required @if(! $demoAccounts) autofocus @endif>
+                        <input type="email" class="form-control" id="login-email" name="email" value="{{ old('email') }}" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="ban@annam.vn" required @if(! $demoAccounts) autofocus @endif>
                     </div>
                 </div>
                 <div class="mb-4">
                     <label class="form-label" for="login-password">Mật khẩu</label>
                     <div class="login-field">
                         <i class="bi bi-lock"></i>
-                        <input type="password" class="form-control" id="login-password" name="password" autocomplete="current-password" placeholder="Nhập mật khẩu" required>
+                        <input type="password" class="form-control" id="login-password" name="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Nhập mật khẩu" required>
                         <button type="button" class="login-eye" data-toggle-password aria-label="Hiện mật khẩu" aria-pressed="false"><i class="bi bi-eye"></i></button>
                     </div>
                 </div>

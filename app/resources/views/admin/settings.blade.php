@@ -47,6 +47,31 @@
                     <label class="form-label" for="kds_warn_minutes">Cảnh báo món chờ pha quá (phút)</label>
                     <input class="form-control" id="kds_warn_minutes" name="kds_warn_minutes" type="number" min="1" max="120" value="{{ old('kds_warn_minutes', $settings['kds_warn_minutes']) }}" required>
                 </div>
+                <hr>
+                <div class="fw-semibold mb-2"><i class="bi bi-person-badge me-1"></i>Thẻ thành viên trả phí</div>
+                <div class="row g-2 mb-3">
+                    <div class="col-4"><label class="form-label small" for="member_card_price">Giá thẻ (₫)</label><input class="form-control" id="member_card_price" name="member_card_price" type="number" min="0" value="{{ old('member_card_price', $settings['member_card_price']) }}" required></div>
+                    <div class="col-4"><label class="form-label small" for="member_card_days">Hiệu lực (ngày)</label><input class="form-control" id="member_card_days" name="member_card_days" type="number" min="1" max="3650" value="{{ old('member_card_days', $settings['member_card_days']) }}" required></div>
+                    <div class="col-4"><label class="form-label small" for="member_card_daily_discount">Giảm mỗi ngày (₫)</label><input class="form-control" id="member_card_daily_discount" name="member_card_daily_discount" type="number" min="0" value="{{ old('member_card_daily_discount', $settings['member_card_daily_discount']) }}" required></div>
+                </div>
+                <div class="fw-semibold mb-2"><i class="bi bi-qr-code-scan me-1"></i>Chấm công bằng mã QR</div>
+                <div class="mb-2">
+                    <label class="form-label small" for="attendance_qr_seconds">Mã QR đổi sau (giây)</label>
+                    <input class="form-control" id="attendance_qr_seconds" name="attendance_qr_seconds" type="number" min="15" max="600" value="{{ old('attendance_qr_seconds', $settings['attendance_qr_seconds']) }}" required>
+                </div>
+                <div>
+                    <label class="form-label small" for="attendance_allowed_ips">Chỉ nhận báo danh từ mạng quán (IP)</label>
+                    <input class="form-control" id="attendance_allowed_ips" name="attendance_allowed_ips" maxlength="300" placeholder="Ví dụ: 192.168.1." value="{{ old('attendance_allowed_ips', $settings['attendance_allowed_ips']) }}">
+                    <div class="form-text">Để trống thì không kiểm tra mạng. Ghi đầu dải IP Wi-Fi quán (kết thúc bằng dấu chấm), nhiều dải cách nhau dấu phẩy.</div>
+                </div>
+                <hr>
+                <div class="fw-semibold mb-2"><i class="bi bi-envelope-check me-1"></i>Xác thực email nhân viên</div>
+                <input type="hidden" name="require_staff_email_verification" value="0">
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" role="switch" id="require_staff_email_verification" name="require_staff_email_verification" value="1" @checked(old('require_staff_email_verification', $settings['require_staff_email_verification']) === '1')>
+                    <label class="form-check-label" for="require_staff_email_verification">Thu ngân và pha chế phải xác thực email trước khi đăng nhập</label>
+                </div>
+                <div class="form-text">Chỉ có hiệu lực khi đã có <a href="#mailbox">hộp thư gửi mã</a>. Nhân viên chưa xác thực sẽ nhận link qua email khi đăng nhập.</div>
             </div>
         </div>
     </div>
@@ -136,6 +161,103 @@
 
 <div class="mt-4"><button class="btn btn-primary"><i class="bi bi-check-lg me-1"></i> Lưu cấu hình</button></div>
 </form>
+
+<div class="card mt-4" id="mailbox">
+    <div class="card-header d-flex justify-content-between align-items-center gap-2">
+        <h2 class="h6 mb-0"><i class="bi bi-envelope-at me-2"></i>Hộp thư gửi mã (Gmail của quán)</h2>
+        @if($mailbox['ready'])
+            <span class="badge bg-success-subtle text-success-emphasis"><i class="bi bi-check-circle me-1"></i>Đang gửi được email</span>
+        @else
+            <span class="badge bg-warning-subtle text-warning-emphasis"><i class="bi bi-exclamation-triangle me-1"></i>Chưa gửi được email</span>
+        @endif
+    </div>
+    <div class="card-body">
+        <p class="small text-muted mb-3">Máy chủ dùng <strong>một hộp Gmail của quán</strong> để gửi mã đăng nhập 2 lớp và link xác thực email cho nhân viên. Người nhận là email riêng của từng người, không cần là Gmail này. Miễn phí, không cần đăng ký brandname.</p>
+        @if($mailbox['address'])
+            <div class="alert alert-success small py-2 mb-3"><i class="bi bi-envelope-check me-1"></i>Đang gửi từ <strong>{{ $mailbox['address'] }}</strong>. Mật khẩu ứng dụng của Gmail này đã lưu (mã hóa, không hiển thị lại). Muốn đổi sang Gmail khác thì nhập lại cả 3 ô bên dưới.</div>
+        @elseif($mailbox['ready'])
+            <div class="small mb-3">Đang dùng hộp thư cấu hình trên máy chủ (<strong>{{ $mailbox['serverFrom'] }}</strong>).</div>
+        @endif
+        <div class="row g-4">
+            <div class="col-lg-7">
+                <form method="post" action="{{ route('admin.settings.mailbox') }}" autocomplete="off">@csrf
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold" for="mail_address"><span class="badge text-bg-secondary me-1">1</span>Gmail của quán dùng để GỬI thư</label>
+                        <input class="form-control" id="mail_address" name="mail_address" type="email" placeholder="annamcafe@gmail.com" value="{{ old('mail_address', $mailbox['address']) }}" required>
+                        <div class="form-text">Hộp thư mà quán sở hữu. Thư mã xác thực sẽ hiện người gửi là địa chỉ này.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold" for="mail_app_password"><span class="badge text-bg-secondary me-1">2</span>Mật khẩu ứng dụng của Gmail <span class="text-primary" data-mail-owner>{{ old('mail_address', $mailbox['address']) ?: 'ở ô 1' }}</span></label>
+                        <div class="input-group">
+                            <input class="form-control" id="mail_app_password" name="mail_app_password" type="password" autocomplete="new-password" data-lpignore="true" placeholder="abcd efgh ijkl mnop" aria-describedby="mail_app_password_help" required>
+                            <button class="btn btn-outline-secondary" type="button" data-show-secret="mail_app_password" aria-label="Hiện mật khẩu ô 2"><i class="bi bi-eye"></i></button>
+                        </div>
+                        <div class="form-text" id="mail_app_password_help">
+                            16 chữ cái do <strong>Google</strong> tạo cho đúng Gmail ở ô 1. Người giữ Gmail đó đăng nhập <strong data-mail-owner>{{ old('mail_address', $mailbox['address']) ?: 'Gmail ở ô 1' }}</strong> rồi mở
+                            <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">myaccount.google.com/apppasswords</a> để tạo.
+                            <br><i class="bi bi-x-circle text-danger"></i> Không phải mật khẩu đăng nhập Gmail. <i class="bi bi-x-circle text-danger ms-1"></i> Không phải mật khẩu An Nam Café. <i class="bi bi-x-circle text-danger ms-1"></i> Không phải của Gmail người nhận.
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold" for="mailbox_current_password"><span class="badge text-bg-secondary me-1">3</span>Mật khẩu đăng nhập An Nam Café của bạn</label>
+                        <div class="input-group">
+                            <input class="form-control" id="mailbox_current_password" name="mailbox_current_password" type="password" autocomplete="new-password" data-lpignore="true" required>
+                            <button class="btn btn-outline-secondary" type="button" data-show-secret="mailbox_current_password" aria-label="Hiện mật khẩu ô 3"><i class="bi bi-eye"></i></button>
+                        </div>
+                        <div class="form-text">Mật khẩu bạn dùng để đăng nhập trang này bằng <strong>{{ auth()->user()->email }}</strong>, để xác nhận đúng chủ quán đang đổi cấu hình.</div>
+                    </div>
+                    <button class="btn btn-primary"><i class="bi bi-save me-1"></i>Lưu và gửi thư thử đến {{ auth()->user()->email }}</button>
+                </form>
+                <details class="small mt-3">
+                    <summary class="fw-semibold">Cách tạo mật khẩu ứng dụng (làm trên Gmail ở ô 1)</summary>
+                    <ol class="mt-2 mb-0 ps-3">
+                        <li>Trên điện thoại hoặc máy tính, đăng nhập Google bằng <strong data-mail-owner>{{ old('mail_address', $mailbox['address']) ?: 'Gmail ở ô 1' }}</strong> (đúng Gmail của quán, không phải Gmail cá nhân khác).</li>
+                        <li>Vào <a href="https://myaccount.google.com/security" target="_blank" rel="noopener noreferrer">Tài khoản Google › Bảo mật</a>, bật <strong>Xác minh 2 bước</strong> nếu chưa bật. Google chỉ cho tạo mật khẩu ứng dụng khi đã bật bước này.</li>
+                        <li>Mở <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">myaccount.google.com/apppasswords</a>, đặt tên "An Nam Café", bấm <strong>Tạo</strong>.</li>
+                        <li>Google hiện 16 chữ cái trong khung vàng: chép và dán vào ô 2. Khoảng trắng giữa các nhóm không sao, hệ thống tự bỏ.</li>
+                        <li>Mật khẩu này chỉ hiện một lần. Nếu quên, xóa nó trên trang Google rồi tạo cái mới.</li>
+                    </ol>
+                </details>
+            </div>
+            <div class="col-lg-5">
+                <div class="border rounded-3 p-3 small mb-3 bg-body-tertiary">
+                    <div class="fw-semibold mb-2">Thư đi như thế nào?</div>
+                    <div class="d-flex align-items-center flex-wrap gap-2">
+                        <span class="badge text-bg-light border text-wrap text-start">Gửi từ<br><strong data-mail-owner>{{ old('mail_address', $mailbox['address']) ?: 'Gmail ở ô 1' }}</strong></span>
+                        <i class="bi bi-arrow-right"></i>
+                        <span class="badge text-bg-light border text-wrap text-start">Đến<br><strong>email của từng nhân viên / chủ quán</strong></span>
+                    </div>
+                    <div class="text-muted mt-2">Chỉ Gmail gửi cần mật khẩu ứng dụng. Người nhận dùng email nào cũng được (Gmail, Yahoo, Outlook…).</div>
+                </div>
+                <form method="post" action="{{ route('admin.settings.mailbox.test') }}">@csrf
+                    <label class="form-label small fw-semibold" for="test_email">Gửi thư thử đến (người nhận)</label>
+                    <div class="input-group">
+                        <input class="form-control" id="test_email" name="test_email" type="email" value="{{ old('test_email') }}" placeholder="email nhân viên" required>
+                        <button class="btn btn-outline-primary" @disabled(! $mailbox['ready'])>Gửi thử</button>
+                    </div>
+                    <div class="form-text">Chỉ cần địa chỉ người nhận, không cần mật khẩu của email này.@unless($mailbox['ready']) Lưu Gmail gửi ở bên trái trước thì nút mới bấm được.@endunless</div>
+                </form>
+                @if($mailbox['address'])
+                    <form method="post" action="{{ route('admin.settings.mailbox.clear') }}" class="mt-3" onsubmit="return confirm('Xóa Gmail gửi mã đã lưu? Sau đó máy chủ không gửi được mã qua email nữa cho tới khi lưu lại.')">@csrf
+                        <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash me-1"></i>Xóa hộp thư đã lưu</button>
+                    </form>
+                @endif
+            </div>
+        </div>
+        <script>
+            document.querySelectorAll('[data-show-secret]').forEach((button) => button.addEventListener('click', () => {
+                const field = document.getElementById(button.dataset.showSecret);
+                const show = field.type === 'password';
+                field.type = show ? 'text' : 'password';
+                button.querySelector('i').className = show ? 'bi bi-eye-slash' : 'bi bi-eye';
+            }));
+            document.getElementById('mail_address')?.addEventListener('input', (event) => {
+                const value = event.target.value.trim();
+                document.querySelectorAll('[data-mail-owner]').forEach((node) => { node.textContent = value || 'Gmail ở ô 1'; });
+            });
+        </script>
+    </div>
+</div>
 @push('head')
 <script>
 document.addEventListener('DOMContentLoaded', () => {

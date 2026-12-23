@@ -2,16 +2,17 @@
 
 namespace App\Providers;
 
+use App\Support\ShopMailbox;
 use App\Support\ShopSettings;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\Paginator;
-use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Support\Facades\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
@@ -36,6 +37,8 @@ class AppServiceProvider extends ServiceProvider
         Carbon::setLocale('vi');
         CarbonImmutable::setLocale('vi');
         $this->configureRateLimiting();
+        // The owner can set the shop's sending Gmail on the settings page instead of editing the server's .env file.
+        ShopMailbox::apply();
         View::composer('*', function ($view): void {
             $view->with('shop', ShopSettings::all());
             if (Auth::guard('web')->check()) {

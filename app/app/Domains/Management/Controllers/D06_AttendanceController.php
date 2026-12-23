@@ -3,6 +3,7 @@
 namespace App\Domains\Management\Controllers;
 
 use App\Domains\Management\Services\D05_Employee\EmployeeProfileService;
+use App\Domains\Management\Services\D06_Attendance\AttendanceQrService;
 use App\Domains\Management\Services\D06_Attendance\AttendanceService;
 use App\Domains\Management\Services\D06_Attendance\WorkScheduleService;
 use App\Domains\Shared\DomainController;
@@ -12,6 +13,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -24,6 +26,7 @@ class D06_AttendanceController extends DomainController
     public function __construct(
         private readonly WorkScheduleService $schedules,
         private readonly AttendanceService $attendance,
+        private readonly AttendanceQrService $qr,
     ) {}
 
     /**
@@ -841,6 +844,115 @@ class D06_AttendanceController extends DomainController
         }, $export['filename'], [
             'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
+    }
+
+    /**
+     * Màn hình quầy hiện mã QR chấm công tự đổi; mỗi lần tải cũng tự đóng các ca đã hết giờ.
+     */
+    public function qrBoard(): View
+    {
+        $this->requireActiveUser();
+        $this->requireRoles(['owner', 'manager', 'cashier']);
+        $this->attendance->autoCloseEndedShifts();
+
+        $today = DB::table('attendance_records as a')->join('users as u', 'u.id', '=', 'a.user_id')
+            ->where('a.work_date', now()->toDateString())->orderByDesc('a.check_in_at')
+            ->get(['a.id', 'a.check_in_at', 'a.check_out_at', 'a.status', 'u.name']);
+
+        return view('admin.d06.qr-board', [
+            'qr' => $this->qr->current(),
+            'seconds' => $this->qr->seconds(),
+            'today' => $today,
+            'statuses' => AttendanceService::ATTENDANCE_STATUSES,
+        ]);
+    }
+
+    /**
+     * Điện thoại nhân viên mở sau khi quét mã ở quầy: kiểm tra mã và mạng, rồi tự gửi lệnh báo danh.
+     */
+    public function scan(Request $request, string $token): View
+    {
+        $actor = $this->requireActiveUser();
+        $open = $this->openRecordFor((int) $actor->id);
+
+        return view('admin.d06.scan', [
+            'token' => $token,
+            'valid' => $this->qr->isValid($token),
+            'networkOk' => $this->qr->isAllowedNetwork($request->ip()),
+            'open' => $open,
+            'requestKey' => (string) Str::uuid(),
+        ]);
+    }
+
+    /**
+     * Báo danh bằng mã QR: vào ca cho chính nhân viên đang đăng nhập (không ra ca, để quét lại không làm mất phiên).
+     */
+    public function scanCheckIn(Request $request): RedirectResponse
+    {
+        $actor = $this->requireActiveUser();
+        $data = $request->validate([
+            'token' => ['required', 'string', 'max:64'],
+            'request_key' => ['required', 'string', 'max:100'],
+        ]);
+        abort_unless($this->qr->isValid($data['token']), 422, 'Mã QR đã hết hạn. Hãy quét lại mã đang hiện trên màn hình quầy.');
+        abort_unless($this->qr->isAllowedNetwork($request->ip()), 403, 'Điện thoại cần kết nối Wi-Fi của quán để báo danh.');
+
+        $open = $this->openRecordFor((int) $actor->id);
+        if ($open !== null) {
+            return redirect()->route('d06.me')->with('success', 'Bạn đã báo danh lúc '.substr((string) $open->check_in_at, 11, 5).'.');
+        }
+
+        $today = DB::table('attendance_records')->where('user_id', (int) $actor->id)
+            ->where('work_date', now()->toDateString())->first(['check_in_at', 'check_out_at', 'status']);
+        if ($today !== null) {
+            return redirect()->route('d06.me')->withErrors(['scan' => AttendanceService::alreadyRecordedMessage($today)]);
+        }
+
+        $record = $this->attendance->checkIn((int) $actor->id, 'Báo danh bằng mã QR', 'd06-qr-'.$data['request_key'], (int) $actor->id);
+        $message = 'Đã báo danh lúc '.substr((string) $record->check_in_at, 11, 5).'.';
+        if ((int) ($record->meta['late_minutes'] ?? 0) > 0) {
+            $message .= ' Ghi nhận đi muộn '.$record->meta['late_minutes'].' phút.';
+        }
+
+        return redirect()->route('d06.me')->with('success', $message);
+    }
+
+    /**
+     * Trang chấm công của nhân viên: ca hôm nay, trạng thái đã báo danh, nút ra ca và lịch sử gần đây.
+     */
+    public function me(): View
+    {
+        $actor = $this->requireActiveUser();
+        $userId = (int) $actor->id;
+        $today = now()->toDateString();
+
+        $shifts = DB::table('work_schedules as ws')->join('work_shifts as s', 's.id', '=', 'ws.work_shift_id')
+            ->where('ws.user_id', $userId)->where('ws.work_date', $today)
+            ->whereNotIn('ws.status', ['cancelled', 'draft'])
+            ->orderBy('s.start_time')->get(['ws.id', 'ws.status', 's.name', 's.start_time', 's.end_time']);
+
+        $recent = DB::table('attendance_records')->where('user_id', $userId)->orderByDesc('check_in_at')->limit(10)
+            ->get()->map(function (object $record): object {
+                $record->meta = $this->attendance->parseAttendanceMeta($record);
+                $record->pending_reason = DB::table('attendance_adjustments')->where('attendance_record_id', $record->id)
+                    ->where('status', 'pending')->value('reason');
+
+                return $record;
+            });
+
+        return view('admin.d06.me', [
+            'actor' => $actor,
+            'shifts' => $shifts,
+            'open' => $this->openRecordFor($userId),
+            'recent' => $recent,
+            'statuses' => AttendanceService::ATTENDANCE_STATUSES,
+        ]);
+    }
+
+    private function openRecordFor(int $userId): ?object
+    {
+        return DB::table('attendance_records')->where('user_id', $userId)->whereNotNull('check_in_at')
+            ->whereNull('check_out_at')->where('status', '!=', 'absent')->orderByDesc('id')->first();
     }
 
     private function requireActiveUser(): object

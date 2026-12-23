@@ -82,6 +82,14 @@ class AttendanceService
                 }
             }
 
+            $existing = DB::table('attendance_records')
+                ->where('user_id', $userId)
+                ->where('work_date', $workDate)
+                ->first(['check_in_at', 'check_out_at', 'status']);
+            if ($existing !== null) {
+                abort(409, self::alreadyRecordedMessage($existing));
+            }
+
             $status = $lateMinutes > 0 ? 'late' : 'open';
             $encodedNote = $this->encodeAttendanceMeta([
                 'sid' => $matched ? (int) $matched['schedule']->id : null,
@@ -160,7 +168,8 @@ class AttendanceService
         ?string $note = null,
         ?string $idempotencyKey = null,
         ?int $actorId = null,
-        int $toleranceMinutes = self::DEFAULT_TOLERANCE_MINUTES
+        int $toleranceMinutes = self::DEFAULT_TOLERANCE_MINUTES,
+        ?CarbonImmutable $at = null
     ): object {
         $resolvedActor = $actorId ?? $userId;
         $cleanNote = $note !== null && trim($note) !== '' ? trim($note) : null;
@@ -168,7 +177,7 @@ class AttendanceService
             abort_if($breakMinutesOverride < 0, 422, 'Thời gian nghỉ giữa ca không được âm.');
         }
 
-        $execute = function () use ($userId, $breakMinutesOverride, $cleanNote, $resolvedActor, $toleranceMinutes): array {
+        $execute = function () use ($userId, $breakMinutesOverride, $cleanNote, $resolvedActor, $toleranceMinutes, $at): array {
             $user = $this->assertActiveStaffUser($userId);
             $branchId = $user->branch_id !== null ? (int) $user->branch_id : RbacService::defaultBranchId();
 
@@ -184,7 +193,7 @@ class AttendanceService
             abort_unless($record !== null, 422, 'Không tìm thấy phiên chấm công đang mở để check-out.');
 
             $checkInAt = CarbonImmutable::parse((string) $record->check_in_at);
-            $checkOutAt = now()->toImmutable();
+            $checkOutAt = $at ?? now()->toImmutable();
             abort_if($checkOutAt->lt($checkInAt), 422, 'Thời gian check-out không thể sớm hơn thời gian check-in.');
 
             $grossMinutes = (int) floor(($checkOutAt->timestamp - $checkInAt->timestamp) / 60);
@@ -328,6 +337,60 @@ class AttendanceService
         $result = DB::transaction($execute, 3);
 
         return $this->findAttendanceOrFail((int) $result['resource_id']);
+    }
+
+    /**
+     * Tự đóng các phiên chấm công đã qua giờ hết ca mà nhân viên chưa ra ca: giờ ra ghi đúng giờ hết ca,
+     * kèm một yêu cầu điều chỉnh "chờ duyệt" để quản lý xác nhận giờ ra thực tế. Phiên không gắn lịch ca được bỏ qua.
+     *
+     * @return int Số phiên đã tự đóng.
+     */
+    public function autoCloseEndedShifts(?CarbonImmutable $now = null): int
+    {
+        $now ??= now()->toImmutable();
+        $closed = 0;
+        $open = DB::table('attendance_records')->whereNotNull('check_in_at')->whereNull('check_out_at')
+            ->where('status', '!=', 'absent')->orderBy('id')->get();
+
+        foreach ($open as $record) {
+            $meta = $this->parseAttendanceMeta($record);
+            if (empty($meta['schedule_id'])) {
+                continue;
+            }
+            $schedule = DB::table('work_schedules')->where('id', (int) $meta['schedule_id'])->first();
+            $shift = $schedule ? DB::table('work_shifts')->where('id', (int) $schedule->work_shift_id)->first() : null;
+            if ($shift === null) {
+                continue;
+            }
+            $end = $this->schedules->shiftIntervalForDate((string) $schedule->work_date, $shift)['end'];
+            if ($now->lt($end) || $end->lt(CarbonImmutable::parse((string) $record->check_in_at))) {
+                continue;
+            }
+
+            $endLabel = $end->format('H:i');
+            $closedRecord = $this->checkOut(
+                (int) $record->user_id,
+                null,
+                'Tự đóng ca lúc '.$endLabel.' vì chưa quét ra ca — chờ quản lý xác nhận.',
+                'd06-auto-close-'.$record->id,
+                (int) $record->user_id,
+                self::DEFAULT_TOLERANCE_MINUTES,
+                $end,
+            );
+            $alreadyPending = DB::table('attendance_adjustments')->where('attendance_record_id', $closedRecord->id)
+                ->where('status', 'pending')->exists();
+            if (! $alreadyPending) {
+                $this->requestAdjustment([
+                    'attendance_record_id' => (int) $closedRecord->id,
+                    'proposed_check_in_at' => (string) $closedRecord->check_in_at,
+                    'proposed_check_out_at' => $end->toDateTimeString(),
+                    'reason' => 'Hệ thống tự đóng ca lúc '.$endLabel.' vì nhân viên chưa quét ra ca. Quản lý xác nhận giờ ra thực tế.',
+                ], (int) $record->user_id);
+            }
+            $closed++;
+        }
+
+        return $closed;
     }
 
     /**
@@ -889,6 +952,7 @@ class AttendanceService
 
             if ($rec->status === 'absent' && $adj === null) {
                 $summaryByUser[$uid]['absent_count']++;
+
                 continue;
             }
 
@@ -907,11 +971,13 @@ class AttendanceService
                 } else {
                     $summaryByUser[$uid]['regular_minutes'] += $eff;
                 }
+
                 continue;
             }
 
             if ($rec->check_out_at === null) {
                 $summaryByUser[$uid]['unclosed_count']++;
+
                 continue;
             }
 
@@ -1168,6 +1234,22 @@ class AttendanceService
             'tolerance_minutes' => self::DEFAULT_TOLERANCE_MINUTES,
             'text' => $raw !== '' ? $raw : null,
         ];
+    }
+
+    /**
+     * Câu báo khi ngày làm việc đã có bản ghi chấm công (mỗi nhân viên một bản ghi mỗi ngày).
+     */
+    public static function alreadyRecordedMessage(object $record): string
+    {
+        if ($record->status === 'absent') {
+            return 'Hôm nay bạn đã được ghi nhận vắng mặt nên không báo danh được. Hãy nhờ quản lý điều chỉnh chấm công.';
+        }
+
+        $in = $record->check_in_at ? substr((string) $record->check_in_at, 11, 5) : '--:--';
+        $out = $record->check_out_at ? substr((string) $record->check_out_at, 11, 5) : '--:--';
+
+        return 'Hôm nay bạn đã chấm công rồi (vào '.$in.', ra '.$out.'). Mỗi ngày chỉ có một lượt chấm công. '
+            .'Nếu bạn lỡ bấm ra ca, hãy gửi yêu cầu điều chỉnh giờ ra để quản lý duyệt.';
     }
 
     public static function formatHoursFromMinutes(int $minutes): string

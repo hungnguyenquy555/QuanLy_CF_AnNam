@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\ShopMailbox;
 use App\Support\ShopNetwork;
 use App\Support\ShopSettings;
 use App\Support\VietQr;
@@ -30,6 +31,11 @@ class SettingsController extends Controller
                 'loginUrl' => ShopNetwork::url(route('login', [], false)),
                 'loginQr' => ShopNetwork::qrSvg(ShopNetwork::url(route('login', [], false))),
             ],
+            'mailbox' => [
+                'ready' => ShopMailbox::configured(),
+                'address' => ShopMailbox::savedAddress(),
+                'serverFrom' => (string) config('mail.from.address'),
+            ],
         ]);
     }
 
@@ -48,10 +54,17 @@ class SettingsController extends Controller
             'bank_account_name' => 'nullable|string|max:80',
             'cashier_discount_limit' => 'required|integer|min:0|max:100',
             'kds_warn_minutes' => 'required|integer|min:1|max:120',
+            'member_card_price' => 'sometimes|required|integer|min:0|max:100000000',
+            'member_card_days' => 'sometimes|required|integer|min:1|max:3650',
+            'member_card_daily_discount' => 'sometimes|required|integer|min:0|max:10000000',
+            'attendance_qr_seconds' => 'sometimes|required|integer|min:15|max:600',
+            'attendance_allowed_ips' => ['sometimes', 'nullable', 'string', 'max:300', 'regex:/^[0-9a-fA-F:., ]*$/'],
+            'require_staff_email_verification' => 'sometimes|in:0,1',
             'qr_base_mode' => 'nullable|in:auto,custom',
             'qr_base_url' => 'nullable|required_if:qr_base_mode,custom|url:http,https|max:200',
         ], [
             'bank_account_number.regex' => 'Số tài khoản chỉ gồm chữ số.',
+            'attendance_allowed_ips.regex' => 'Danh sách IP chỉ gồm số, dấu chấm và dấu phẩy, ví dụ 192.168.1.',
             'qr_base_url.required_if' => 'Nhập địa chỉ mà điện thoại sẽ mở, ví dụ http://192.168.1.10:8000.',
             'qr_base_url.url' => 'Địa chỉ phải bắt đầu bằng http:// hoặc https://, ví dụ http://192.168.1.10:8000.',
         ]);

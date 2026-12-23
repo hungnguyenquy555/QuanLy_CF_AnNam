@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Support\Stock;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -71,7 +72,7 @@ class InventoryController extends Controller
         abort_unless($ingredient, 404);
         $data = $request->validate([
             'low_stock' => 'required|numeric|min:0|max:100000|decimal:0,3',
-            'code' => ['nullable','string','max:30',Rule::unique('ingredients','code')->ignore($id)],
+            'code' => ['nullable', 'string', 'max:30', Rule::unique('ingredients', 'code')->ignore($id)],
             'category' => 'nullable|string|max:60',
             'active' => 'nullable|boolean',
             'purchase_unit' => 'nullable|string|max:20|required_with:purchase_factor',
@@ -212,13 +213,13 @@ class InventoryController extends Controller
         DB::table('recipe_versions')->insert([
             'product_id' => $data['product_id'], 'product_size_id' => $sizeId, 'version' => $version,
             'payload' => json_encode($payload, JSON_UNESCAPED_UNICODE), 'reason' => $data['reason'] ?? null,
-            'created_by' => \Illuminate\Support\Facades\Auth::id(), 'created_at' => now(), 'updated_at' => now(),
+            'created_by' => Auth::id(), 'created_at' => now(), 'updated_at' => now(),
         ]);
         $this->audit('recipe.updated', 'inventory', (int) $data['product_id'], [
             'product_size_id' => $sizeId, 'ingredient_id' => (int) $data['ingredient_id'], 'from' => $previous, 'to' => $quantityMilli,
         ]);
 
-        return back()->with('success', 'Đã cập nhật công thức món.');
+        return $this->backToRecipe($request)->with('success', 'Đã cập nhật công thức món.');
     }
 
     public function setToppingRecipe(Request $request): RedirectResponse
@@ -241,6 +242,16 @@ class InventoryController extends Controller
             'ingredient_id' => (int) $data['ingredient_id'], 'from' => $previous, 'to' => $quantityMilli,
         ]);
 
-        return back()->with('success', 'Đã cập nhật định lượng topping.');
+        return $this->backToRecipe($request)->with('success', 'Đã cập nhật định lượng topping.');
+    }
+
+    /**
+     * Quay lại trang trước; khi lưu từ trang món thì cuộn thẳng tới khung công thức.
+     */
+    private function backToRecipe(Request $request): RedirectResponse
+    {
+        return $request->input('return_to') === 'recipe'
+            ? redirect()->to(strtok(url()->previous(), '#').'#cong-thuc')
+            : back();
     }
 }

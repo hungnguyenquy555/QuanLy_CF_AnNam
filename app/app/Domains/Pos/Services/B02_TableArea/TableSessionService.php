@@ -23,8 +23,7 @@ final class TableSessionService
 {
     public function __construct(
         private readonly TableManagementService $tableManagement
-    ) {
-    }
+    ) {}
 
     /**
      * B02.11 — Open a single active session for a table atomically with idempotency protection.
@@ -367,6 +366,7 @@ final class TableSessionService
                 abort_if(
                     (int) $sourceOrder->discount_amount > 0 || (int) $targetOrder->discount_amount > 0
                     || (int) ($sourceOrder->points_discount ?? 0) > 0 || (int) ($targetOrder->points_discount ?? 0) > 0
+                    || (int) ($sourceOrder->member_card_discount ?? 0) > 0 || (int) ($targetOrder->member_card_discount ?? 0) > 0
                     || $sourceOrder->voucher_id !== null || $targetOrder->voucher_id !== null,
                     409,
                     'Hãy gỡ giảm giá/voucher của hai bàn trước khi gộp rồi áp dụng lại trên bàn đích.'
@@ -528,7 +528,7 @@ final class TableSessionService
                 $sourceOrder = DB::table('orders')->where('table_session_id', $sourceSession->id)->lockForUpdate()->first();
                 abort_unless($sourceOrder && $sourceOrder->status === 'open', 409, 'Đơn nguồn không ở trạng thái mở.');
                 abort_if(
-                    (int) $sourceOrder->discount_amount > 0 || (int) ($sourceOrder->points_discount ?? 0) > 0 || $sourceOrder->voucher_id !== null,
+                    (int) $sourceOrder->discount_amount > 0 || (int) ($sourceOrder->points_discount ?? 0) > 0 || (int) ($sourceOrder->member_card_discount ?? 0) > 0 || $sourceOrder->voucher_id !== null,
                     409,
                     'Hãy gỡ giảm giá/voucher trước khi tách bàn để tránh sai lệch phân bổ.'
                 );

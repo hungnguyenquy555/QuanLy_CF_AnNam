@@ -28,6 +28,12 @@ Route::middleware(['web', 'auth:web', EnsureOwnerTwoFactor::class])->prefix('crm
     Route::post('/orders/{orderId}/points', [E02_LoyaltyController::class, 'applyOrderPoints'])->whereNumber('orderId')->name('orders.points.apply');
     Route::post('/orders/{orderId}/points/release', [E02_LoyaltyController::class, 'releaseOrderPoints'])->whereNumber('orderId')->name('orders.points.release');
 
+    // Thẻ thành viên trả phí: bán tại quầy, áp / gỡ giảm giá mỗi ngày trên đơn đang mở
+    Route::get('/paid-cards', [E02_LoyaltyController::class, 'paidCards'])->name('paid-cards');
+    Route::post('/paid-cards', [E02_LoyaltyController::class, 'sellPaidCard'])->middleware('throttle:30,1')->name('paid-cards.sell');
+    Route::post('/orders/{orderId}/paid-card', [E02_LoyaltyController::class, 'applyPaidCard'])->whereNumber('orderId')->middleware('throttle:60,1')->name('orders.paid-card.apply');
+    Route::post('/orders/{orderId}/paid-card/release', [E02_LoyaltyController::class, 'releasePaidCard'])->whereNumber('orderId')->name('orders.paid-card.release');
+
     // Hết hạn, thu hồi đơn hủy, thưởng sinh nhật / sự kiện (E02.12, E02.14, E02.18, E02.19)
     Route::post('/expire', [E02_LoyaltyController::class, 'expire'])->name('expire');
     Route::post('/reconcile-cancellations', [E02_LoyaltyController::class, 'reconcileCancellations'])->name('reconcile-cancellations');

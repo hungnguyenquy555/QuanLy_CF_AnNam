@@ -922,7 +922,10 @@ class CafeFlowTest extends TestCase
         $this->actingAs($owner)->post('/admin/recipes', ['product_id' => $productId, 'product_size_id' => $sizeL, 'ingredient_id' => $coffeeId, 'quantity' => 30]);
         $this->actingAs($owner)->post('/admin/recipes', ['product_id' => $productId, 'product_size_id' => $otherSize, 'ingredient_id' => $coffeeId, 'quantity' => 5])->assertSessionHasErrors('product_size_id');
         $this->actingAs($owner)->post('/admin/topping-recipes', ['product_topping_id' => $toppingId, 'ingredient_id' => $jellyId, 'quantity' => 15])->assertRedirect();
-        $this->actingAs($owner)->get('/admin/inventory')->assertOk()->assertSee('Size L')->assertSee('+ Thạch: Thạch')->assertSee('Giá vốn size L');
+        $this->actingAs($owner)->get('/admin/inventory')->assertOk()->assertSee('Size L:')->assertSee('có topping')->assertSee(route('admin.products.edit', $productId).'#cong-thuc');
+        $this->actingAs($owner)->get('/admin/products/'.$productId)->assertOk()->assertSee('Công thức pha chế')->assertSee('Size L')->assertSee('riêng')->assertSee('30 g')->assertSee('Thạch · 15 g');
+        $this->actingAs($owner)->from('/admin/products/'.$productId)->post('/admin/recipes', ['return_to' => 'recipe', 'product_id' => $productId, 'ingredient_id' => $sugarId, 'quantity' => 10])
+            ->assertRedirect('/admin/products/'.$productId.'#cong-thuc');
 
         $this->post('/qr/test-token/order', ['request_key' => (string) Str::uuid(), 'items' => [
             ['product_id' => $productId, 'size_id' => $sizeM, 'quantity' => 1],
@@ -1109,8 +1112,13 @@ class CafeFlowTest extends TestCase
         $owner = User::factory()->create(['role' => 'owner', 'password' => 'correct-horse-battery']);
         $data = ['otp_email' => 'chuquan@gmail.com', 'current_password' => 'correct-horse-battery'];
         config(['mail.default' => 'log']);
-        $this->actingAs($owner)->get('/account/two-factor')->assertOk()->assertSee('Máy chủ chưa có hộp thư gửi mã');
-        $this->post('/account/two-factor/email', $data)->assertSessionHasErrors('otp_email');
+        $this->actingAs($owner)->get('/account/two-factor')->assertOk()
+            ->assertSee('Máy chủ chưa có hộp thư gửi mã')
+            ->assertSee('Hộp thư gửi mã')
+            ->assertSee('<button type="submit" class="btn btn-primary">Gửi mã xác nhận</button>', false);
+        $this->post('/account/two-factor/email', $data)->assertSessionHasErrors('otp_email')
+            ->assertSessionHas('_old_input.otp_email', $data['otp_email'])
+            ->assertSessionMissing('_old_input.current_password');
         $this->assertNull($owner->fresh()->two_factor_confirmed_at);
 
         $sentCodes = [];

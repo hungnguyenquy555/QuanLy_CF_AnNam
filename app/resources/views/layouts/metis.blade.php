@@ -31,6 +31,9 @@
             $canSee('orders') ? ['route' => 'staff.reservations', 'active' => request()->is('staff/reservations*'), 'icon' => 'bi-calendar-check', 'label' => 'Đặt bàn'] : null,
             ['route' => 'staff.deliveries', 'active' => request()->is('staff/deliveries*'), 'icon' => 'bi-truck', 'label' => 'Giao hàng'],
             $canSee('shift') ? ['route' => 'staff.shift', 'active' => request()->is('staff/shift*'), 'icon' => 'bi-safe', 'label' => 'Ca & két tiền'] : null,
+            $canSee('shift') ? ['route' => 'e02.paid-cards', 'active' => request()->is('crm/e02/paid-cards*'), 'icon' => 'bi-person-badge', 'label' => 'Thẻ thành viên'] : null,
+            $canSee('shift') ? ['route' => 'd06.qr-board', 'active' => request()->is('mgmt/d06/qr'), 'icon' => 'bi-qr-code-scan', 'label' => 'Mã QR chấm công'] : null,
+            ['route' => 'd06.me', 'active' => request()->is('mgmt/d06/me*') || request()->is('mgmt/d06/scan*'), 'icon' => 'bi-person-check', 'label' => 'Chấm công của tôi'],
         ])),
         'Quản lý' => $currentUser->role === 'owner' ? [
             ['route' => 'admin.dashboard', 'active' => request()->is('admin'), 'icon' => 'bi-speedometer2', 'label' => 'Tổng quan'],
@@ -130,6 +133,12 @@
 
         <main id="main-content" class="admin-main">
             <div class="container-fluid">
+                @if(auth()->user() && auth()->user()->role !== 'owner' && auth()->user()->email_verified_at === null && \App\Support\ShopMailbox::configured())
+                    <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2 py-2" role="status">
+                        <span><i class="bi bi-envelope-exclamation me-2"></i>Email {{ auth()->user()->email }} chưa được xác thực.</span>
+                        <form method="post" action="{{ route('account.verify-email.send') }}">@csrf<button class="btn btn-sm btn-warning">Gửi link xác thực</button></form>
+                    </div>
+                @endif
                 @if(session('success'))
                     <div class="alert alert-success alert-dismissible fade show" role="alert">
                         <i class="bi bi-check-circle me-2"></i>{{ session('success') }}

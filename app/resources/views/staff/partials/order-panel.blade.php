@@ -4,6 +4,7 @@
     $isOwner = $role === 'owner';
     $money = fn ($value) => number_format((int) $value, 0, ',', '.').' ₫';
     $summary = $context['summary'];
+    $cardDiscount = (int) ($summary['member_card_discount'] ?? 0);
     $batches = $context['batches'];
     $items = $context['items'];
     $isOpen = $order->status === 'open';
@@ -147,7 +148,8 @@
             <dl class="bill-rows">
                 <div><dt>Tiền món</dt><dd>{{ $money($summary['subtotal']) }}</dd></div>
                 @if(($summary['delivery_fee'] ?? 0) > 0)<div><dt>Phí giao hàng</dt><dd>{{ $money($summary['delivery_fee']) }}</dd></div>@endif
-                @if($summary['discount'] > 0)<div><dt>Giảm giá @if($order->discount_reason)<small>· {{ $order->discount_reason }}</small>@endif</dt><dd class="text-success">−{{ $money($summary['discount']) }}</dd></div>@endif
+                @if($summary['discount'] - $cardDiscount > 0)<div><dt>Giảm giá @if($order->discount_reason)<small>· {{ $order->discount_reason }}</small>@endif</dt><dd class="text-success">−{{ $money($summary['discount'] - $cardDiscount) }}</dd></div>@endif
+                @if($cardDiscount > 0)<div><dt>Thẻ thành viên</dt><dd class="text-success">−{{ $money($cardDiscount) }}</dd></div>@endif
                 <div class="is-strong"><dt>Phải trả</dt><dd>{{ $money($summary['payable']) }}</dd></div>
                 <div><dt>Đã thu</dt><dd>{{ $money($summary['paid']) }}</dd></div>
                 @if($summary['refunded'] > 0)<div><dt>Đã hoàn</dt><dd class="text-danger">−{{ $money($summary['refunded']) }}</dd></div>@endif
@@ -234,7 +236,27 @@
         </div>
 
         @if($canCollect && $isOpen && $summary['subtotal'] > 0)
-        <details class="card fold-card mb-3" @if($summary['discount'] > 0) open @endif>
+        <details class="card fold-card mb-3" open>
+            <summary class="card-header d-flex justify-content-between align-items-center">
+                <span class="fold-title"><i class="bi bi-person-badge me-2"></i>Thẻ thành viên</span>
+                @if($cardDiscount > 0)<span class="badge bg-success-subtle text-success-emphasis">Đã giảm {{ $money($cardDiscount) }}</span>@endif
+            </summary>
+            <div class="card-body">
+                @if($cardDiscount > 0)
+                    <form method="post" action="{{ route('e02.orders.paid-card.release', $order->id) }}">@csrf
+                        <button class="btn btn-outline-secondary w-100"><i class="bi bi-x-circle me-1"></i>Gỡ giảm giá thẻ</button>
+                    </form>
+                @else
+                    <form method="post" action="{{ route('e02.orders.paid-card.apply', $order->id) }}" class="input-group">@csrf
+                        <input type="hidden" name="request_key" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
+                        <input class="form-control" name="card" maxlength="30" placeholder="Mã thẻ hoặc SĐT khách" aria-label="Mã thẻ hoặc số điện thoại khách" required>
+                        <button class="btn btn-primary">Giảm {{ $money($shop['member_card_daily_discount'] ?? 10000) }}</button>
+                    </form>
+                    <div class="form-text">Mỗi thẻ giảm một lần mỗi ngày. <a href="{{ route('e02.paid-cards') }}">Bán thẻ mới</a></div>
+                @endif
+            </div>
+        </details>
+        <details class="card fold-card mb-3" @if($summary['discount'] - $cardDiscount > 0) open @endif>
             <summary class="card-header d-flex justify-content-between align-items-center">
                 <span class="fold-title"><i class="bi bi-percent me-2"></i>Giảm giá đơn</span>
                 @if($summary['discount'] > 0)<span class="badge bg-success-subtle text-success-emphasis">Đang giảm {{ $money($summary['discount']) }}</span>@endif

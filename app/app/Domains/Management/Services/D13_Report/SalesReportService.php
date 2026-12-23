@@ -31,7 +31,7 @@ final class SalesReportService
         $orderCols = [
             'o.id', 'o.channel', 'o.status', 'o.discount_amount', 'o.completed_at', 'o.created_at', 'o.table_session_id',
         ];
-        foreach (['source', 'branch_id', 'waiter_id', 'customer_id', 'points_discount', 'surcharge_amount', 'tax_amount', 'delivery_fee', 'voucher_id', 'voucher_discount'] as $col) {
+        foreach (['source', 'branch_id', 'waiter_id', 'customer_id', 'points_discount', 'member_card_discount', 'surcharge_amount', 'tax_amount', 'delivery_fee', 'voucher_id', 'voucher_discount'] as $col) {
             if (ReportScope::hasColumn('orders', $col)) {
                 $orderCols[] = 'o.'.$col;
             }
@@ -93,7 +93,7 @@ final class SalesReportService
         foreach ($orders as $order) {
             $orderLines = $linesByOrder->get($order->id, collect());
             $subtotal = (int) $orderLines->sum('line_total');
-            $orderDiscount = (int) $order->discount_amount + (int) ($order->points_discount ?? 0);
+            $orderDiscount = (int) $order->discount_amount + (int) ($order->points_discount ?? 0) + (int) ($order->member_card_discount ?? 0);
             $allocatedSum = (int) $orderLines->sum(fn (object $l): int => (int) ($l->discount_allocated ?? 0));
 
             if ($orderDiscount === 0 && $allocatedSum > 0) {

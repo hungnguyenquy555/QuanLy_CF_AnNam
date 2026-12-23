@@ -16,11 +16,15 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(append: [EnsureUserIsActive::class]);
+        // Passwords are checked exactly as typed, like on the sign-in form.
+        $middleware->trimStrings(except: ['mailbox_current_password']);
         // Website customers sign in on their own page; staff keep the staff sign-in.
         $middleware->redirectGuestsTo(fn (Request $request) => $request->is('tai-khoan*') ? route('customer.login') : route('login'));
         $middleware->redirectUsersTo(fn (Request $request) => $request->is('tai-khoan*') ? route('customer.account') : '/staff');
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // Secrets typed into a form are never copied into the session when validation fails.
+        $exceptions->dontFlash(['mail_app_password', 'mailbox_current_password']);
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );

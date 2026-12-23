@@ -35,7 +35,7 @@ final class DashboardSalesService
             ->where('o.status', 'completed')
             ->whereBetween('o.completed_at', [$from, $to])
             ->orderBy('o.id')
-            ->get(['o.id', 'o.channel', 'o.discount_amount', 'o.points_discount', 'o.completed_at', 'o.table_session_id']);
+            ->get(['o.id', 'o.channel', 'o.discount_amount', 'o.points_discount', 'o.member_card_discount', 'o.completed_at', 'o.table_session_id']);
 
         $lines = $orders->isEmpty() ? collect() : DB::table('order_items as i')
             ->join('order_batches as b', 'b.id', '=', 'i.order_batch_id')
@@ -49,7 +49,7 @@ final class DashboardSalesService
         foreach ($orders as $order) {
             $orderLines = $linesByOrder->get($order->id, collect());
             $subtotal = (int) $orderLines->sum('line_total');
-            $discount = min((int) $order->discount_amount + (int) ($order->points_discount ?? 0), $subtotal);
+            $discount = min((int) $order->discount_amount + (int) ($order->points_discount ?? 0) + (int) ($order->member_card_discount ?? 0), $subtotal);
             $shares = OrderLedger::allocateDiscount($orderLines, $discount);
             foreach ($orderLines as $line) {
                 $line->net = (int) $line->line_total - ($shares[(int) $line->id] ?? 0);

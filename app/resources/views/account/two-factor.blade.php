@@ -23,9 +23,14 @@
         <p class="text-muted small">Còn {{ $remainingCodes }} mã khôi phục chưa dùng.</p>
         <hr>
         <h2 class="h6">Tắt xác thực 2 lớp</h2>
+        @if($user->two_factor_email_verified_at)
+            <form method="post" action="{{ route('account.two-factor.email.code') }}" class="mb-2">@csrf
+                <button class="btn btn-sm btn-outline-secondary"><i class="bi bi-envelope me-1"></i>Gửi mã 6 số đến {{ \App\Support\TwoFactorEmail::masked($user->two_factor_email) }}</button>
+            </form>
+        @endif
         <form method="post" action="{{ route('account.two-factor.disable') }}" class="row g-2" onsubmit="return confirm('Tắt xác thực 2 lớp? Tài khoản sẽ chỉ còn bảo vệ bằng mật khẩu.')">@csrf
             <div class="col-md-6"><input class="form-control" type="password" name="current_password" autocomplete="current-password" required placeholder="Mật khẩu hiện tại" aria-label="Mật khẩu hiện tại"></div>
-            <div class="col-md-6"><input class="form-control" name="code" inputmode="numeric" autocomplete="one-time-code" required placeholder="Mã 6 số hoặc mã khôi phục" aria-label="Mã xác thực"></div>
+            <div class="col-md-6"><input class="form-control" name="code" autocomplete="one-time-code" required placeholder="{{ $user->two_factor_email_verified_at ? 'Mã 6 số từ email, ứng dụng, hoặc mã khôi phục' : 'Mã 6 số hoặc mã khôi phục' }}" aria-label="Mã xác thực"></div>
             <div class="col-12"><button class="btn btn-outline-danger">Tắt xác thực 2 lớp</button></div>
         </form>
     </div>
@@ -63,13 +68,26 @@
             <p class="mb-3"><span class="badge bg-success-subtle text-success-emphasis">Đã xác nhận</span> {{ $user->two_factor_email }}</p>
         @endif
         @if(!$emailConfigured)
-            <div class="alert alert-warning small">Máy chủ chưa có hộp thư gửi mã. Chạy <code>CAU-HINH-OTP.bat</code>, chọn Gmail và nhập mật khẩu ứng dụng của Gmail.</div>
+            <div class="alert alert-warning small" role="status">Máy chủ chưa có hộp thư gửi mã nên chưa gửi được email. @if($user->role === 'owner')Vào <a href="{{ route('admin.settings') }}#mailbox" class="alert-link">Cấu hình quán › Hộp thư gửi mã</a>, nhập Gmail của quán và mật khẩu ứng dụng Gmail (16 chữ cái), bấm Lưu. Hệ thống gửi thư thử ngay để kiểm tra.@else Hãy nhờ chủ quán thêm Gmail của quán ở Cấu hình quán › Hộp thư gửi mã.@endif Email nhận mã bên dưới có thể khác email gửi.</div>
         @endif
-        <form method="post" action="{{ route('account.two-factor.email') }}" class="row g-2 mb-3">@csrf
-            <div class="col-12"><label class="form-label" for="otp-email">Email nhận mã</label><input class="form-control" id="otp-email" name="otp_email" type="email" autocomplete="email" placeholder="ten@gmail.com" value="{{ old('otp_email', $user->two_factor_email) }}" required></div>
-            <div class="col-sm-6"><input class="form-control" type="password" name="current_password" autocomplete="current-password" required placeholder="Mật khẩu hiện tại" aria-label="Mật khẩu hiện tại"></div>
-            @if($user->two_factor_confirmed_at)<div class="col-sm-6"><input class="form-control" name="code" required placeholder="Mã hiện có hoặc mã khôi phục" aria-label="Mã xác thực hiện có"></div>@endif
-            <div class="col-12"><button class="btn btn-primary" @disabled(!$emailConfigured)>Gửi mã xác nhận</button></div>
+        @php $emailIsActive = $user->two_factor_confirmed_at && $user->two_factor_email_verified_at; @endphp
+        @if($emailIsActive)
+            <div class="alert alert-success small py-2" role="status"><i class="bi bi-check-circle me-1"></i>Đang dùng: mỗi lần đăng nhập, bấm <strong>Gửi mã qua email</strong> rồi nhập mã gửi về <strong>{{ $user->two_factor_email }}</strong>. Không cần làm gì thêm ở đây.</div>
+        @endif
+        <details @if(! $emailIsActive || $errors->has('otp_email') || $errors->has('code') || session('two_factor.email_pending')) open @endif>
+            @if($emailIsActive)<summary class="fw-semibold small mb-2">Đổi sang email nhận mã khác</summary>@endif
+            @if($emailIsActive)
+                <form method="post" action="{{ route('account.two-factor.email.code') }}" class="mb-2">@csrf
+                    <button class="btn btn-sm btn-outline-secondary"><i class="bi bi-envelope me-1"></i>Bước 1: Gửi mã 6 số đến {{ \App\Support\TwoFactorEmail::masked($user->two_factor_email) }}</button>
+                </form>
+            @endif
+            <form method="post" action="{{ route('account.two-factor.email') }}" class="row g-2 mb-3">@csrf
+                <div class="col-12"><label class="form-label" for="otp-email">{{ $emailIsActive ? 'Email mới nhận mã' : 'Email nhận mã' }}</label><input class="form-control" id="otp-email" name="otp_email" type="email" autocomplete="email" placeholder="ten@gmail.com" value="{{ old('otp_email', $emailIsActive ? '' : $user->two_factor_email) }}" required></div>
+                <div class="col-sm-6"><label class="form-label" for="email-current-password">Mật khẩu đăng nhập An Nam Café</label><input class="form-control" id="email-current-password" type="password" name="current_password" autocomplete="new-password" required placeholder="Mật khẩu đăng nhập hiện tại" aria-label="Mật khẩu hiện tại"></div>
+                @if($user->two_factor_confirmed_at)<div class="col-sm-6"><label class="form-label" for="email-change-code">{{ $user->two_factor_email_verified_at ? 'Mã 6 số vừa gửi ở bước 1, hoặc mã khôi phục' : 'Mã từ ứng dụng xác thực, hoặc mã khôi phục' }}</label><input class="form-control" id="email-change-code" name="code" autocomplete="one-time-code" required></div>@endif
+                <div class="col-12"><button type="submit" class="btn btn-primary">{{ $emailIsActive ? 'Bước 2: Gửi mã xác nhận đến email mới' : 'Gửi mã xác nhận' }}</button></div>
+            </form>
+        </details>
         </form>
         @if(session('two_factor.email_pending'))
             <form method="post" action="{{ route('account.two-factor.email.verify') }}" class="row g-2 mb-3">@csrf

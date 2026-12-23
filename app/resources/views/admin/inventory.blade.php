@@ -131,66 +131,61 @@
 </section>
 
 <section class="tab-pane fade" id="pane-recipes" role="tabpanel" aria-labelledby="tab-recipes" tabindex="0">
-    <div class="row g-3 mb-3">
-        <div class="col-xl-7">
-            <div class="card h-100">
-                <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-journal-check me-2"></i>Gắn công thức cho món</h2></div>
-                <div class="card-body">
-                    <p class="text-muted small">Chọn “Mọi size” cho định lượng chung. Chọn một size để ghi đè riêng nguyên liệu đó cho size ấy (ví dụ size L dùng 30 g thay vì 20 g). Nhập 0 để xoá dòng.</p>
-                    <form method="post" action="{{ route('admin.recipes.set') }}" class="row g-2 align-items-end">@csrf
-                        <div class="col-md-4"><label class="form-label" for="recipe-product">Món</label><select class="form-select" id="recipe-product" name="product_id" required>@foreach($products as $product)<option value="{{ $product->id }}">{{ $product->is_demo ? '[Mẫu] ' : '' }}{{ $product->name }}</option>@endforeach</select></div>
-                        <div class="col-md-2"><label class="form-label" for="recipe-size">Size</label><select class="form-select" id="recipe-size" name="product_size_id"><option value="">Mọi size</option>@foreach($sizes as $size)<option value="{{ $size->id }}" data-product="{{ $size->product_id }}">{{ $size->name }}</option>@endforeach</select></div>
-                        <div class="col-md-3"><label class="form-label" for="recipe-ingredient">Nguyên liệu</label><select class="form-select" id="recipe-ingredient" name="ingredient_id" required>@foreach($ingredients as $ingredient)<option value="{{ $ingredient->id }}">{{ $ingredient->name }} ({{ $ingredient->unit }})</option>@endforeach</select></div>
-                        <div class="col-md-1"><label class="form-label" for="recipe-quantity">Lượng</label><input class="form-control" id="recipe-quantity" name="quantity" type="number" min="0" max="100000" step="0.001" required></div>
-                        <div class="col-md-2 d-grid"><button class="btn btn-primary" @disabled($products->isEmpty() || $ingredients->isEmpty())>Lưu</button></div>
-                    </form>
-                </div>
+    @php $withoutRecipe = $products->filter(fn ($product) => ! isset($recipes[$product->id])); @endphp
+    <div class="card">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <h2 class="h6 mb-0"><i class="bi bi-journal-check me-2"></i>Công thức các món</h2>
+                <div class="small text-muted">Bấm "Mở công thức" để thêm hoặc sửa nguyên liệu, định lượng theo size và topping của từng món.</div>
             </div>
+            @if($withoutRecipe->isNotEmpty())<span class="badge bg-warning-subtle text-warning-emphasis">{{ $withoutRecipe->count() }} món chưa có công thức</span>@endif
         </div>
-        <div class="col-xl-5">
-            <div class="card h-100">
-                <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-plus-circle me-2"></i>Định lượng topping</h2></div>
-                <div class="card-body">
-                    <p class="text-muted small">Nguyên liệu thêm vào mỗi ly khi khách chọn topping này.</p>
-                    <form method="post" action="{{ route('admin.topping-recipes.set') }}" class="row g-2 align-items-end">@csrf
-                        <div class="col-md-5"><label class="form-label" for="topping-select">Topping</label><select class="form-select" id="topping-select" name="product_topping_id" required>@foreach($toppings as $topping)<option value="{{ $topping->id }}">{{ $topping->name }} · {{ $products->firstWhere('id', $topping->product_id)?->name }}</option>@endforeach</select></div>
-                        <div class="col-md-4"><label class="form-label" for="topping-ingredient">Nguyên liệu</label><select class="form-select" id="topping-ingredient" name="ingredient_id" required>@foreach($ingredients as $ingredient)<option value="{{ $ingredient->id }}">{{ $ingredient->name }} ({{ $ingredient->unit }})</option>@endforeach</select></div>
-                        <div class="col-md-3"><label class="form-label" for="topping-quantity">Lượng</label><input class="form-control" id="topping-quantity" name="quantity" type="number" min="0" step="0.001" required></div>
-                        <div class="col-12 d-grid"><button class="btn btn-outline-primary" @disabled($toppings->isEmpty() || $ingredients->isEmpty())>Lưu định lượng topping</button></div>
-                    </form>
-                </div>
-            </div>
+        @if($products->isEmpty())
+            <div class="card-body"><div class="empty-state compact"><i class="bi bi-journal-x"></i><span>Chưa có món đang bán.</span></div></div>
+        @else
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead><tr><th class="ps-3">Món</th><th>Nguyên liệu</th><th>Giá vốn · lãi gộp</th><th class="text-end pe-3"></th></tr></thead>
+                <tbody>
+                @foreach($products->sortBy(fn ($product) => isset($recipes[$product->id]) ? 1 : 0) as $product)
+                    @php $lines = collect($recipes[$product->id] ?? []); $names = $lines->pluck('ingredient_name')->unique()->values(); @endphp
+                    <tr>
+                        <td class="ps-3">
+                            <span class="fw-semibold">{{ $product->name }}</span>
+                            @if($product->is_demo)<span class="badge bg-warning-subtle text-warning-emphasis ms-1">Mẫu</span>@endif
+                            <div class="small text-muted">{{ $product->category }}</div>
+                        </td>
+                        <td>
+                            @if($names->isEmpty())
+                                <span class="badge bg-warning-subtle text-warning-emphasis"><i class="bi bi-exclamation-triangle me-1"></i>Chưa có công thức · bán không trừ kho</span>
+                            @else
+                                <div class="d-flex flex-wrap gap-1">
+                                    @foreach($names->take(4) as $name)<span class="badge rounded-pill text-bg-light border fw-normal">{{ $name }}</span>@endforeach
+                                    @if($names->count() > 4)<span class="badge rounded-pill text-bg-light border fw-normal">+{{ $names->count() - 4 }}</span>@endif
+                                    @if(isset($toppingRecipes[$product->id]))<span class="badge rounded-pill bg-primary-subtle text-primary-emphasis fw-normal">có topping</span>@endif
+                                </div>
+                            @endif
+                        </td>
+                        <td class="small text-nowrap">
+                            @if($names->isNotEmpty())
+                                @foreach($costs[$product->id] as $cost)
+                                    <div>
+                                        <span class="text-muted">{{ $cost['label'] ? 'Size '.$cost['label'] : 'Mỗi ly' }}:</span>
+                                        ~{{ $money($cost['cost']) }}
+                                        @if($cost['price'] > 0 && $cost['cost'] > 0)<span class="text-success">· lãi gộp {{ round(($cost['price'] - $cost['cost']) / $cost['price'] * 100) }}%</span>@endif
+                                    </div>
+                                @endforeach
+                            @else
+                                <span class="text-muted">—</span>
+                            @endif
+                        </td>
+                        <td class="text-end pe-3"><a class="btn btn-sm {{ $names->isEmpty() ? 'btn-primary' : 'btn-outline-primary' }} text-nowrap" href="{{ route('admin.products.edit', $product->id) }}#cong-thuc"><i class="bi bi-journal-check me-1"></i>{{ $names->isEmpty() ? 'Tạo công thức' : 'Mở công thức' }}</a></td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
         </div>
-    </div>
-    <div class="row g-3">
-        @foreach($products as $product) @if(isset($recipes[$product->id]) || isset($toppingRecipes[$product->id]))
-        <div class="col-md-6 col-xl-4">
-            <div class="card h-100">
-                <div class="card-body">
-                    <div class="d-flex justify-content-between align-items-start mb-2">
-                        <h3 class="h6 mb-0">{{ $product->name }}</h3>
-                        @if($product->is_demo)<span class="badge bg-warning-subtle text-warning-emphasis">Mẫu</span>@endif
-                    </div>
-                    <ul class="list-group list-group-flush small">
-                        @foreach($recipes[$product->id] ?? [] as $recipe)
-                        <li class="list-group-item px-0 d-flex justify-content-between"><span>{{ $recipe->ingredient_name }} @if($recipe->size_name)<span class="badge text-bg-light border">Size {{ $recipe->size_name }}</span>@endif</span><span class="text-muted">{{ $qty($recipe->quantity_milli) }} {{ $recipe->unit }}</span></li>
-                        @endforeach
-                        @foreach($toppingRecipes[$product->id] ?? [] as $recipe)
-                        <li class="list-group-item px-0 d-flex justify-content-between"><span>+ {{ $recipe->topping_name }}: {{ $recipe->ingredient_name }}</span><span class="text-muted">{{ $qty($recipe->quantity_milli) }} {{ $recipe->unit }}</span></li>
-                        @endforeach
-                    </ul>
-                    <div class="mt-2 pt-2 border-top small">
-                        @foreach($costs[$product->id] as $cost)
-                        <div class="d-flex justify-content-between">
-                            <span class="text-muted">Giá vốn{{ $cost['label'] ? ' size '.$cost['label'] : '' }}</span>
-                            <span>~{{ $money($cost['cost']) }} @if($cost['price'] > 0)<span class="text-success">· lãi gộp {{ round(($cost['price'] - $cost['cost']) / $cost['price'] * 100) }}%</span>@endif</span>
-                        </div>
-                        @endforeach
-                    </div>
-                </div>
-            </div>
-        </div>
-        @endif @endforeach
+        @endif
     </div>
 </section>
 
@@ -223,17 +218,6 @@
 </section>
 </div>
 <script>
-(() => {
-    const product = document.getElementById('recipe-product');
-    const size = document.getElementById('recipe-size');
-    if (! product || ! size) { return; }
-    const filter = () => {
-        [...size.options].forEach((option) => { if (option.value) { option.hidden = option.dataset.product !== product.value; } });
-        if (size.selectedOptions[0]?.hidden) { size.value = ''; }
-    };
-    product.addEventListener('change', filter);
-    filter();
-})();
 (() => {
     const key = 'an-nam-inventory-tab';
     const saved = sessionStorage.getItem(key);

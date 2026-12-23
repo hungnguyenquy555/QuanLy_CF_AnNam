@@ -100,10 +100,19 @@ class ShopNetwork
     }
 
     /**
-     * Port phones use to reach the app, taken from APP_URL (Docker publishes the same port on the machine).
+     * Port phones use to reach the app. Run straight on this machine, it is the port the server is serving this page
+     * on (chay-web.ps1 serves 8001 while APP_URL may say 8000). Inside Docker the container port differs from the one
+     * published on the machine, so APP_URL's port is used there, as it is outside a web request.
      */
     public static function port(): int
     {
+        if (! app()->runningInConsole() && ! self::inDocker()) {
+            $port = (int) request()->getPort();
+            if ($port > 0) {
+                return $port;
+            }
+        }
+
         return (int) (parse_url(self::appUrl(), PHP_URL_PORT) ?: 80);
     }
 

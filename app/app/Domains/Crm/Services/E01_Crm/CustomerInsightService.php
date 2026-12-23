@@ -243,7 +243,7 @@ final class CustomerInsightService
 
     private function payable(object $order, int $subtotal): int
     {
-        $discount = min((int) ($order->discount_amount ?? 0) + (int) ($order->points_discount ?? 0), $subtotal);
+        $discount = min((int) ($order->discount_amount ?? 0) + (int) ($order->points_discount ?? 0) + (int) ($order->member_card_discount ?? 0), $subtotal);
 
         return max(0, $subtotal - $discount + (int) ($order->delivery_fee ?? 0) + (int) ($order->surcharge_amount ?? 0) + (int) ($order->tax_amount ?? 0));
     }

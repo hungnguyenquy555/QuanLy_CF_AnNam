@@ -120,8 +120,8 @@ final class PromotionStatsService
                 $cat = $catalog->get($pid);
                 $appliedByOrder[$oid][$pid] = [
                     'promotion_id' => $pid,
-                    'code' => (string) ($cat->code ?? 'KM-' . $pid),
-                    'name' => (string) ($cat->name ?? 'Khuyến mãi #' . $pid),
+                    'code' => (string) ($cat->code ?? 'KM-'.$pid),
+                    'name' => (string) ($cat->name ?? 'Khuyến mãi #'.$pid),
                     'kind' => (string) ($cat->kind ?? 'fixed_amount'),
                     'discount_amount' => (int) $order->discount_amount,
                 ];
@@ -179,7 +179,7 @@ final class PromotionStatsService
             }
             $lines = $itemsByOrder->get($oid, collect());
             $subtotal = (int) $lines->sum('line_total');
-            $discount = min((int) $order->discount_amount + (int) ($order->points_discount ?? 0), $subtotal);
+            $discount = min((int) $order->discount_amount + (int) ($order->points_discount ?? 0) + (int) ($order->member_card_discount ?? 0), $subtotal);
             $payable = max(0, $subtotal - $discount + (int) ($order->delivery_fee ?? 0) + (int) ($order->surcharge_amount ?? 0) + (int) ($order->tax_amount ?? 0));
             $revAdj = min((int) ($refundsByOrder[$oid] ?? 0), $payable);
             $netRevenue = max(0, $subtotal - $discount - $revAdj);

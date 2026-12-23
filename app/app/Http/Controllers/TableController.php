@@ -98,7 +98,7 @@ class TableController extends Controller
             $sourceOrder = DB::table('orders')->where('table_session_id', $sourceSession->id)->lockForUpdate()->first();
             $targetOrder = DB::table('orders')->where('table_session_id', $targetSession->id)->lockForUpdate()->first();
             abort_unless($sourceOrder->status === 'open' && $targetOrder->status === 'open', 409, 'Chỉ gộp được hai bàn đang phục vụ.');
-            abort_if($sourceOrder->discount_amount > 0 || $targetOrder->discount_amount > 0, 409, 'Hãy bỏ giảm giá của hai bàn trước khi gộp, rồi giảm giá lại trên bàn đã gộp.');
+            abort_if($sourceOrder->discount_amount > 0 || $targetOrder->discount_amount > 0 || (int) ($sourceOrder->member_card_discount ?? 0) > 0 || (int) ($targetOrder->member_card_discount ?? 0) > 0, 409, 'Hãy bỏ giảm giá của hai bàn trước khi gộp, rồi giảm giá lại trên bàn đã gộp.');
             DB::table('order_batches')->where('order_id', $sourceOrder->id)->update(['order_id' => $targetOrder->id, 'updated_at' => now()]);
             DB::table('payments')->where('order_id', $sourceOrder->id)->update(['order_id' => $targetOrder->id, 'updated_at' => now()]);
             DB::table('refunds')->where('order_id', $sourceOrder->id)->update(['order_id' => $targetOrder->id, 'updated_at' => now()]);

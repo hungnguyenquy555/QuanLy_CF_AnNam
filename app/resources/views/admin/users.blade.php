@@ -3,11 +3,12 @@
 @section('topbar', 'Nhân viên')
 @section('content')
 @php
-    $addFormFailed = $errors->any() && old('email') !== null;
+    $addFormFailed = $errors->any() && old('form') === 'add';
+    $managingId = (int) old('managing');
     $roleLabels = ['owner' => 'Chủ quán', 'cashier' => 'Quầy / thu ngân', 'barista' => 'Pha chế'];
     $roleBadges = ['owner' => 'bg-primary-subtle text-primary-emphasis', 'cashier' => 'bg-info-subtle text-info-emphasis', 'barista' => 'bg-warning-subtle text-warning-emphasis'];
 @endphp
-<x-page-header title="Nhân viên" subtitle="Tài khoản đăng nhập của thu ngân và pha chế. Khóa tài khoản khi nhân viên nghỉ việc.">
+<x-page-header title="Nhân viên" subtitle="Tài khoản đăng nhập của thu ngân và pha chế. Sửa tên, email, vai trò, mật khẩu; khóa tạm hoặc xóa khi nhân viên nghỉ việc.">
     <button class="btn btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#add-user" aria-expanded="{{ $addFormFailed ? 'true' : 'false' }}" aria-controls="add-user"><i class="bi bi-person-plus me-1"></i> Thêm nhân viên</button>
 </x-page-header>
 
@@ -15,7 +16,7 @@
     <div class="card mb-4">
         <div class="card-header"><h2 class="h6 mb-0">Tạo tài khoản nhân viên</h2></div>
         <div class="card-body">
-            <form method="post" action="/admin/users" class="row g-2 align-items-end">@csrf
+            <form method="post" action="/admin/users" class="row g-2 align-items-end">@csrf<input type="hidden" name="form" value="add">
                 <div class="col-md-3"><label class="form-label" for="user-name">Họ tên</label><input class="form-control" id="user-name" name="name" value="{{ old('name') }}" required></div>
                 <div class="col-md-3"><label class="form-label" for="user-email">Email</label><input class="form-control" id="user-email" name="email" type="email" value="{{ old('email') }}" required></div>
                 <div class="col-md-2"><label class="form-label" for="user-password">Mật khẩu ban đầu</label><input class="form-control" id="user-password" name="password" type="password" minlength="12" autocomplete="new-password" required></div>
@@ -35,7 +36,10 @@
 <div class="card">
     <div class="card-header d-flex justify-content-between align-items-center">
         <h2 class="h6 mb-0">Danh sách tài khoản</h2>
-        <span class="badge text-bg-light border">{{ $users->count() }} tài khoản</span>
+        <span class="d-flex align-items-center gap-2">
+            @if($deletedCount > 0)<small class="text-muted">{{ $deletedCount }} tài khoản đã xóa (vẫn giữ trong lịch sử)</small>@endif
+            <span class="badge text-bg-light border">{{ $users->count() }} tài khoản</span>
+        </span>
     </div>
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
@@ -60,6 +64,11 @@
                         @else
                             <span class="badge bg-secondary-subtle text-secondary-emphasis"><i class="bi bi-lock-fill me-1"></i>Đã khóa</span>
                         @endif
+                        @if($staffMember->email_verified_at)
+                            <div class="small text-success mt-1"><i class="bi bi-patch-check-fill me-1"></i>Email đã xác thực</div>
+                        @else
+                            <div class="small text-warning-emphasis mt-1"><i class="bi bi-envelope-exclamation me-1"></i>Email chưa xác thực</div>
+                        @endif
                     </td>
                     <td class="text-muted">{{ $staffMember->created_at ? \Carbon\Carbon::parse($staffMember->created_at)->format('d/m/Y') : '—' }}</td>
                     <td class="pe-3 text-end">
@@ -71,8 +80,42 @@
                     </td>
                 </tr>
                 @if($canManage)
-                <tr class="collapse" id="manage-user-{{ $staffMember->id }}">
+                <tr class="collapse {{ $managingId === $staffMember->id ? 'show' : '' }}" id="manage-user-{{ $staffMember->id }}">
                     <td colspan="5" class="bg-body-tertiary px-3 py-3">
+                        <div class="row g-3 mb-1">
+                            <div class="col-lg-6">
+                                <form method="post" action="{{ route('admin.users.profile', $staffMember->id) }}">@csrf<input type="hidden" name="managing" value="{{ $staffMember->id }}">
+                                    <label class="form-label small fw-semibold" for="name-{{ $staffMember->id }}">Họ tên và email đăng nhập</label>
+                                    <div class="input-group input-group-sm">
+                                        <input class="form-control" id="name-{{ $staffMember->id }}" name="name" value="{{ $managingId === $staffMember->id ? old('name', $staffMember->name) : $staffMember->name }}" maxlength="120" required>
+                                        <input class="form-control" name="email" type="email" value="{{ $managingId === $staffMember->id ? old('email', $staffMember->email) : $staffMember->email }}" maxlength="190" aria-label="Email của {{ $staffMember->name }}" required>
+                                        <button class="btn btn-outline-primary text-nowrap">Lưu</button>
+                                    </div>
+                                    <div class="form-text">Đổi email thì email mới phải xác thực lại.</div>
+                                </form>
+                            </div>
+                            <div class="col-lg-3">
+                                <form method="post" action="{{ route('admin.users.send-verification', $staffMember->id) }}">@csrf<input type="hidden" name="managing" value="{{ $staffMember->id }}">
+                                    <div class="form-label small fw-semibold">Xác thực email</div>
+                                    @if($staffMember->email_verified_at)
+                                        <div class="small text-success py-1"><i class="bi bi-patch-check-fill me-1"></i>Đã xác thực {{ \Carbon\Carbon::parse($staffMember->email_verified_at)->format('d/m/Y') }}</div>
+                                    @else
+                                        <button class="btn btn-sm btn-outline-primary w-100" @disabled(! $mailboxReady)><i class="bi bi-envelope-check me-1"></i>Gửi link xác thực</button>
+                                        @unless($mailboxReady)<div class="form-text">Cần <a href="{{ route('admin.settings') }}#mailbox">thêm hộp thư gửi mã</a> trước.</div>@endunless
+                                    @endif
+                                </form>
+                            </div>
+                            <div class="col-lg-3">
+                                <form method="post" action="{{ route('admin.users.delete', $staffMember->id) }}" onsubmit="return confirm(@js('Xóa '.$staffMember->name.' khỏi danh sách nhân viên? Tài khoản bị khóa vĩnh viễn và không đăng nhập được nữa. Đơn hàng, ca làm và nhật ký cũ vẫn giữ tên người này.'))">@csrf<input type="hidden" name="managing" value="{{ $staffMember->id }}">
+                                    <label class="form-label small fw-semibold" for="delete-pass-{{ $staffMember->id }}">Xóa nhân viên</label>
+                                    <div class="input-group input-group-sm">
+                                        <input class="form-control" id="delete-pass-{{ $staffMember->id }}" name="current_password" type="password" autocomplete="current-password" placeholder="Mật khẩu của bạn" required>
+                                        <button class="btn btn-danger text-nowrap"><i class="bi bi-trash me-1"></i>Xóa</button>
+                                    </div>
+                                    <div class="form-text">Nhập mật khẩu chủ quán để xác nhận.</div>
+                                </form>
+                            </div>
+                        </div>
                         <div class="row g-3">
                             <div class="col-lg-3">
                                 <form method="post" action="{{ route('admin.users.role', $staffMember->id) }}">@csrf

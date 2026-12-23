@@ -79,7 +79,7 @@ class TwoFactorController extends Controller
         $request->validate(['current_password' => 'required|current_password', 'code' => 'required|string|max:12']);
         $user = User::findOrFail(Auth::id());
         abort_if($user->two_factor_confirmed_at === null, 409, 'Xác thực 2 lớp chưa được bật.');
-        if (! $this->acceptSecondFactor($user, (string) $request->input('code'))) {
+        if (! $this->acceptEmailCode($request, $user, (string) $request->input('code')) && ! $this->acceptSecondFactor($user, (string) $request->input('code'))) {
             return back()->withErrors(['code' => 'Mã xác thực hoặc mã khôi phục không đúng.']);
         }
         $user->forceFill(['two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null, 'two_factor_last_step' => null, 'two_factor_email' => null, 'two_factor_email_verified_at' => null])->save();
@@ -110,7 +110,7 @@ class TwoFactorController extends Controller
         ]);
         $user = $request->user();
         if (! TwoFactorEmail::configured()) {
-            return back()->withErrors(['otp_email' => 'Chưa cấu hình hộp thư gửi mã trên máy chủ.']);
+            return back()->withInput($request->only('otp_email'))->withErrors(['otp_email' => 'Chưa có hộp thư gửi mã. Chủ quán vào Cấu hình quán › Hộp thư gửi mã để thêm Gmail của quán, rồi gửi lại mã.']);
         }
         if ($user->two_factor_confirmed_at !== null && ! $this->acceptEmailCode($request, $user, $data['code'] ?? '') && ! $this->acceptSecondFactor($user, $data['code'] ?? '')) {
             return back()->withErrors(['code' => 'Mã xác thực hoặc mã khôi phục không đúng.']);
@@ -118,7 +118,7 @@ class TwoFactorController extends Controller
         $request->session()->forget('two_factor.email_pending');
         $code = (string) random_int(100000, 999999);
         if (! TwoFactorEmail::send($data['otp_email'], $code)) {
-            return back()->withErrors(['otp_email' => 'Chưa gửi được email. Kiểm tra cấu hình hộp thư trên máy chủ.']);
+            return back()->withInput($request->only('otp_email'))->withErrors(['otp_email' => 'Chưa gửi được email. Kiểm tra cấu hình hộp thư trên máy chủ.']);
         }
         $request->session()->put('two_factor.email_pending', [
             'user_id' => $user->id, 'email' => $data['otp_email'], 'hash' => Hash::make($code),
@@ -173,6 +173,29 @@ class TwoFactorController extends Controller
         $this->audit('user.two_factor_email_removed', 'user', $user->id);
 
         return back()->with('success', 'Đã tắt nhận mã qua email.');
+    }
+
+    /**
+     * A signed-in user whose second factor is email gets a code to confirm a change (new email, turning off).
+     * Without this, an email-only user could only confirm with a recovery code.
+     */
+    public function sendAccountEmailCode(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        if ($user->two_factor_email_verified_at === null || ! $user->two_factor_email) {
+            return back()->withErrors(['code' => 'Tài khoản chưa có email nhận mã đã xác nhận.']);
+        }
+        if ($request->session()->get('two_factor.email_sent_at', 0) > now()->subMinute()->timestamp) {
+            return back()->withErrors(['code' => 'Vui lòng đợi một phút trước khi gửi lại mã.']);
+        }
+        $code = (string) random_int(100000, 999999);
+        if (! TwoFactorEmail::send($user->two_factor_email, $code)) {
+            return back()->withErrors(['code' => 'Chưa gửi được email. Bạn có thể dùng mã khôi phục.']);
+        }
+        $request->session()->put('two_factor.email_code', ['user_id' => $user->id, 'hash' => Hash::make($code), 'expires' => now()->addMinutes(10)->timestamp, 'attempts' => 0]);
+        $request->session()->put('two_factor.email_sent_at', now()->timestamp);
+
+        return back()->with('success', 'Đã gửi mã 6 số đến '.TwoFactorEmail::masked($user->two_factor_email).'. Mã dùng được trong 10 phút; kiểm tra cả mục Thư rác.');
     }
 
     public function sendChallengeEmail(Request $request): RedirectResponse

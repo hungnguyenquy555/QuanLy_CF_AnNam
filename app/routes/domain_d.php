@@ -79,7 +79,6 @@ Route::middleware(['web', 'auth:web', EnsureOwnerTwoFactor::class])->group(funct
     // Đề xuất route cho module D03 — Quản lý size, topping và tùy chọn (D03.01..D03.18).
     // Được nạp tự động bởi app/routes/domain_d.php trong nhóm middleware ['web', 'auth:web', EnsureOwnerTwoFactor::class].
 
-
     Route::prefix('mgmt/d03')->name('d03.')->group(function () {
         Route::get('/', [D03_ModifierController::class, 'index'])->name('index');
 
@@ -194,6 +193,12 @@ Route::middleware(['web', 'auth:web', EnsureOwnerTwoFactor::class])->group(funct
         Route::post('/attendance/adjustments', [D06_AttendanceController::class, 'requestAdjustment'])->name('attendance.adjustments.store');
         Route::post('/attendance/adjustments/{id}/review', [D06_AttendanceController::class, 'reviewAdjustment'])->whereNumber('id')->name('attendance.adjustments.review');
         Route::post('/attendance/{id}/overtime/confirm', [D06_AttendanceController::class, 'confirmOvertime'])->whereNumber('id')->name('attendance.overtime.confirm');
+
+        // Chấm công bằng mã QR động: màn quầy hiện mã, điện thoại nhân viên quét để báo danh, trang chấm công cá nhân
+        Route::get('/qr', [D06_AttendanceController::class, 'qrBoard'])->name('qr-board');
+        Route::get('/scan/{token}', [D06_AttendanceController::class, 'scan'])->where('token', '[a-f0-9]{24}')->name('scan');
+        Route::post('/scan', [D06_AttendanceController::class, 'scanCheckIn'])->middleware('throttle:20,1')->name('scan.check-in');
+        Route::get('/me', [D06_AttendanceController::class, 'me'])->name('me');
 
         // Tổng hợp giờ công & xuất CSV bảng chấm công
         Route::get('/summary', [D06_AttendanceController::class, 'summary'])->name('summary');

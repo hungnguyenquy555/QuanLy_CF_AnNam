@@ -22,8 +22,9 @@ if ($need.Count -gt 0) { Write-Host ('Bat them extension: ' + ($need -join ', ')
 
 Set-Location -LiteralPath $app
 & $php artisan optimize:clear | Out-Null
+if (-not (Test-Path -LiteralPath (Join-Path $app 'public\storage'))) { & $php artisan storage:link --no-interaction | Out-Null }
 Write-Host ''
 Write-Host 'An Nam Cafe dang chay tai http://127.0.0.1:8001/login'
 Write-Host 'Tai khoan thu: owner@annam.test / thungan@annam.test / phache@annam.test - mat khau MatKhauThu-2026'
 Write-Host 'Dong cua so nay de tat may chu.'
-& $php artisan serve --host=127.0.0.1 --port=8001
+& $php artisan serve --host=0.0.0.0 --port=8001

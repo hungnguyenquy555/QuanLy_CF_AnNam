@@ -77,6 +77,7 @@
                     <option value="">Mọi tình trạng</option>
                     <option value="available" @selected(($filters['status'] ?? '') === 'available')>Đang bán</option>
                     <option value="sold_out" @selected(($filters['status'] ?? '') === 'sold_out')>Tạm hết</option>
+                    <option value="deleted" @selected($showDeleted)>Món đã xóa ({{ $deletedCount }})</option>
                 </select>
             </div>
             <div class="col-lg-2 d-flex gap-2">
@@ -86,7 +87,12 @@
         </form>
     </div>
     <div class="px-3 py-2 border-bottom small text-muted">
-        {{ $isFiltered ? 'Tìm thấy '.$products->count().' / '.$totalProducts.' món' : $totalProducts.' món' }} · {{ $products->whereNull('image_path')->count() }} món chưa có ảnh.
+        @if($showDeleted)
+            {{ $products->count() }} món đã xóa khỏi thực đơn. Các món này không hiện ở màn quầy, menu QR và website, nhưng vẫn giữ trong đơn cũ và báo cáo.
+        @else
+            {{ $isFiltered ? 'Tìm thấy '.$products->count().' / '.$totalProducts.' món' : $totalProducts.' món' }} · {{ $products->whereNull('image_path')->count() }} món chưa có ảnh.
+            @if($deletedCount > 0)· <a href="{{ route('admin.products', ['status' => 'deleted']) }}">Món đã xóa ({{ $deletedCount }})</a>@endif
+        @endif
     </div>
     @if($products->isEmpty())
         <div class="card-body"><div class="empty-state"><i class="bi bi-journal-x"></i><strong>Không có món phù hợp</strong><span>{{ $isFiltered ? 'Thử đổi từ khóa hoặc bỏ lọc.' : 'Bấm “Thêm món” để tạo món đầu tiên.' }}</span></div></div>
@@ -105,7 +111,7 @@
                                 <span class="rounded bg-body-secondary d-inline-flex align-items-center justify-content-center flex-shrink-0 text-muted" style="width:44px;height:44px"><i class="bi bi-image"></i></span>
                             @endif
                             <div>
-                                <a class="fw-semibold text-body" href="{{ route('admin.products.edit', $product->id) }}">{{ $product->name }}</a>
+                                @if($showDeleted)<span class="fw-semibold text-body">{{ $product->name }}</span>@else<a class="fw-semibold text-body" href="{{ route('admin.products.edit', $product->id) }}">{{ $product->name }}</a>@endif
                                 @if($product->is_demo)<span class="badge bg-warning-subtle text-warning-emphasis ms-1">Mẫu</span>@endif
                                 @if($product->description)<div class="small text-muted text-truncate" style="max-width:260px">{{ $product->description }}</div>@endif
                             </div>
@@ -115,8 +121,22 @@
                     <td class="text-end text-nowrap">{{ number_format($product->price,0,',','.') }} ₫</td>
                     <td class="text-center">{{ $sizeCounts[$product->id] ?? 0 }}</td>
                     <td class="text-center">{{ $toppingCounts[$product->id] ?? 0 }}</td>
-                    <td><span class="badge {{ $product->available ? 'bg-success-subtle text-success-emphasis' : 'bg-secondary-subtle text-secondary-emphasis' }}">{{ $product->available ? 'Đang bán' : 'Tạm hết' }}</span></td>
-                    <td class="text-end pe-3"><a class="btn btn-sm btn-light text-nowrap" href="{{ route('admin.products.edit', $product->id) }}"><i class="bi bi-pencil"></i> Sửa</a></td>
+                    @if($showDeleted)
+                        <td><span class="badge bg-danger-subtle text-danger-emphasis">Đã xóa {{ \Illuminate\Support\Carbon::parse($product->discontinued_at)->format('d/m/Y') }}</span></td>
+                        <td class="text-end pe-3">
+                            <form method="post" action="{{ route('admin.products.restore', $product->id) }}" class="d-inline">@csrf
+                                <button class="btn btn-sm btn-outline-primary text-nowrap"><i class="bi bi-arrow-counterclockwise"></i> Khôi phục</button>
+                            </form>
+                        </td>
+                    @else
+                        <td><span class="badge {{ $product->available ? 'bg-success-subtle text-success-emphasis' : 'bg-secondary-subtle text-secondary-emphasis' }}">{{ $product->available ? 'Đang bán' : 'Tạm hết' }}</span></td>
+                        <td class="text-end pe-3 text-nowrap">
+                            <a class="btn btn-sm btn-light" href="{{ route('admin.products.edit', $product->id) }}"><i class="bi bi-pencil"></i> Sửa</a>
+                            <form method="post" action="{{ route('admin.products.delete', $product->id) }}" class="d-inline" data-confirm-delete="{{ $product->name }}">@csrf
+                                <button class="btn btn-sm btn-outline-danger" title="Xóa món khỏi thực đơn" aria-label="Xóa {{ $product->name }}"><i class="bi bi-trash"></i> Xóa</button>
+                            </form>
+                        </td>
+                    @endif
                 </tr>
             @endforeach
             </tbody>
@@ -124,4 +144,13 @@
     </div>
     @endif
 </div>
+<script>
+document.querySelectorAll('[data-confirm-delete]').forEach((form) => {
+    form.addEventListener('submit', (event) => {
+        if (! confirm('Xóa món "' + form.dataset.confirmDelete + '" khỏi thực đơn?\n\nMón sẽ biến mất khỏi màn quầy, menu QR và website. Đơn cũ và báo cáo vẫn giữ nguyên; bạn có thể khôi phục trong mục "Món đã xóa".')) {
+            event.preventDefault();
+        }
+    });
+});
+</script>
 @endsection

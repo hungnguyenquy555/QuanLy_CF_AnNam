@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Domains\Management\Services\D02_Product\ProductCatalogService;
+use App\Domains\Shared\InventoryService;
 use App\Models\User;
 use App\Support\CashDrawer;
 use App\Support\DashboardStats;
@@ -9,17 +11,21 @@ use App\Support\OrderItems;
 use App\Support\OrderLedger;
 use App\Support\ProductImage;
 use App\Support\ReceiptSnapshot;
+use App\Support\ShopMailbox;
+use App\Support\StaffEmailVerification;
 use App\Support\StaffRoles;
 use App\Support\Stock;
 use App\Support\TableBoard;
 use App\Support\TableGroup;
 use App\Support\TableQrCard;
+use App\Support\TwoFactorEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -58,6 +64,17 @@ class CafeController extends Controller
             $this->auditFor(null, 'auth.login_blocked', $user->id, ['ip' => $request->ip()]);
 
             return back()->withErrors(['email' => 'Tài khoản đã bị khóa. Hãy liên hệ chủ quán.'])->onlyInput('email');
+        }
+        if ($user->role !== 'owner' && $user->email_verified_at === null && StaffEmailVerification::required()) {
+            // At most one new link every 10 minutes, so repeated sign-in attempts do not flood the inbox.
+            $sent = false;
+            if (! RateLimiter::tooManyAttempts('staff-verify-link:'.$user->id, 1)) {
+                RateLimiter::hit('staff-verify-link:'.$user->id, 600);
+                $sent = StaffEmailVerification::send($user);
+            }
+            $this->auditFor(null, 'auth.login_unverified_email', $user->id, ['ip' => $request->ip()]);
+
+            return back()->withErrors(['email' => 'Email của bạn chưa được xác thực. '.($sent ? 'Đã gửi link xác thực đến '.TwoFactorEmail::masked($user->email).'. Bấm vào link trong email rồi đăng nhập lại.' : 'Mở email xác thực đã gửi trước đó (kiểm tra cả Thư rác), hoặc nhờ chủ quán gửi lại.')])->onlyInput('email');
         }
         if ($user->two_factor_confirmed_at !== null) {
             $request->session()->forget(['two_factor.email_code', 'two_factor.email_sent_at']);
@@ -472,7 +489,7 @@ class CafeController extends Controller
             abort_if($item->status === 'served' && Auth::user()->role !== 'owner', 409, 'Món đã giao chỉ chủ quán mới được hủy.');
             $restored = Stock::releaseForItem($id);
             if (! $restored && in_array($item->status, ['preparing', 'ready', 'served'], true)) {
-                \App\Domains\Shared\InventoryService::classifyCancelledAfterPrep($id, $data['reason']);
+                InventoryService::classifyCancelledAfterPrep($id, $data['reason']);
             }
             DB::table('order_items')->where('id', $id)->update([
                 'status' => 'cancelled', 'cancel_reason' => $data['reason'], 'cancelled_by' => Auth::id(),
@@ -589,10 +606,12 @@ class CafeController extends Controller
     public function productsPage(Request $request): View
     {
         $this->role(['owner']);
-        $filters = $request->validate(['q' => 'nullable|string|max:120', 'category_id' => 'nullable|integer', 'status' => 'nullable|in:available,sold_out']);
+        $filters = $request->validate(['q' => 'nullable|string|max:120', 'category_id' => 'nullable|integer', 'status' => 'nullable|in:available,sold_out,deleted']);
+        $showDeleted = ($filters['status'] ?? null) === 'deleted';
         $categories = DB::table('categories')->orderBy('sort_order')->orderBy('name')->get();
         $categoryCounts = DB::table('products')->selectRaw('category_id, count(*) as total')->groupBy('category_id')->pluck('total', 'category_id');
         $products = DB::table('products as p')->leftJoin('categories as c', 'c.id', '=', 'p.category_id')
+            ->when($showDeleted, fn ($query) => $query->whereNotNull('p.discontinued_at'), fn ($query) => $query->whereNull('p.discontinued_at'))
             ->when($filters['q'] ?? null, fn ($query, $search) => $query->where('p.name', 'like', '%'.$search.'%'))
             ->when($filters['category_id'] ?? null, fn ($query, $categoryId) => $query->where('p.category_id', $categoryId))
             ->when(($filters['status'] ?? null) === 'available', fn ($query) => $query->where('p.available', true))
@@ -601,32 +620,84 @@ class CafeController extends Controller
             ->orderByRaw('c.sort_order is null')->orderBy('c.sort_order')->orderBy('p.sort_order')->orderBy('p.name')->get();
         $sizeCounts = DB::table('product_sizes')->selectRaw('product_id, count(*) as total')->groupBy('product_id')->pluck('total', 'product_id');
         $toppingCounts = DB::table('product_toppings')->selectRaw('product_id, count(*) as total')->groupBy('product_id')->pluck('total', 'product_id');
-        $totalProducts = DB::table('products')->count();
+        $totalProducts = DB::table('products')->whereNull('discontinued_at')->count();
+        $deletedCount = DB::table('products')->whereNotNull('discontinued_at')->count();
 
-        return view('admin.products', compact('products', 'categories', 'categoryCounts', 'filters', 'sizeCounts', 'toppingCounts', 'totalProducts'));
+        return view('admin.products', compact('products', 'categories', 'categoryCounts', 'filters', 'sizeCounts', 'toppingCounts', 'totalProducts', 'deletedCount', 'showDeleted'));
     }
 
     public function productPage(int $id): View
     {
         $this->role(['owner']);
-        $product = DB::table('products')->find($id);
+        $product = DB::table('products')->whereNull('discontinued_at')->find($id);
         abort_unless($product, 404);
         $sizes = DB::table('product_sizes')->where('product_id', $id)->orderBy('sort_order')->orderBy('price')->get();
         $toppings = DB::table('product_toppings')->where('product_id', $id)->orderBy('name')->get();
-        $recipes = DB::table('product_recipes as r')->join('ingredients as i', 'i.id', '=', 'r.ingredient_id')
-            ->leftJoin('product_sizes as s', 's.id', '=', 'r.product_size_id')
-            ->where('r.product_id', $id)->select('r.*', 'i.name as ingredient_name', 'i.unit', 's.name as size_name')->orderBy('i.name')->get();
         $categories = DB::table('categories')->orderBy('sort_order')->orderBy('name')->get();
+        $recipe = $this->recipeSheet($product, $sizes, $toppings);
 
-        return view('admin.product', compact('product', 'sizes', 'toppings', 'recipes', 'categories'));
+        return view('admin.product', compact('product', 'sizes', 'toppings', 'categories', 'recipe'));
+    }
+
+    /**
+     * Công thức của một món, sắp theo nguyên liệu: định lượng chung, định lượng riêng từng size, topping và giá vốn từng size.
+     *
+     * @return array{rows: Collection<int, object>, toppings: Collection<int, object>, costs: array<int, array{label: ?string, price: int, cost: int}>, ingredients: Collection<int, object>, canEdit: bool}
+     */
+    private function recipeSheet(object $product, Collection $sizes, Collection $toppings): array
+    {
+        $lines = DB::table('product_recipes as r')->join('ingredients as i', 'i.id', '=', 'r.ingredient_id')
+            ->where('r.product_id', $product->id)
+            ->get(['r.ingredient_id', 'r.product_size_id', 'r.quantity_milli', 'r.takeaway', 'i.name', 'i.unit', 'i.avg_cost']);
+        $rows = $lines->groupBy('ingredient_id')->map(function ($group) use ($sizes): object {
+            $first = $group->first();
+            $base = $group->firstWhere('product_size_id', null);
+            $perSize = [];
+            foreach ($sizes as $size) {
+                $override = $group->firstWhere('product_size_id', $size->id);
+                $perSize[$size->id] = $override
+                    ? ['milli' => (int) $override->quantity_milli, 'own' => true]
+                    : ['milli' => $base ? (int) $base->quantity_milli : 0, 'own' => false];
+            }
+
+            return (object) [
+                'ingredient_id' => (int) $first->ingredient_id, 'name' => $first->name, 'unit' => $first->unit,
+                'base' => $base ? (int) $base->quantity_milli : null,
+                'base_cost' => $base ? (int) round($base->quantity_milli / 1000 * (float) $first->avg_cost) : null,
+                'sizes' => $perSize, 'takeaway' => (bool) $group->contains('takeaway', true),
+            ];
+        })->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values();
+
+        $toppingLines = DB::table('topping_recipes as r')->join('ingredients as i', 'i.id', '=', 'r.ingredient_id')
+            ->whereIn('r.product_topping_id', $toppings->pluck('id'))
+            ->orderBy('i.name')->get(['r.product_topping_id', 'r.ingredient_id', 'r.quantity_milli', 'i.name', 'i.unit'])
+            ->groupBy('product_topping_id');
+        $toppingSheet = $toppings->map(fn ($topping) => (object) [
+            'id' => $topping->id, 'name' => $topping->name, 'lines' => $toppingLines->get($topping->id, collect()),
+        ]);
+
+        $costs = $sizes->isEmpty()
+            ? [['label' => null, 'price' => (int) $product->price, 'cost' => Stock::estimatedCost($product->id)]]
+            : $sizes->map(fn ($size) => ['label' => $size->name, 'price' => (int) $size->price, 'cost' => Stock::estimatedCost($product->id, $size->id)])->values()->all();
+
+        return [
+            'rows' => $rows,
+            'toppings' => $toppingSheet,
+            'costs' => $costs,
+            'ingredients' => DB::table('ingredients')->where(fn ($query) => $query->whereNull('active')->orWhere('active', true))->orderBy('name')->get(['id', 'name', 'unit']),
+            'canEdit' => StaffRoles::allowed((string) auth()->user()?->role, 'inventory.manage'),
+        ];
     }
 
     public function usersPage(): View
     {
         $this->role(['owner']);
-        $users = DB::table('users')->select('id', 'name', 'email', 'role', 'active', 'created_at')->orderByRaw("case role when 'owner' then 0 when 'cashier' then 1 else 2 end")->orderBy('name')->get();
+        $users = DB::table('users')->whereNull('deleted_at')->select('id', 'name', 'email', 'email_verified_at', 'role', 'active', 'created_at')->orderByRaw("case role when 'owner' then 0 when 'cashier' then 1 else 2 end")->orderBy('name')->get();
 
-        return view('admin.users', compact('users'));
+        $deletedCount = DB::table('users')->whereNotNull('deleted_at')->count();
+        $mailboxReady = ShopMailbox::configured();
+
+        return view('admin.users', compact('users', 'deletedCount', 'mailboxReady'));
     }
 
     public function addTable(Request $request): RedirectResponse
@@ -717,6 +788,7 @@ class CafeController extends Controller
         ]);
         $product = DB::table('products')->find($id);
         abort_unless($product, 404);
+        abort_if($product->discontinued_at !== null, 409, 'Món này đã bị xóa khỏi thực đơn. Hãy khôi phục món trước khi sửa.');
         $data = collect($validated)->only(['name', 'category_id', 'description', 'price', 'available', 'ingredients', 'allergens', 'new_until'])->all();
         $data['is_featured'] = $request->boolean('is_featured') ? 1 : 0;
         $data['category'] = DB::table('categories')->where('id', $data['category_id'])->value('name');
@@ -732,6 +804,43 @@ class CafeController extends Controller
         $this->audit('product.updated', 'product', $id, ['name' => $product->name, 'changes' => $this->changes($product, $data)]);
 
         return back()->with('success', 'Đã cập nhật món.');
+    }
+
+    /**
+     * Xóa món khỏi thực đơn: món chưa từng bán thì xóa hẳn, món đã có lịch sử thì chuyển sang "đã xóa" để giữ đơn cũ.
+     */
+    public function deleteProduct(int $id, ProductCatalogService $catalog): RedirectResponse
+    {
+        $this->role(['owner']);
+        $product = DB::table('products')->whereNull('discontinued_at')->find($id);
+        abort_unless($product, 404);
+
+        $hasHistory = DB::table('order_items')->where('product_id', $id)->exists()
+            || DB::table('combo_items')->where('product_id', $id)->exists()
+            || DB::table('product_price_histories')->where('product_id', $id)->exists();
+
+        if ($hasHistory) {
+            $catalog->discontinueProduct($id, 'Đã xóa khỏi thực đơn', (int) auth()->id());
+
+            return redirect()->route('admin.products')->with('success', 'Đã xóa "'.$product->name.'" khỏi thực đơn. Món đã có trong đơn cũ nên được giữ lại trong mục "Món đã xóa" để báo cáo không bị sai; bạn có thể khôi phục ở đó.');
+        }
+
+        $catalog->deleteProduct($id, (int) auth()->id());
+
+        return redirect()->route('admin.products')->with('success', 'Đã xóa hẳn "'.$product->name.'" (món chưa từng được bán).');
+    }
+
+    /**
+     * Khôi phục món đã xóa: món quay lại danh sách ở trạng thái Tạm hết để chủ quán kiểm tra rồi mở bán.
+     */
+    public function restoreProduct(int $id, ProductCatalogService $catalog): RedirectResponse
+    {
+        $this->role(['owner']);
+        $product = DB::table('products')->whereNotNull('discontinued_at')->find($id);
+        abort_unless($product, 404);
+        $catalog->restoreProduct($id, (int) auth()->id());
+
+        return redirect()->route('admin.products.edit', $id)->with('success', 'Đã khôi phục "'.$product->name.'". Món đang ở trạng thái Tạm hết: kiểm tra giá rồi chọn "Đang bán" để mở bán lại.');
     }
 
     public function addSize(Request $request, int $productId): RedirectResponse
@@ -806,8 +915,9 @@ class CafeController extends Controller
         $user->role = $data['role'];
         $user->save();
         $this->audit('user.created', 'user', $user->id, ['role' => $data['role']]);
+        $linkSent = StaffEmailVerification::send($user);
 
-        return back()->with('success', 'Đã tạo tài khoản nhân viên.');
+        return back()->with('success', 'Đã tạo tài khoản nhân viên.'.($linkSent ? ' Đã gửi link xác thực đến '.$user->email.'.' : ''));
     }
 
     public function toggleUserActive(int $id): RedirectResponse
@@ -858,7 +968,7 @@ class CafeController extends Controller
      */
     private function manageableStaff(int $id): object
     {
-        $staffMember = DB::table('users')->where('id', $id)->first();
+        $staffMember = DB::table('users')->where('id', $id)->whereNull('deleted_at')->first();
         abort_unless($staffMember, 404);
         abort_if($staffMember->role === 'owner', 403);
 

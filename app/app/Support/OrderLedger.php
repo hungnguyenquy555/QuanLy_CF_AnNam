@@ -70,7 +70,7 @@ class OrderLedger
         $subtotal = (int) DB::table('order_items as i')->join('order_batches as b', 'b.id', '=', 'i.order_batch_id')
             ->where('b.order_id', $order->id)->where('b.status', 'confirmed')->where('i.status', '!=', 'cancelled')
             ->sum('i.line_total');
-        $discount = min((int) $order->discount_amount + (int) ($order->points_discount ?? 0), $subtotal);
+        $discount = min((int) $order->discount_amount + (int) ($order->points_discount ?? 0) + (int) ($order->member_card_discount ?? 0), $subtotal);
         $surcharge = (int) ($order->surcharge_amount ?? 0);
         $tax = (int) ($order->tax_amount ?? 0);
         $payable = max(0, $subtotal - $discount + (int) ($order->delivery_fee ?? 0) + $surcharge + $tax);
@@ -96,6 +96,7 @@ class OrderLedger
         return [
             'subtotal' => $subtotal, 'discount' => $discount, 'delivery_fee' => (int) ($order->delivery_fee ?? 0),
             'surcharge' => $surcharge, 'tax' => $tax, 'points_discount' => (int) ($order->points_discount ?? 0),
+            'member_card_discount' => (int) ($order->member_card_discount ?? 0),
             'payable' => $payable, 'revenue_refunds' => $revenueRefunds,
             'paid' => $paid, 'refunded' => $refunded, 'net_paid' => $netPaid, 'outstanding' => $outstanding,
             'deposit' => $deposit, 'deposit_unused' => $depositHeld - $deposit,

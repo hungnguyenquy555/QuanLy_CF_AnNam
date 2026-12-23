@@ -46,8 +46,8 @@ final class OrderAdjustmentService
                 );
             }
 
-            $newPayable = $summary['payable'] - min($summary['discount'], $summary['subtotal']) + min($discount + $summary['points_discount'], $summary['subtotal']);
-            $newPayable = $summary['subtotal'] - min($discount + $summary['points_discount'], $summary['subtotal'])
+            $newPayable = $summary['payable'] - min($summary['discount'], $summary['subtotal']) + min($discount + $summary['points_discount'] + $summary['member_card_discount'], $summary['subtotal']);
+            $newPayable = $summary['subtotal'] - min($discount + $summary['points_discount'] + $summary['member_card_discount'], $summary['subtotal'])
                 + $summary['delivery_fee'] + $summary['surcharge'] + $summary['tax'];
             abort_if(
                 $summary['net_paid'] > $newPayable - $summary['revenue_refunds'],

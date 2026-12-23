@@ -6,6 +6,7 @@ use App\Domains\Crm\Services\E02_Loyalty\LoyaltyLedgerService;
 use App\Domains\Crm\Services\E02_Loyalty\LoyaltyRules;
 use App\Domains\Crm\Services\E02_Loyalty\LoyaltyStatsService;
 use App\Domains\Crm\Services\E02_Loyalty\MemberCardService;
+use App\Domains\Crm\Services\E02_Loyalty\PaidMemberCardService;
 use App\Domains\Crm\Services\E02_Loyalty\PointsService;
 use App\Domains\Crm\Services\E02_Loyalty\TierService;
 use App\Domains\Shared\DomainController;
@@ -102,6 +103,7 @@ class E02_LoyaltyController extends DomainController
         private readonly TierService $tiers,
         private readonly MemberCardService $cards,
         private readonly LoyaltyStatsService $stats,
+        private readonly PaidMemberCardService $paidCards,
     ) {}
 
     /**
@@ -426,5 +428,64 @@ class E02_LoyaltyController extends DomainController
         }
 
         return ($redirect ? redirect($redirect) : redirect()->route('e02.index'))->with('success', $message);
+    }
+
+    /**
+     * Thẻ thành viên trả phí: danh sách thẻ đã bán và form bán thẻ tại quầy.
+     */
+    public function paidCards(): View
+    {
+        $this->requireRoles(['owner', 'manager', 'cashier']);
+
+        return view('crm.e02.paid-cards', [
+            'terms' => $this->paidCards->terms(),
+            'cards' => $this->paidCards->recent(),
+        ]);
+    }
+
+    /**
+     * Bán thẻ thành viên tại quầy (tiền mặt vào két ca đang mở, hoặc chuyển khoản).
+     */
+    public function sellPaidCard(Request $request): RedirectResponse
+    {
+        $this->requireRoles(['owner', 'manager', 'cashier']);
+        $data = $request->validate([
+            'phone' => ['required', 'string', 'max:20'],
+            'name' => ['nullable', 'string', 'max:80'],
+            'email' => ['nullable', 'email', 'max:160'],
+            'method' => ['required', Rule::in(['cash', 'transfer'])],
+            'request_key' => ['required', 'string', 'max:100'],
+        ], ['phone.required' => 'Vui lòng nhập số điện thoại khách.', 'email.email' => 'Email không hợp lệ.']);
+        $result = $this->paidCards->sell([
+            'phone' => $data['phone'], 'name' => (string) ($data['name'] ?? ''), 'email' => $data['email'] ?? null, 'method' => $data['method'],
+        ], (int) Auth::id(), $data['request_key']);
+
+        return redirect()->route('e02.paid-cards')->with('success', 'Đã bán thẻ '.$result['code'].'.');
+    }
+
+    /**
+     * Áp giảm giá thẻ thành viên cho đơn đang mở (một lần mỗi ngày).
+     */
+    public function applyPaidCard(Request $request, int $orderId): RedirectResponse
+    {
+        $this->requireRoles(['owner', 'manager', 'cashier']);
+        $data = $request->validate([
+            'card' => ['required', 'string', 'max:30'],
+            'request_key' => ['required', 'string', 'max:100'],
+        ], ['card.required' => 'Nhập mã thẻ hoặc số điện thoại khách.']);
+        $result = $this->paidCards->applyToOrder($orderId, $data['card'], (int) Auth::id(), $data['request_key']);
+
+        return back()->with('success', 'Đã giảm '.number_format((int) $result['amount'], 0, ',', '.').' ₫ bằng thẻ '.$result['code'].'.');
+    }
+
+    /**
+     * Gỡ giảm giá thẻ thành viên khỏi đơn đang mở; lượt dùng hôm nay được trả lại.
+     */
+    public function releasePaidCard(Request $request, int $orderId): RedirectResponse
+    {
+        $this->requireRoles(['owner', 'manager', 'cashier']);
+        $this->paidCards->releaseFromOrder($orderId, 'Thu ngân gỡ thẻ khỏi đơn', (int) Auth::id());
+
+        return back()->with('success', 'Đã gỡ giảm giá thẻ thành viên.');
     }
 }

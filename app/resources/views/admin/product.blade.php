@@ -7,6 +7,9 @@
         <span class="badge {{ $product->available ? 'bg-success-subtle text-success-emphasis' : 'bg-secondary-subtle text-secondary-emphasis' }}">{{ $product->available ? 'Đang bán' : 'Tạm hết' }}</span>
         @if($product->is_demo)<span class="badge bg-warning-subtle text-warning-emphasis">Mẫu</span>@endif
     </x-slot:meta>
+    <form method="post" action="{{ route('admin.products.delete', $product->id) }}" data-confirm-delete="{{ $product->name }}">@csrf
+        <button class="btn btn-outline-danger"><i class="bi bi-trash me-1"></i> Xóa món</button>
+    </form>
 </x-page-header>
 
 <div class="row g-4">
@@ -57,21 +60,6 @@
             </div>
         </div>
 
-        <div class="card">
-            <div class="card-header d-flex justify-content-between align-items-center">
-                <h2 class="h6 mb-0"><i class="bi bi-journal-check me-2"></i>Công thức (cho 1 ly)</h2>
-                <a class="small" href="{{ route('admin.inventory') }}">Sửa trong Kho</a>
-            </div>
-            @if($recipes->isEmpty())
-                <div class="card-body"><p class="text-muted small mb-0">Món chưa có công thức nên không trừ kho khi bán.</p></div>
-            @else
-                <ul class="list-group list-group-flush">
-                    @foreach($recipes as $recipe)
-                        <li class="list-group-item d-flex justify-content-between"><span>{{ $recipe->ingredient_name }}@if($recipe->size_name) <span class="badge text-bg-light border">Size {{ $recipe->size_name }}</span>@endif</span><span class="text-muted">{{ number_format($recipe->quantity_milli/1000, 3, ',', '.') }} {{ $recipe->unit }}</span></li>
-                    @endforeach
-                </ul>
-            @endif
-        </div>
     </div>
 
     <div class="col-xl-7">
@@ -140,4 +128,15 @@
         </div>
     </div>
 </div>
+
+@include('admin.product-recipe')
+<script>
+document.querySelectorAll("[data-confirm-delete]").forEach((form) => {
+    form.addEventListener("submit", (event) => {
+        if (! confirm("Xóa món \"" + form.dataset.confirmDelete + "\" khỏi thực đơn?\n\nMón sẽ biến mất khỏi màn quầy, menu QR và website. Đơn cũ và báo cáo vẫn giữ nguyên; bạn có thể khôi phục trong mục \"Món đã xóa\".")) {
+            event.preventDefault();
+        }
+    });
+});
+</script>
 @endsection

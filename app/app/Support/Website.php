@@ -143,7 +143,7 @@ class Website
     public static function menuProducts(): Collection
     {
         $products = DB::table('products as p')->leftJoin('categories as c', 'c.id', '=', 'p.category_id')
-            ->where('p.is_demo', false)
+            ->where('p.is_demo', false)->whereNull('p.discontinued_at')
             ->orderByRaw('c.sort_order is null')->orderBy('c.sort_order')->orderBy('p.sort_order')->orderBy('p.name')
             ->select('p.*', 'c.icon as category_icon', 'c.id as category_ref')->get();
         $sizes = DB::table('product_sizes')->whereIn('product_id', $products->pluck('id'))->orderBy('sort_order')->orderBy('price')->get()->groupBy('product_id');

@@ -1,10 +1,15 @@
 <?php
 
+use App\Domains\Management\Services\D06_Attendance\AttendanceService;
+use App\Domains\Operations\Services\C03_Bom\RecipeService;
+use App\Domains\Operations\Services\C04_Inventory\StocktakeScheduleService;
 use App\Models\User;
+use App\Support\BackupVault;
 use App\Support\ProductImage;
 use App\Support\ShopSettings;
 use App\Support\StaffRoles;
 use App\Support\TwoFactorEmail;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -250,7 +255,7 @@ Artisan::command('cafe:backup-key', function () {
 })->purpose('Tạo khóa mã hóa bản sao lưu');
 
 Artisan::command('cafe:backup-decrypt {file : Tệp .sql.gz.enc} {--out= : Tệp .sql đầu ra}', function (string $file) {
-    $key = \App\Support\BackupVault::key();
+    $key = BackupVault::key();
     if ($key === null || ! is_file($file)) {
         $this->error($key === null ? 'Chưa đặt CAFE_BACKUP_KEY.' : 'Không thấy tệp '.$file);
 
@@ -258,8 +263,8 @@ Artisan::command('cafe:backup-decrypt {file : Tệp .sql.gz.enc} {--out= : Tệp
     }
     $out = $this->option('out') ?: preg_replace('/\.gz\.enc$/', '', $file).'.restored.sql';
     try {
-        file_put_contents($out, \App\Support\BackupVault::decrypt(file_get_contents($file), $key));
-    } catch (\RuntimeException $exception) {
+        file_put_contents($out, BackupVault::decrypt(file_get_contents($file), $key));
+    } catch (RuntimeException $exception) {
         $this->error($exception->getMessage());
 
         return 1;
@@ -276,7 +281,7 @@ Schedule::command('cafe:backup --keep=30')
     ->description('Sao lưu cơ sở dữ liệu hằng ngày, giữ 30 bản gần nhất');
 
 Artisan::command('cafe:recipes-apply-due', function (): int {
-    $applied = app(\App\Domains\Operations\Services\C03_Bom\RecipeService::class)->applyDueVersions();
+    $applied = app(RecipeService::class)->applyDueVersions();
     $this->info('Đã áp dụng '.$applied.' phiên bản công thức đến hạn.');
 
     return 0;
@@ -288,8 +293,8 @@ Schedule::command('cafe:recipes-apply-due')
     ->description('Tự áp dụng phiên bản công thức hẹn giờ (C03.04)');
 
 Artisan::command('cafe:stocktakes-open-due {--date= : Ngày cần mở phiên (YYYY-MM-DD), mặc định hôm nay}', function (): int {
-    $date = $this->option('date') ? \Carbon\CarbonImmutable::parse((string) $this->option('date'))->startOfDay() : null;
-    $opened = app(\App\Domains\Operations\Services\C04_Inventory\StocktakeScheduleService::class)->openDue($date);
+    $date = $this->option('date') ? CarbonImmutable::parse((string) $this->option('date'))->startOfDay() : null;
+    $opened = app(StocktakeScheduleService::class)->openDue($date);
     $this->info('Đã mở '.$opened.' phiên kiểm kê định kỳ theo lịch.');
 
     return 0;
@@ -299,3 +304,15 @@ Schedule::command('cafe:stocktakes-open-due')
     ->dailyAt('05:00')
     ->withoutOverlapping()
     ->description('Tự mở phiên kiểm kê định kỳ theo lịch (C04.10)');
+
+Artisan::command('cafe:attendance-auto-close', function (): int {
+    $closed = app(AttendanceService::class)->autoCloseEndedShifts();
+    $this->info('Đã tự đóng '.$closed.' ca làm việc đã hết giờ.');
+
+    return 0;
+})->purpose('Tự đóng ca làm việc đã hết giờ mà nhân viên chưa ra ca (D06), chờ quản lý xác nhận');
+
+Schedule::command('cafe:attendance-auto-close')
+    ->everyMinute()
+    ->withoutOverlapping()
+    ->description('Tự đóng ca làm việc đã hết giờ (D06, chấm công QR)');

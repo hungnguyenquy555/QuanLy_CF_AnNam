@@ -29,6 +29,15 @@ class ShopSettings
         'bank_account_number' => '',
         'bank_account_name' => '',
         'cashier_discount_limit' => '10',
+        // Thẻ thành viên trả phí (E02): giá thẻ, số ngày hiệu lực, số tiền giảm một lần mỗi ngày.
+        'member_card_price' => '150000',
+        'member_card_days' => '365',
+        'member_card_daily_discount' => '10000',
+        // Chấm công QR (D06): số giây mã đổi một lần; danh sách IP mạng quán (cách nhau dấu phẩy, để trống = không kiểm tra).
+        'attendance_qr_seconds' => '60',
+        'attendance_allowed_ips' => '',
+        // 1 = thu ngân và pha chế phải xác thực email trước khi đăng nhập (chỉ áp dụng khi đã có hộp thư gửi mã).
+        'require_staff_email_verification' => '0',
         'kds_warn_minutes' => '10',
         'qr_base_mode' => 'auto',
         'qr_base_url' => '',

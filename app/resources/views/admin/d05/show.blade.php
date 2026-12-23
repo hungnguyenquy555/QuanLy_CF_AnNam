@@ -23,21 +23,11 @@
     </span>
 </x-page-header>
 
-@if($errors->any())
-    <div class="alert alert-danger" role="alert">
-        <ul class="mb-0 ps-3">
-            @foreach($errors->all() as $err)
-                <li>{{ $err }}</li>
-            @endforeach
-        </ul>
-    </div>
-@endif
-
 <div class="row g-4">
     {{-- Cột trái: Ảnh đại diện, cơ sở, tài khoản & thao tác trạng thái --}}
     <div class="col-lg-4">
         <div class="card mb-4">
-            <div class="card-header"><h2 class="h6 mb-0">Ảnh đại diện riêng tư (D05.04)</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0">Ảnh đại diện riêng tư</h2></div>
             <div class="card-body text-center">
                 @if($employee->avatar_path)
                     <img src="{{ route('d05.employees.avatar.show', $employee->id) }}" alt="Ảnh đại diện {{ $employee->full_name }}" class="rounded-circle mb-3 border" style="width:96px;height:96px;object-fit:cover;">
@@ -56,7 +46,7 @@
         </div>
 
         <div class="card mb-4">
-            <div class="card-header"><h2 class="h6 mb-0">Cơ sở làm việc (D05.13)</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0">Cơ sở làm việc</h2></div>
             <div class="card-body">
                 <p class="mb-2 small text-muted">Cơ sở hiện tại: <strong>{{ $employee->branch_name ?? 'Chưa gán cơ sở' }}</strong></p>
                 <form method="post" action="{{ route('d05.employees.branch.assign', $employee->id) }}" class="d-grid gap-2">
@@ -73,7 +63,7 @@
         </div>
 
         <div class="card mb-4">
-            <div class="card-header"><h2 class="h6 mb-0">Tài khoản đăng nhập & Vai trò (D05.11–D05.16)</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0">Tài khoản đăng nhập & Vai trò</h2></div>
             <div class="card-body">
                 @if(!$employee->user_id)
                     @if($employee->status === 'resigned')
@@ -125,7 +115,7 @@
                     @if($canManageTargetAccount)
                         <form method="post" action="{{ route('d05.employees.roles.assign', $employee->id) }}" class="border-top pt-3 mb-3 d-grid gap-2">
                             @csrf
-                            <label class="form-label small fw-semibold mb-0" for="assign-primary-role">Gán vai trò (D05.12)</label>
+                            <label class="form-label small fw-semibold mb-0" for="assign-primary-role">Gán vai trò</label>
                             <select class="form-select form-select-sm" id="assign-primary-role" name="role">
                                 @foreach($roles as $role)
                                     @continue($role->code === 'owner' && !$isOwner)
@@ -149,14 +139,14 @@
                         @if($employee->account_active)
                             <form method="post" action="{{ route('d05.employees.lock', $employee->id) }}" class="border-top pt-3 mb-3 d-grid gap-2">
                                 @csrf
-                                <label class="form-label small fw-semibold mb-0">Khóa tài khoản (D05.14)</label>
+                                <label class="form-label small fw-semibold mb-0">Khóa tài khoản</label>
                                 <input class="form-control form-control-sm" name="reason" placeholder="Lý do khóa tài khoản">
                                 <button class="btn btn-sm btn-outline-warning" type="submit">Khóa tài khoản & Thu hồi phiên</button>
                             </form>
                         @elseif($employee->status !== 'resigned')
                             <form method="post" action="{{ route('d05.employees.unlock', $employee->id) }}" class="border-top pt-3 mb-3 d-grid gap-2">
                                 @csrf
-                                <label class="form-label small fw-semibold mb-0">Khôi phục tài khoản (D05.15)</label>
+                                <label class="form-label small fw-semibold mb-0">Khôi phục tài khoản</label>
                                 <input class="form-control form-control-sm" name="reason" placeholder="Ghi chú kiểm tra trước khi mở khóa">
                                 <button class="btn btn-sm btn-outline-success" type="submit">Mở khóa tài khoản</button>
                             </form>
@@ -167,7 +157,7 @@
                 @if($employee->status !== 'resigned' && $canManageTargetAccount)
                     <form method="post" action="{{ route('d05.employees.resign', $employee->id) }}" class="border-top pt-3 d-grid gap-2" onsubmit="return confirm('Ghi nhận nhân viên nghỉ việc? Tài khoản sẽ bị vô hiệu hóa ngay nhưng giữ nguyên lịch sử.');">
                         @csrf
-                        <label class="form-label small fw-semibold text-danger mb-0">Ghi nhận nghỉ việc (D05.16)</label>
+                        <label class="form-label small fw-semibold text-danger mb-0">Ghi nhận nghỉ việc</label>
                         <input class="form-control form-control-sm" type="date" name="resigned_at" value="{{ now()->toDateString() }}" required>
                         <input class="form-control form-control-sm" name="handover_note" placeholder="Ghi chú bàn giao công việc / tài sản">
                         <input class="form-control form-control-sm" name="reason" placeholder="Lý do nghỉ việc">
@@ -175,7 +165,7 @@
                     </form>
                 @elseif($employee->status === 'resigned')
                     <div class="border-top pt-3 small text-muted">
-                        Ngày nghỉ việc: <strong>{{ $employee->resigned_at }}</strong>
+                        Ngày nghỉ việc: <strong>{{ \App\Support\VnDate::show($employee->resigned_at) }}</strong>
                     </div>
                 @endif
             </div>
@@ -185,7 +175,7 @@
     {{-- Cột phải: Chỉnh sửa hồ sơ, hợp đồng, hiệu suất, audit --}}
     <div class="col-lg-8">
         <div class="card mb-4">
-            <div class="card-header"><h2 class="h6 mb-0">Thông tin hồ sơ nhân viên (D05.02–D05.09)</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0">Thông tin hồ sơ nhân viên</h2></div>
             <div class="card-body">
                 <form method="post" action="{{ route('d05.employees.update', $employee->id) }}" class="row g-3">
                     @csrf
@@ -251,7 +241,7 @@
                     @endif
 
                     <div class="col-md-8">
-                        <label class="form-label small" for="edit-reason">Lý do cập nhật (lưu audit log)</label>
+                        <label class="form-label small" for="edit-reason">Lý do sửa (ghi vào nhật ký)</label>
                         <input class="form-control form-control-sm" id="edit-reason" name="reason" placeholder="VD: Điều chỉnh ngày vào làm / vị trí">
                     </div>
                     <div class="col-md-4 d-grid align-items-end">
@@ -263,7 +253,7 @@
 
         @if($canViewSensitive)
         <div class="card mb-4">
-            <div class="card-header"><h2 class="h6 mb-0">Hồ sơ & Hợp đồng lao động (D05.10)</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0">Hồ sơ & Hợp đồng lao động</h2></div>
             <div class="card-body">
                 <form method="post" action="{{ route('d05.employees.contracts.store', $employee->id) }}" enctype="multipart/form-data" class="row g-2 align-items-end mb-3">
                     @csrf
@@ -328,7 +318,7 @@
         <div class="row g-4 mb-4">
             <div class="col-md-6">
                 <div class="card h-100">
-                    <div class="card-header"><h2 class="h6 mb-0">Hiệu suất bán hàng (D05.18)</h2></div>
+                    <div class="card-header"><h2 class="h6 mb-0">Hiệu suất bán hàng</h2></div>
                     <div class="card-body">
                         @if(!$salesStats['has_data'])
                             <p class="text-muted small mb-0">Chưa có dữ liệu bán hàng phát sinh cho nhân viên này.</p>
@@ -349,10 +339,10 @@
             </div>
             <div class="col-md-6">
                 <div class="card h-100">
-                    <div class="card-header"><h2 class="h6 mb-0">Hiệu suất pha chế (D05.19)</h2></div>
+                    <div class="card-header"><h2 class="h6 mb-0">Hiệu suất pha chế</h2></div>
                     <div class="card-body">
                         @if(!$baristaStats['has_data'])
-                            <p class="text-muted small mb-0">Chưa có dữ liệu pha chế KDS cho nhân viên này.</p>
+                            <p class="text-muted small mb-0">Nhân viên này chưa pha món nào.</p>
                         @else
                             <dl class="row mb-0 small">
                                 <dt class="col-6 text-muted">Tổng món nhận pha</dt>
@@ -372,7 +362,7 @@
 
         <div class="card">
             <div class="card-header d-flex justify-content-between align-items-center">
-                <h2 class="h6 mb-0">Nhật ký hoạt động nhân viên (D05.17)</h2>
+                <h2 class="h6 mb-0">Nhật ký hoạt động nhân viên</h2>
                 <form method="get" action="{{ route('d05.employees.show', $employee->id) }}" class="d-flex flex-wrap gap-2">
                     <input class="form-control form-control-sm" style="width:auto" name="audit_action" value="{{ request('audit_action') }}" placeholder="Lọc theo hành động">
                     <input class="form-control form-control-sm" style="width:auto" type="date" name="audit_from" value="{{ request('audit_from') }}" title="Từ ngày">
@@ -390,7 +380,7 @@
                             @foreach($auditLogs as $log)
                                 <tr>
                                     <td class="ps-3 small text-muted text-nowrap">{{ \Carbon\Carbon::parse($log->created_at)->format('d/m/Y H:i') }}</td>
-                                    <td><span class="font-monospace small">{{ $log->action }}</span></td>
+                                    <td class="small">{{ \App\Domains\System\Services\F04_Audit\AuditNames::action($log->action) }}</td>
                                     <td class="small">{{ $log->actor_name ?? 'Hệ thống' }}</td>
                                     <td class="small text-muted">{{ $log->reason ?: '—' }}</td>
                                 </tr>

@@ -14,8 +14,9 @@ $need = 'pdo_sqlite','sqlite3','mbstring','openssl','fileinfo','bcmath','curl' |
 $iniDir = Join-Path $PSScriptRoot '.php-ini'
 New-Item -ItemType Directory -Force -Path $iniDir | Out-Null
 $ext = Join-Path (Split-Path -Parent $php) 'ext'
-# Khong lo phien ban PHP, nhan anh chup tu dien thoai (toi da 10 MB), giu san ma da bien dich de mo trang nhanh hon.
-$lines = @('expose_php=Off', 'upload_max_filesize=12M', 'post_max_size=16M')
+# Khong lo phien ban PHP, nhan anh chup tu dien thoai (toi da 10 MB), giu san ma da bien dich de mo trang nhanh hon,
+# du bo nho de xem bao cao ca nam.
+$lines = @('expose_php=Off', 'upload_max_filesize=12M', 'post_max_size=16M', 'memory_limit=1024M')
 $opcache = Join-Path $ext 'php_opcache.dll'
 if (($loaded -notcontains 'zend opcache') -and (Test-Path -LiteralPath $opcache)) { $lines += "zend_extension=`"$opcache`"" }
 $lines += 'opcache.enable=1', 'opcache.revalidate_freq=0'

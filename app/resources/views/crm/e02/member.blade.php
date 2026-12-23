@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Thẻ thành viên '.$card['member_code'].' · '.$shop['shop_name'])
-@section('topbar', 'Thành viên & tích điểm (E02)')
+@section('topbar', 'Thành viên & tích điểm')
 
 @section('content')
 <x-page-header
@@ -61,7 +61,7 @@
                 <tbody>
                 @foreach($history as $row)
                     <tr>
-                        <td class="ps-3 small">{{ $row->created_at }}</td>
+                        <td class="ps-3 small">{{ \App\Support\VnDate::show($row->created_at) }}</td>
                         <td>{{ $row->kind_label }}</td>
                         <td class="small">{{ $row->source_label }}</td>
                         <td class="text-end {{ $row->points < 0 ? 'text-danger' : 'text-success' }}">{{ $row->points > 0 ? '+' : '' }}{{ number_format($row->points, 0, ',', '.') }}</td>

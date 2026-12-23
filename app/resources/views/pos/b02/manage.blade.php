@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Thiết lập khu vực, bàn & QR · '.$shop['shop_name'])
-@section('topbar', 'Quản trị Bàn & Khu vực (B02)')
+@section('topbar', 'Quản trị Bàn & Khu vực')
 
 @section('content')
 <x-page-header title="Thiết lập khu vực, tầng, bàn & mã QR" subtitle="Tạo khu vực, gán tầng, thêm bàn, chỉnh sơ đồ tọa độ và cấp lại mã QR." :back="['url' => route('b02.index'), 'label' => 'Sơ đồ bàn']">
@@ -10,7 +10,7 @@
     {{-- B02.01..B02.04: Khu vực & Tầng --}}
     <div class="col-lg-5">
         <div class="card mb-4">
-            <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-map me-2"></i>Thêm khu vực mới (B02.01)</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-map me-2"></i>Thêm khu vực mới</h2></div>
             <div class="card-body">
                 <form method="post" action="{{ route('b02.areas.store') }}" class="row g-2">
                     @csrf
@@ -43,7 +43,7 @@
 
         <div class="card">
             <div class="card-header d-flex justify-content-between align-items-center">
-                <h2 class="h6 mb-0"><i class="bi bi-layers me-2"></i>Danh sách khu vực & tầng (B02.02–B02.04)</h2>
+                <h2 class="h6 mb-0"><i class="bi bi-layers me-2"></i>Danh sách khu vực & tầng</h2>
                 <span class="badge text-bg-light border">{{ $areas->count() }} khu vực</span>
             </div>
             <div class="card-body">
@@ -95,7 +95,7 @@
     {{-- B02.05..B02.09 & B02.17..B02.19: Bàn, tọa độ & mã QR --}}
     <div class="col-lg-7">
         <div class="card mb-4">
-            <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-plus-circle me-2"></i>Thêm bàn mới (B02.05, B02.08)</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-plus-circle me-2"></i>Thêm bàn mới</h2></div>
             <div class="card-body">
                 <form method="post" action="{{ route('b02.tables.store') }}" class="row g-2 align-items-end">
                     @csrf
@@ -137,7 +137,7 @@
 
         <div class="card">
             <div class="card-header d-flex justify-content-between align-items-center">
-                <h2 class="h6 mb-0"><i class="bi bi-grid me-2"></i>Danh sách bàn, sơ đồ vị trí & QR (B02.06–B02.09, B02.17–B02.19)</h2>
+                <h2 class="h6 mb-0"><i class="bi bi-grid me-2"></i>Danh sách bàn, sơ đồ vị trí & QR</h2>
                 <span class="badge text-bg-light border">{{ $tables->count() }} bàn</span>
             </div>
             <div class="card-body">

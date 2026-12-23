@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Quản lý khuyến mãi · '.$shop['shop_name'])
-@section('topbar', 'Quản lý khuyến mãi (E03)')
+@section('topbar', 'Quản lý khuyến mãi')
 
 @section('content')
 @php
@@ -9,7 +9,7 @@
 @endphp
 
 <x-page-header
-    title="Quản lý khuyến mãi (E03)"
+    title="Quản lý khuyến mãi"
     subtitle="Thiết lập quy tắc giảm giá, mua X tặng Y, khuyến mãi combo, Happy Hour, ngân sách và cộng dồn ưu đãi."
 >
     <a class="btn btn-outline-secondary" href="{{ route('e03.stats') }}">

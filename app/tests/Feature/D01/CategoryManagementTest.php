@@ -517,6 +517,14 @@ class CategoryManagementTest extends TestCase
         $this->actingAs($manager)->postJson('/mgmt/d01/999999/toggle-active')->assertNotFound();
     }
 
+    public function test_a_name_with_a_symbol_is_shown_as_typed_and_never_as_code(): void
+    {
+        $id = DB::table('categories')->insertGetId(['name' => 'Matcha & <b>Chocolate</b>', 'code' => 'MATCHA', 'slug' => 'matcha', 'sort_order' => 1, 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->actingAs($this->makeStaff('owner'))->get('/mgmt/d01/'.$id.'/edit')->assertOk()
+            ->assertSee('<h1 class="page-title">Chỉnh sửa danh mục: Matcha &amp; &lt;b&gt;Chocolate&lt;/b&gt;</h1>', false);
+    }
+
     public function test_d01_rbac_server_side_allows_owner_and_manager_and_blocks_barista_waiter_accountant(): void
     {
         $owner = $this->makeStaff('owner');

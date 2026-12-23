@@ -1,11 +1,11 @@
 @extends('layouts.metis')
 @section('title', 'Thống kê & Lịch sử voucher · '.$shop['shop_name'])
-@section('topbar', 'Thống kê voucher (E04)')
+@section('topbar', 'Thống kê voucher')
 
 @section('content')
 <x-page-header
-    title="Thống kê tỷ lệ sử dụng &amp; Thu hồi nhanh"
-    subtitle="Theo dõi lượt phát hành, tỷ lệ sử dụng theo basis points, lịch sử dùng theo đơn/khách và các mã chưa dùng sắp hết hạn."
+    title="Thống kê & thu hồi voucher"
+    subtitle="Số mã đã phát, tỷ lệ đã dùng, ai dùng ở đơn nào và các mã chưa dùng sắp hết hạn."
     :back="['url' => route('e04.index'), 'label' => 'Về danh sách voucher']"
 />
 
@@ -25,7 +25,7 @@
         <div class="small text-muted">Thu hồi: {{ $summary['revoked_vouchers'] }} · Hết hạn: {{ $summary['expired_vouchers'] }}</div>
     </div></div></div>
     <div class="col-md-3"><div class="card h-100"><div class="card-body">
-        <div class="text-muted small">Lượt dùng trong kỳ ({{ $summary['from'] }} → {{ $summary['to'] }})</div>
+        <div class="text-muted small">Lượt dùng trong kỳ ({{ \App\Support\VnDate::show($summary['from']) }} → {{ \App\Support\VnDate::show($summary['to']) }})</div>
         <div class="h5 mb-0">{{ $summary['period_redeemed_count'] }}</div>
         <div class="small text-muted">Đang giữ chỗ: {{ $summary['active_held_count'] }}</div>
     </div></div></div>
@@ -43,7 +43,7 @@
 </div>
 
 <div class="card mb-4">
-    <div class="card-header"><h2 class="h6 mb-0">Voucher chưa sử dụng / Sắp hết hạn (E04.17)</h2></div>
+    <div class="card-header"><h2 class="h6 mb-0">Voucher chưa sử dụng / Sắp hết hạn</h2></div>
     @if($unused->isEmpty())
         <div class="card-body text-center text-muted py-4"><strong>Chưa có dữ liệu</strong></div>
     @else
@@ -55,7 +55,7 @@
                     <tr>
                         <td class="ps-3"><a href="{{ route('e04.show', $item->id) }}"><code>{{ $item->code }}</code></a></td>
                         <td>{{ $item->name }}</td>
-                        <td class="small">{{ $item->expires_at ?? 'Không giới hạn' }}</td>
+                        <td class="small">{{ \App\Support\VnDate::show($item->expires_at ?? null, 'Không giới hạn') }}</td>
                         <td class="small">
                             @if($item->is_unused)<span class="badge bg-info-subtle text-info-emphasis">Chưa dùng</span>@endif
                             @if($item->is_expiring_soon)<span class="badge bg-warning-subtle text-warning-emphasis">Sắp hết hạn</span>@endif
@@ -79,7 +79,7 @@
 
 <div class="card">
     <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <h2 class="h6 mb-0">Lịch sử sử dụng voucher (E04.15)</h2>
+        <h2 class="h6 mb-0">Lịch sử sử dụng voucher</h2>
         <form method="get" action="{{ route('e04.stats') }}" class="d-flex flex-wrap gap-2">
             <input class="form-control form-control-sm" type="date" name="from" value="{{ $filters['from'] ?? '' }}">
             <input class="form-control form-control-sm" type="date" name="to" value="{{ $filters['to'] ?? '' }}">
@@ -97,7 +97,7 @@
                 <tbody>
                 @foreach($history as $row)
                     <tr>
-                        <td class="ps-3 small">{{ $row->created_at }}</td>
+                        <td class="ps-3 small">{{ \App\Support\VnDate::show($row->created_at) }}</td>
                         <td><a href="{{ route('e04.show', $row->voucher_id) }}"><code>{{ $row->voucher_code }}</code></a></td>
                         <td>#{{ $row->order_id }} {{ $row->order_code ? '('.$row->order_code.')' : '' }}</td>
                         <td>{{ $row->customer_name ?? 'Khách lẻ' }}</td>

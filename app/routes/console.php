@@ -3,6 +3,7 @@
 use App\Domains\Management\Services\D06_Attendance\AttendanceService;
 use App\Domains\Operations\Services\C03_Bom\RecipeService;
 use App\Domains\Operations\Services\C04_Inventory\StocktakeScheduleService;
+use App\Domains\System\Services\F03_Notification\NotificationScanner;
 use App\Models\User;
 use App\Support\BackupVault;
 use App\Support\ProductImage;
@@ -330,3 +331,8 @@ Schedule::command('cafe:attendance-auto-close')
     ->everyMinute()
     ->withoutOverlapping(10)
     ->description('Tự đóng ca làm việc đã hết giờ (D06, chấm công QR)');
+
+Schedule::call(fn () => app(NotificationScanner::class)->scanIfDue())
+    ->everyMinute()
+    ->name('Tìm việc cần thông báo cho nhân viên, kể cả khi không ai mở web (F03)')
+    ->withoutOverlapping(10);

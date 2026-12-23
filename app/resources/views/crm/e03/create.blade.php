@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Tạo khuyến mãi mới · '.$shop['shop_name'])
-@section('topbar', 'Tạo chương trình khuyến mãi (E03.01)')
+@section('topbar', 'Tạo chương trình khuyến mãi')
 
 @section('content')
 @php
@@ -20,8 +20,8 @@
 @endphp
 
 <x-page-header
-    title="Tạo chương trình khuyến mãi (E03.01)"
-    subtitle="Chương trình mới luôn được lưu ở trạng thái bản nháp (draft, v1) để kiểm tra trước khi kích hoạt."
+    title="Tạo chương trình khuyến mãi"
+    subtitle="Chương trình mới được lưu là bản nháp. Khách chỉ được giảm sau khi bạn bấm kích hoạt."
     :back="['url' => route('e03.index'), 'label' => 'Danh sách khuyến mãi']"
 />
 
@@ -73,18 +73,18 @@
                     <input class="form-control" id="e03-priority" name="priority" type="number" step="1" value="{{ old('priority', 10) }}">
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label" for="e03-starts">Bắt đầu hiệu lực (Asia/Ho_Chi_Minh)</label>
+                    <label class="form-label" for="e03-starts">Bắt đầu hiệu lực</label>
                     <input class="form-control" id="e03-starts" name="starts_at" type="datetime-local" value="{{ old('starts_at') }}">
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label" for="e03-ends">Kết thúc hiệu lực (Asia/Ho_Chi_Minh)</label>
+                    <label class="form-label" for="e03-ends">Kết thúc hiệu lực</label>
                     <input class="form-control" id="e03-ends" name="ends_at" type="datetime-local" value="{{ old('ends_at') }}">
                 </div>
             </div>
         </div>
 
         <div class="card mb-4" id="e03-bxy-card">
-            <div class="card-header"><h2 class="h6 mb-0">Cấu hình Mua X tặng Y (E03.07)</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0">Cấu hình Mua X tặng Y</h2></div>
             <div class="card-body row g-3">
                 <div class="col-md-3">
                     <label class="form-label small" for="bxy-buy">Số lượng mua (X)</label>
@@ -118,7 +118,7 @@
         </div>
 
         <div class="card mb-4" id="e03-combo-card">
-            <div class="card-header"><h2 class="h6 mb-0">Cấu hình khuyến mãi Combo (E03.08)</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0">Cấu hình khuyến mãi Combo</h2></div>
             <div class="card-body row g-3">
                 <div class="col-md-4">
                     <label class="form-label small" for="combo-mode">Cách tính giảm combo</label>
@@ -144,7 +144,7 @@
         </div>
 
         <div class="card">
-            <div class="card-header"><h2 class="h6 mb-0">Điều kiện thời gian, khách hàng &amp; phạm vi (E03.09..E03.19)</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0">Điều kiện thời gian, khách hàng &amp; phạm vi</h2></div>
             <div class="card-body row g-3">
                 <div class="col-md-4">
                     <div class="form-check">
@@ -256,7 +256,7 @@
 
     <div class="col-lg-4">
         <div class="card mb-4">
-            <div class="card-header"><h2 class="h6 mb-0">Ngân sách &amp; Giới hạn (E03.21–E03.23)</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0">Ngân sách &amp; Giới hạn</h2></div>
             <div class="card-body row g-3">
                 <div class="col-12">
                     <label class="form-label small" for="e03-budget">Ngân sách tối đa (VND)</label>
@@ -281,8 +281,8 @@
                     </div>
                 </div>
                 <div class="col-12">
-                    <label class="form-label small" for="e03-allow-stack">Mã/ID được phép cộng dồn (tùy chọn)</label>
-                    <input class="form-control form-control-sm" id="e03-allow-stack" name="conditions[allow_stack_with]" value="{{ $oldAllowStack }}" placeholder="Bỏ trống = cộng dồn mọi CT stackable">
+                    <label class="form-label small" for="e03-allow-stack">Được dùng chung với các mã (tùy chọn)</label>
+                    <input class="form-control form-control-sm" id="e03-allow-stack" name="conditions[allow_stack_with]" value="{{ $oldAllowStack }}" placeholder="Bỏ trống: mọi chương trình cho phép cộng dồn">
                 </div>
                 <div class="col-12 d-grid mt-3">
                     <button class="btn btn-primary" type="submit">Lưu bản nháp khuyến mãi</button>

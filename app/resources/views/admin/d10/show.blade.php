@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Công nợ #'.$debt->id.' · '.$shop['shop_name'])
-@section('topbar', 'Quản lý công nợ (D10)')
+@section('topbar', 'Quản lý công nợ')
 
 @section('content')
 <x-page-header
@@ -15,7 +15,7 @@
     <div class="col-md-3"><div class="card h-100"><div class="card-body"><div class="text-muted small">Dư nợ còn lại</div><div class="h5 mb-0">{{ $debt->remaining_formatted }}</div></div></div></div>
     <div class="col-md-3"><div class="card h-100"><div class="card-body">
         <div class="text-muted small">Hạn thanh toán</div>
-        <div class="h5 mb-0">{{ $debt->due_on ?? 'Chưa đặt' }}</div>
+        <div class="h5 mb-0">{{ \App\Support\VnDate::show($debt->due_on ?? null, 'Chưa đặt') }}</div>
         @if($debt->overdue_days > 0)<span class="badge bg-danger-subtle text-danger-emphasis">Quá hạn {{ $debt->overdue_days }} ngày</span>@endif
     </div></div></div>
 </div>
@@ -79,7 +79,7 @@
                 <tbody>
                 @foreach($history as $event)
                     <tr>
-                        <td class="ps-3 small">{{ $event['at'] }}</td>
+                        <td class="ps-3 small text-nowrap">{{ \App\Support\VnDate::show($event['at']) }}</td>
                         <td>{{ $event['label'] }}</td>
                         <td class="text-end">{{ $event['amount'] !== null ? \App\Domains\Shared\MoneyService::formatVnd($event['amount']) : '—' }}</td>
                         <td>{{ $event['actor'] ?? '—' }}</td>

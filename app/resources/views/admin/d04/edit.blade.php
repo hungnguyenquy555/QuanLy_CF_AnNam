@@ -35,7 +35,7 @@
 @if(session('combo_validation_preview'))
     @php($preview = session('combo_validation_preview'))
     <div class="alert alert-info mb-4">
-        <div class="fw-semibold mb-1"><i class="bi bi-receipt me-1"></i>Kết quả tách ticket KDS & phân bổ doanh thu ({{ $preview['formatted_combo_total'] }})</div>
+        <div class="fw-semibold mb-1"><i class="bi bi-receipt me-1"></i>Kết quả tách phiếu pha chế & chia doanh thu ({{ $preview['formatted_combo_total'] }})</div>
         <div class="small mb-2">
             Tổng giá lẻ: {{ $preview['formatted_total_retail'] }} · Giảm giá combo: {{ $preview['formatted_total_discount'] }}
         </div>
@@ -109,7 +109,7 @@
                         </div>
                     </div>
                     <div class="col-md-6">
-                        <input class="form-control form-control-sm" name="reason" maxlength="255" placeholder="Lý do chỉnh sửa (lưu audit log)">
+                        <input class="form-control form-control-sm" name="reason" maxlength="255" placeholder="Lý do sửa (ghi vào nhật ký)">
                     </div>
                 </div>
             </div>
@@ -164,11 +164,12 @@
 
             <div class="card mb-4">
                 <div class="card-header">
-                    <h2 class="h6 mb-0"><i class="bi bi-list-check me-2"></i>Nhóm món khách tự chọn (JSON)</h2>
+                    <h2 class="h6 mb-0"><i class="bi bi-list-check me-2"></i>Nhóm món khách tự chọn</h2>
                 </div>
-                <div class="card-body">
-                    <textarea class="form-control font-monospace small" name="choice_groups_json" rows="5">{{ $choiceJson }}</textarea>
-                </div>
+                <details class="card-body" @if($choiceJson !== '') open @endif>
+                    <summary>Nâng cao: khai báo bằng mã JSON</summary>
+                    <textarea class="form-control font-monospace small mt-3" name="choice_groups_json" rows="5" aria-label="Các nhóm món khách tự chọn">{{ $choiceJson }}</textarea>
+                </details>
                 <div class="card-footer d-flex justify-content-between">
                     <a class="btn btn-outline-secondary" href="{{ route('d04.index') }}">Quay lại</a>
                     <button class="btn btn-primary" type="submit">
@@ -181,7 +182,7 @@
         @if(!empty($combo->allocation_preview['lines']))
             <div class="card mb-4">
                 <div class="card-header">
-                    <h2 class="h6 mb-0"><i class="bi bi-pie-chart me-2"></i>Phân bổ doanh thu & hoàn 1 món (D04.05)</h2>
+                    <h2 class="h6 mb-0"><i class="bi bi-pie-chart me-2"></i>Phân bổ doanh thu & hoàn 1 món</h2>
                 </div>
                 <div class="table-responsive">
                     <table class="table table-sm align-middle mb-0">
@@ -244,7 +245,7 @@
         @if($canViewCost)
             <div class="card mb-4 border-primary-subtle">
                 <div class="card-header bg-primary-subtle text-primary-emphasis">
-                    <h2 class="h6 mb-0"><i class="bi bi-cash-stack me-2"></i>Giá vốn & Lợi nhuận Combo (D04.11)</h2>
+                    <h2 class="h6 mb-0"><i class="bi bi-cash-stack me-2"></i>Giá vốn & Lợi nhuận Combo</h2>
                 </div>
                 <div class="card-body small">
                     <dl class="row mb-0">
@@ -293,7 +294,7 @@
                     <ul class="list-unstyled mb-0 d-flex flex-column gap-2">
                         @foreach($combo->audit_logs as $log)
                             <li class="border-bottom pb-2">
-                                <div class="fw-semibold">{{ $log->action }}</div>
+                                <div class="fw-semibold">{{ \App\Domains\System\Services\F04_Audit\AuditNames::action($log->action) }}</div>
                                 <div class="text-muted">
                                     {{ $log->actor_name ?? 'Hệ thống' }} · {{ \Carbon\Carbon::parse($log->created_at)->format('d/m/Y H:i') }}
                                 </div>

@@ -11,7 +11,7 @@
 @endphp
 
 <x-page-header
-    title="Tạo Combo mới (D04.01)"
+    title="Tạo Combo mới"
     subtitle="Thiết lập gói combo với thành phần cố định, biến thể size, nhóm món tự chọn, lịch áp dụng và kênh bán."
     :back="['url' => route('d04.index'), 'label' => 'Danh sách combo']"
 />
@@ -66,7 +66,7 @@
 
         <div class="card mb-4">
             <div class="card-header d-flex justify-content-between align-items-center">
-                <h2 class="h6 mb-0"><i class="bi bi-cup-straw me-2"></i>Thành phần cố định (D04.03 & D04.04)</h2>
+                <h2 class="h6 mb-0"><i class="bi bi-cup-straw me-2"></i>Thành phần cố định</h2>
                 <button type="button" class="btn btn-sm btn-outline-primary" id="d04-add-item-btn">
                     <i class="bi bi-plus-lg me-1"></i> Thêm dòng món
                 </button>
@@ -114,13 +114,14 @@
 
         <div class="card">
             <div class="card-header">
-                <h2 class="h6 mb-0"><i class="bi bi-list-check me-2"></i>Nhóm món khách tự chọn (JSON - D04.06)</h2>
+                <h2 class="h6 mb-0"><i class="bi bi-list-check me-2"></i>Nhóm món khách tự chọn</h2>
             </div>
-            <div class="card-body">
-                <label class="form-label small" for="d04-choice-json">Cấu hình nhóm tự chọn (tùy chọn)</label>
+            <details class="card-body" @if(old('choice_groups_json')) open @endif>
+                <summary>Nâng cao: khai báo bằng mã JSON</summary>
+                <label class="form-label small mt-3" for="d04-choice-json">Các nhóm món khách tự chọn</label>
                 <textarea class="form-control font-monospace small" id="d04-choice-json" name="choice_groups_json" rows="5" placeholder='[{"code":"DRINK","name":"Chọn đồ uống","min_select":1,"max_select":1,"options":[{"product_id":1,"product_size_id":null,"extra_price":0}]}]'>{{ old('choice_groups_json') }}</textarea>
                 <div class="form-text">Mỗi nhóm gồm <code>code</code>, <code>name</code>, <code>min_select</code>, <code>max_select</code> và danh sách <code>options</code> (<code>product_id</code>, <code>product_size_id</code>, <code>extra_price</code>).</div>
-            </div>
+            </details>
         </div>
     </div>
 
@@ -138,7 +139,7 @@
                     <div class="form-text">Tắt để lưu dưới dạng bản nháp chưa mở bán.</div>
                 </div>
 
-                <label class="form-label d-block">Kênh áp dụng (D04.08)</label>
+                <label class="form-label d-block">Kênh áp dụng</label>
                 <div class="d-flex flex-column gap-2">
                     @foreach($availableChannels as $chKey => $chLabel)
                         <div class="form-check">

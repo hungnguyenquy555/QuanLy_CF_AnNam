@@ -14,7 +14,7 @@
 @endphp
 
 <x-page-header
-    title="Danh mục sản phẩm (D01)"
+    title="Danh mục sản phẩm"
     subtitle="Quản lý cấu trúc cha - con, thứ tự hiển thị, hình ảnh, trạng thái nổi bật và kênh bán hàng."
 >
     @if($canEdit)
@@ -88,7 +88,7 @@
                     <input class="form-control" id="d01-code" name="code" maxlength="40" value="{{ old('code') }}" placeholder="Tự sinh nếu để trống">
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label" for="d01-slug">Slug URL</label>
+                    <label class="form-label" for="d01-slug">Đường dẫn web</label>
                     <input class="form-control" id="d01-slug" name="slug" maxlength="120" value="{{ old('slug') }}" placeholder="ca-phe-dac-san">
                 </div>
                 <div class="col-md-2">
@@ -164,7 +164,7 @@
             <div class="col-lg-3">
                 <div class="input-group">
                     <span class="input-group-text"><i class="bi bi-search"></i></span>
-                    <input class="form-control" type="search" name="q" value="{{ $filters['q'] }}" placeholder="Tìm tên, mã, slug..." aria-label="Tìm danh mục">
+                    <input class="form-control" type="search" name="q" value="{{ $filters['q'] }}" placeholder="Tìm tên, mã, đường dẫn..." aria-label="Tìm danh mục">
                 </div>
             </div>
             <div class="col-sm-6 col-lg-2">
@@ -237,7 +237,7 @@
                     <tr>
                         <th class="ps-3" style="width:90px">Thứ tự</th>
                         <th>Danh mục</th>
-                        <th>Mã / Slug</th>
+                        <th>Mã / đường dẫn</th>
                         <th class="text-center">Món</th>
                         <th>Kênh bán hàng</th>
                         <th class="text-center">Hiển thị</th>

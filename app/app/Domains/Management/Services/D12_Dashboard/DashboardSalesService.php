@@ -39,7 +39,7 @@ final class DashboardSalesService
 
         $lines = $orders->isEmpty() ? collect() : DB::table('order_items as i')
             ->join('order_batches as b', 'b.id', '=', 'i.order_batch_id')
-            ->whereIn('b.order_id', $orders->pluck('id'))
+            ->whereIntegerInRaw('b.order_id', $orders->pluck('id'))
             ->where('b.status', 'confirmed')
             ->where('i.status', '!=', 'cancelled')
             ->orderBy('i.id')
@@ -345,7 +345,7 @@ final class DashboardSalesService
         }
 
         $refundedItemIds = DB::table('refunds')
-            ->whereIn('order_item_id', $lines->pluck('id'))
+            ->whereIntegerInRaw('order_item_id', $lines->pluck('id'))
             ->where(fn ($q) => $q->where('status', 'succeeded')->orWhereNull('status'))
             ->where('created_at', '<=', $to)
             ->distinct()

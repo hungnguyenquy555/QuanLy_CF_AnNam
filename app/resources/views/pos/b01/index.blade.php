@@ -1,15 +1,15 @@
 @extends('layouts.metis')
 @section('title', 'Màn hình bán hàng POS · '.$shop['shop_name'])
-@section('topbar', 'Bán hàng POS (B01)')
+@section('topbar', 'Bán hàng POS')
 
 @section('content')
 <x-page-header title="Màn hình bán hàng" subtitle="Chọn món, tùy chỉnh, gửi đến quầy pha chế. Giá luôn do máy chủ tính.">
     <a class="btn btn-outline-secondary" href="{{ route('b02.index') }}"><i class="bi bi-grid-3x3-gap me-1"></i> Sơ đồ bàn</a>
-    <a class="btn btn-outline-secondary" href="{{ route('staff.dashboard') }}"><i class="bi bi-receipt me-1"></i> Đơn &amp; thanh toán</a>
+    @if($usesOrderPage)<a class="btn btn-outline-secondary" href="{{ route('staff.orders') }}"><i class="bi bi-receipt me-1"></i> Đơn &amp; thanh toán</a>@endif
 </x-page-header>
 
 @unless($shiftOpen)
-    <div class="alert alert-warning py-2">Chưa mở ca bán hàng. Bạn vẫn gửi món được, nhưng cần mở ca trước khi thu tiền (B06).</div>
+    <div class="alert alert-warning py-2">Chưa mở ca bán hàng. Bạn vẫn gửi món được, nhưng cần mở ca trước khi thu tiền.</div>
 @endunless
 
 <div id="pos-error" class="alert alert-danger py-2 d-none" role="alert"></div>
@@ -21,7 +21,7 @@
             <div class="card-body py-2">
                 <div class="row g-2 align-items-center">
                     <div class="col-md-5">
-                        <input class="form-control" id="pos-search" type="search" placeholder="Tìm món theo tên hoặc mã SKU (có dấu/không dấu)" aria-label="Tìm món">
+                        <input class="form-control" id="pos-search" type="search" placeholder="Tìm món theo tên hoặc mã" aria-label="Tìm món">
                     </div>
                     <div class="col-md-7 d-flex flex-wrap gap-1" id="pos-categories">
                         <button type="button" class="btn btn-sm btn-primary" data-category="">Tất cả</button>
@@ -94,7 +94,7 @@
                     <dt class="col-7">Phí giao hàng</dt><dd class="col-5 text-end" id="pos-delivery-fee">0 ₫</dd>
                     <dt class="col-7 fw-bold">Tổng cộng</dt><dd class="col-5 text-end fw-bold" id="pos-total">0 ₫</dd>
                 </dl>
-                <p class="text-muted small mb-2">Khuyến mãi, voucher, điểm thưởng và khách hàng (B01.13–17) sẽ nối sau khi phân hệ CRM bật.</p>
+                <p class="text-muted small mb-2">{{ $usesOrderPage ? 'Thẻ thành viên và giảm giá' : 'Giảm giá' }} chọn ở bước thu tiền. Voucher chỉ nhập được khi khách đặt trên web.</p>
 
                 <div class="d-flex gap-2">
                     <button type="button" class="btn btn-outline-secondary flex-fill" id="pos-save">Lưu nháp</button>
@@ -145,7 +145,7 @@
         save: @json(route('b01.drafts.save')),
         draft: (key) => @json(url('/pos/b01/drafts')) + '/' + key,
         send: @json(route('b01.send')),
-        order: (id) => @json(url('/staff/orders')) + '/' + id,
+        order: (id) => @json(url($usesOrderPage ? '/staff/orders' : '/pos/b04/orders')) + '/' + id,
     };
     const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
     const money = (n) => new Intl.NumberFormat('vi-VN').format(n) + ' ₫';

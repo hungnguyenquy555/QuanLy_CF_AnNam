@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Domains\System\Services\F03_Notification\NotificationInbox;
 use App\Support\ShopMailbox;
 use App\Support\ShopSettings;
 use Carbon\Carbon;
@@ -10,11 +11,11 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
+use Illuminate\View\View as ViewInstance;
 use Symfony\Component\HttpFoundation\Response;
 
 class AppServiceProvider extends ServiceProvider
@@ -39,16 +40,11 @@ class AppServiceProvider extends ServiceProvider
         $this->configureRateLimiting();
         // The owner can set the shop's sending Gmail on the settings page instead of editing the server's .env file.
         ShopMailbox::apply();
-        View::composer('*', function ($view): void {
-            $view->with('shop', ShopSettings::all());
-            if (Auth::guard('web')->check()) {
-                $userId = (int) Auth::guard('web')->id();
-                $view->with('systemNotificationCount', DB::table('system_notifications')
-                    ->whereNull('read_at')->where(fn ($query) => $query->whereNull('user_id')->orWhere('user_id', $userId))->count());
-            } else {
-                $view->with('systemNotificationCount', 0);
-            }
-        });
+        View::composer('*', fn (ViewInstance $view) => $view->with('shop', ShopSettings::all()));
+        // The bell of the staff pages shows its number at once; public/cafe-notify.js keeps it current afterwards.
+        View::composer('layouts.metis', fn (ViewInstance $view) => $view->with(
+            'unreadNotificationCount', app(NotificationInbox::class)->unreadCount((int) Auth::guard('web')->id()),
+        ));
     }
 
     /**

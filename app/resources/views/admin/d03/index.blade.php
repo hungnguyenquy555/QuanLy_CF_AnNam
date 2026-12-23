@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Size, Topping & Tùy chọn · '.$shop['shop_name'])
-@section('topbar', 'Size, Topping & Tùy chọn (D03)')
+@section('topbar', 'Size, Topping & Tùy chọn')
 @section('content')
 @php
     use App\Domains\Shared\InventoryService;
@@ -179,7 +179,7 @@
         <div class="row g-4 mb-4">
             <div class="col-lg-5">
                 <div class="card h-100">
-                    <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-collection me-1"></i>Tạo nhóm topping (D03.04)</h2></div>
+                    <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-collection me-1"></i>Tạo nhóm topping</h2></div>
                     <div class="card-body">
                         <form method="post" action="{{ route('d03.topping-groups.store') }}" class="row g-2">
                             @csrf
@@ -217,7 +217,7 @@
 
             <div class="col-lg-7">
                 <div class="card h-100">
-                    <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-plus-circle me-1"></i>Thêm topping mới &amp; gán sản phẩm (D03.05..D03.09)</h2></div>
+                    <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-plus-circle me-1"></i>Thêm topping mới &amp; gán sản phẩm</h2></div>
                     <div class="card-body">
                         <form method="post" action="{{ route('d03.toppings.store') }}" class="row g-2">
                             @csrf
@@ -248,7 +248,7 @@
                                 <input class="form-control form-control-sm" name="max_quantity" type="number" min="1" max="20" value="3">
                             </div>
                             <div class="col-sm-4">
-                                <label class="form-label small">Nguyên liệu BOM</label>
+                                <label class="form-label small">Nguyên liệu trừ kho</label>
                                 <select class="form-select form-select-sm" name="ingredient_id">
                                     <option value="">Không liên kết kho</option>
                                     @foreach($ingredients as $ing)
@@ -477,7 +477,7 @@
 
             <div class="col-md-6 col-xl-4">
                 <div class="card h-100 border-dashed">
-                    <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-plus-lg me-1"></i>Tạo nhóm tùy chọn riêng (D03.13)</h2></div>
+                    <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-plus-lg me-1"></i>Tạo nhóm tùy chọn riêng</h2></div>
                     <div class="card-body">
                         <form method="post" action="{{ route('d03.option-groups.store') }}">
                             @csrf
@@ -569,7 +569,7 @@
                         </div>
                         <div class="col-md-3">
                             <label class="form-label small">Mã size (nếu có)</label>
-                            <input class="form-control form-control-sm" name="size_id" type="number" min="1" placeholder="ID size">
+                            <input class="form-control form-control-sm" name="size_id" type="number" min="1" placeholder="Ví dụ: 12">
                         </div>
                         <div class="col-md-2">
                             <label class="form-label small">Số lượng</label>

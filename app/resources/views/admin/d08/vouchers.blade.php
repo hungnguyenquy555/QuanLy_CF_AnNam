@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Phiếu thu chi · '.$shop['shop_name'])
-@section('topbar', 'Phiếu thu & Phiếu chi (D08)')
+@section('topbar', 'Phiếu thu & Phiếu chi')
 
 @section('content')
 @php
@@ -14,7 +14,7 @@
 @endphp
 
 <x-page-header
-    title="Phiếu thu, Phiếu chi & Phê duyệt (D08.03–D08.22)"
+    title="Phiếu thu, Phiếu chi & Phê duyệt"
     subtitle="Phiếu đã ghi sổ là bất biến; điều chỉnh qua chứng từ đảo/bù có lý do và dấu vết kiểm toán."
     :back="['url' => route('d08.index'), 'label' => 'Về tổng quan D08']"
 >
@@ -230,9 +230,9 @@
                     <tr>
                         <td class="ps-3">
                             <div class="font-monospace fw-semibold">{{ $v->voucher_code }}</div>
-                            <small class="text-muted">PS: {{ $v->occurred_date }}</small>
+                            <small class="text-muted">PS: {{ \App\Support\VnDate::show($v->occurred_date) }}</small>
                             @if($v->paid_date)
-                                <div class="small text-muted">TT: {{ $v->paid_date }}</div>
+                                <div class="small text-muted">TT: {{ \App\Support\VnDate::show($v->paid_date) }}</div>
                             @endif
                         </td>
                         <td>

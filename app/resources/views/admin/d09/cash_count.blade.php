@@ -1,13 +1,13 @@
 @extends('layouts.metis')
 @section('title', 'Kiểm đếm tiền mặt · '.$shop['shop_name'])
-@section('topbar', 'Sổ quỹ & dòng tiền (D09)')
+@section('topbar', 'Sổ quỹ & dòng tiền')
 
 @section('content')
 @php
     $vnd = fn (int $amount): string => \App\Domains\Shared\MoneyService::formatVnd($amount);
 @endphp
 
-<x-page-header title="Đối soát tiền mặt (D09.07)" subtitle="So số dư sổ quỹ với tiền thực đếm. Đối soát không tự sửa tiền; chênh lệch tạo yêu cầu xử lý." />
+<x-page-header title="Đối soát tiền mặt" subtitle="So số dư sổ quỹ với tiền thực đếm. Đối soát không tự sửa tiền; chênh lệch tạo yêu cầu xử lý." />
 
 @if($canManage)
     @include('admin.d09._nav')
@@ -51,7 +51,7 @@
                 <tbody>
                 @foreach($cases as $case)
                     <tr>
-                        <td>#{{ $case->id }}</td><td class="small">{{ $case->created_at }}</td><td>{{ $case->data['account_name'] ?? '' }}</td>
+                        <td>#{{ $case->id }}</td><td class="small">{{ \App\Support\VnDate::show($case->created_at) }}</td><td>{{ $case->data['account_name'] ?? '' }}</td>
                         <td class="text-end">{{ $vnd((int) ($case->data['book_balance'] ?? 0)) }}</td>
                         <td class="text-end">{{ $vnd((int) ($case->data['counted'] ?? 0)) }}</td>
                         <td class="text-end {{ (int) ($case->data['difference'] ?? 0) !== 0 ? 'text-danger fw-semibold' : '' }}">{{ $vnd((int) ($case->data['difference'] ?? 0)) }}</td>

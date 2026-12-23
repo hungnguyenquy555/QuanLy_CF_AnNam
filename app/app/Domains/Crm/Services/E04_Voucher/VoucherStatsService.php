@@ -206,7 +206,7 @@ final class VoucherStatsService
         $orderIds = $rows->pluck('order_id')->unique()->all();
         $restoreLogs = DB::table('audit_logs')
             ->where('subject_type', 'order')
-            ->whereIn('subject_id', $orderIds)
+            ->whereIntegerInRaw('subject_id', $orderIds)
             ->whereIn('action', ['e04.voucher.restored', 'e04.voucher.cancel_not_restored'])
             ->pluck('action', 'subject_id');
 

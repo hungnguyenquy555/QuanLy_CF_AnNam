@@ -1178,7 +1178,7 @@ class CafeFlowTest extends TestCase
         $this->assertSame(['from' => 35000, 'to' => 39000], json_decode($log->details, true)['changes']['price']);
 
         $this->actingAs(User::factory()->create(['role' => 'cashier']))->get('/admin/audit-logs')->assertForbidden();
-        $this->actingAs($owner)->get('/admin/audit-logs')->assertOk()->assertSee('Đăng nhập sai')->assertSee('Sửa món')->assertSee('39000');
+        $this->actingAs($owner)->get('/admin/audit-logs')->assertOk()->assertSee('Đăng nhập sai')->assertSee('Sửa món')->assertSee('Giá: 35.000 ₫ → 39.000 ₫');
         $this->actingAs($owner)->get('/admin/audit-logs?action=auth.')->assertOk()->assertSee('Đăng nhập sai')->assertDontSee('Sửa món');
         $this->actingAs($owner)->get('/admin/audit-logs?user_id='.$owner->id)->assertOk()->assertSee('Sửa món')->assertDontSee('Đăng nhập sai');
     }

@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Ca #'.$shift->id.' · '.$shop['shop_name'])
-@section('topbar', 'Chi tiết ca (B06)')
+@section('topbar', 'Chi tiết ca')
 
 @php($money = fn ($v) => $v === null ? '—' : number_format((int) $v, 0, ',', '.').' ₫')
 
@@ -9,16 +9,13 @@
     @if($shift->status === 'closed')<a class="btn btn-sm btn-outline-secondary" target="_blank" href="{{ route('b06.print', $shift->id) }}">In báo cáo</a>@endif
 </x-page-header>
 
-@if(session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
-@if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
-
 <div class="row g-3">
     <div class="col-lg-7">
         <div class="card mb-3"><div class="card-body">
             <dl class="row small mb-0">
-                <dt class="col-6">Người mở</dt><dd class="col-6">{{ $names['opened_by'] }} · {{ $shift->opened_at }}</dd>
+                <dt class="col-6">Người mở</dt><dd class="col-6">{{ $names['opened_by'] }} · {{ \App\Support\VnDate::show($shift->opened_at) }}</dd>
                 <dt class="col-6">Đang giữ két / đã bàn giao cho</dt><dd class="col-6">{{ $names['handover_to'] ?? '—' }}</dd>
-                <dt class="col-6">Người chốt</dt><dd class="col-6">{{ $names['closed_by'] ?? '—' }} {{ $shift->closed_at }}</dd>
+                <dt class="col-6">Người chốt</dt><dd class="col-6">{{ $names['closed_by'] ?? '—' }} {{ \App\Support\VnDate::show($shift->closed_at) }}</dd>
                 <dt class="col-6">Tiền đầu ca</dt><dd class="col-6">{{ $money($report['opening'] ?? 0) }}</dd>
                 @foreach($methods as $code => $label)
                     <dt class="col-6">Doanh thu {{ $label }}</dt><dd class="col-6">{{ $money($report['sales_by_method'][$code] ?? 0) }}</dd>
@@ -29,7 +26,7 @@
                 <dt class="col-6">Thực đếm</dt><dd class="col-6">{{ $money($shift->counted_cash) }}</dd>
                 <dt class="col-6">Chênh lệch</dt><dd class="col-6">{{ $money($shift->difference) }}@if($adjustmentTotals['approved_delta'] !== 0) · sau điều chỉnh {{ $money($adjustmentTotals['adjusted_difference']) }}@endif</dd>
                 <dt class="col-6">Lý do chênh lệch</dt><dd class="col-6">{{ $shift->close_note ?? '—' }}</dd>
-                <dt class="col-6">Phê duyệt</dt><dd class="col-6">{{ $shift->approved_at ? ($names['approved_by'].' · '.$shift->approved_at) : 'Chưa duyệt' }} {{ $shift->approval_note }}</dd>
+                <dt class="col-6">Phê duyệt</dt><dd class="col-6">{{ $shift->approved_at ? ($names['approved_by'].' · '.\App\Support\VnDate::show($shift->approved_at)) : 'Chưa duyệt' }} {{ $shift->approval_note }}</dd>
             </dl>
         </div></div>
 
@@ -54,7 +51,7 @@
         <div class="card"><div class="card-header">Nhật ký</div>
             <ul class="list-group list-group-flush">
             @forelse($trail as $log)
-                <li class="list-group-item small">{{ $log->created_at }} · {{ $log->action }} · {{ $log->user_name }} {{ $log->reason }}</li>
+                <li class="list-group-item small">{{ \App\Support\VnDate::show($log->created_at) }} · {{ \App\Domains\System\Services\F04_Audit\AuditNames::action($log->action) }} · {{ $log->user_name }} {{ $log->reason }}</li>
             @empty
                 <li class="list-group-item small text-muted">Chưa có dữ liệu</li>
             @endforelse

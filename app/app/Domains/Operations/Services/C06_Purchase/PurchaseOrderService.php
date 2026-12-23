@@ -562,6 +562,14 @@ final class PurchaseOrderService
     }
 
     /**
+     * What an order comes to: the amount its approval is judged by.
+     */
+    public function grandTotal(object $order): int
+    {
+        return $this->orderGrandTotal($order, PurchaseSchema::getMeta('c06.po.'.$order->id));
+    }
+
+    /**
      * @param  array<string, mixed>  $meta
      */
     private function orderGrandTotal(object $order, array $meta, ?int $linesTotal = null): int

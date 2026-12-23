@@ -54,7 +54,7 @@ final class CustomerInsightService
         }
 
         $orders = DB::table('orders')
-            ->whereIn('customer_id', $customerIds)
+            ->whereIntegerInRaw('customer_id', $customerIds)
             ->where('status', 'completed')
             ->where('is_demo', false)
             ->get();
@@ -65,13 +65,13 @@ final class CustomerInsightService
         $orderIds = $orders->pluck('id')->all();
         $subtotals = DB::table('order_items as i')
             ->join('order_batches as b', 'b.id', '=', 'i.order_batch_id')
-            ->whereIn('b.order_id', $orderIds)
+            ->whereIntegerInRaw('b.order_id', $orderIds)
             ->where('b.status', 'confirmed')
             ->where('i.status', '!=', 'cancelled')
             ->groupBy('b.order_id')
             ->selectRaw('b.order_id as order_id, COALESCE(SUM(i.line_total), 0) as subtotal')
             ->pluck('subtotal', 'order_id');
-        $refunds = DB::table('refunds')->whereIn('order_id', $orderIds)->get(['order_id', 'revenue_adjustment', 'created_at'])->groupBy('order_id');
+        $refunds = DB::table('refunds')->whereIntegerInRaw('order_id', $orderIds)->get(['order_id', 'revenue_adjustment', 'created_at'])->groupBy('order_id');
 
         foreach ($orders as $order) {
             $cid = (int) $order->customer_id;
@@ -179,7 +179,7 @@ final class CustomerInsightService
     public function purchaseHistory(int $customerId, int $limit = 50): array
     {
         $orders = DB::table('orders')->where('customer_id', $customerId)->orderByDesc('id')->limit($limit)->get();
-        $refunds = DB::table('refunds')->whereIn('order_id', $orders->pluck('id'))->orderBy('id')->get()->groupBy('order_id');
+        $refunds = DB::table('refunds')->whereIntegerInRaw('order_id', $orders->pluck('id'))->orderBy('id')->get()->groupBy('order_id');
         $rows = [];
         foreach ($orders as $order) {
             $summary = OrderLedger::summary($order);

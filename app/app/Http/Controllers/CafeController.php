@@ -13,6 +13,7 @@ use App\Support\ProductImage;
 use App\Support\ReceiptSnapshot;
 use App\Support\ShopMailbox;
 use App\Support\StaffEmailVerification;
+use App\Support\StaffMenu;
 use App\Support\StaffRoles;
 use App\Support\Stock;
 use App\Support\TableBoard;
@@ -48,6 +49,7 @@ class CafeController extends Controller
             'heroCredit' => ProductImage::credits([$heroPath])->first(),
             'dishes' => $dishes->reject(fn (object $dish): bool => pathinfo((string) $dish->image_path, PATHINFO_FILENAME) === pathinfo((string) $heroPath, PATHINFO_FILENAME))->take(3)->values(),
             'demoAccounts' => StaffRoles::quickAccounts(),
+            'canResetPassword' => ShopMailbox::configured(),
         ]);
     }
 
@@ -86,7 +88,7 @@ class CafeController extends Controller
         $request->session()->regenerate();
         $this->recordSignIn($request, $user->id, ['two_factor' => false]);
 
-        return redirect()->intended(StaffRoles::home($user->role));
+        return redirect()->intended(StaffMenu::home($user));
     }
 
     public function logout(Request $request): RedirectResponse
@@ -228,9 +230,8 @@ class CafeController extends Controller
 
     public function dashboard(): View|RedirectResponse
     {
-        $this->role(['owner', 'cashier', 'barista']);
         if (! StaffRoles::can(Auth::user()->role, 'dashboard')) {
-            return redirect(StaffRoles::home(Auth::user()->role));
+            return redirect(StaffMenu::home(Auth::user()));
         }
         $board = TableBoard::build();
         $batches = DB::table('order_batches as b')->join('orders as o', 'o.id', '=', 'b.order_id')
@@ -692,12 +693,16 @@ class CafeController extends Controller
     public function usersPage(): View
     {
         $this->role(['owner']);
-        $users = DB::table('users')->whereNull('deleted_at')->select('id', 'name', 'email', 'email_verified_at', 'role', 'active', 'created_at')->orderByRaw("case role when 'owner' then 0 when 'cashier' then 1 else 2 end")->orderBy('name')->get();
+        $users = DB::table('users')->whereNull('deleted_at')->select('id', 'name', 'email', 'email_verified_at', 'role', 'active', 'created_at')->orderBy('name')->get()
+            ->sortBy(fn (object $user): int => (int) array_search($user->role, array_keys(StaffRoles::LABELS), true))->values();
+        $extraRoles = DB::table('user_roles as r')->join('users as u', 'u.id', '=', 'r.user_id')->whereColumn('r.role_code', '!=', 'u.role')
+            ->get(['r.user_id', 'r.role_code'])->groupBy('user_id')
+            ->map(fn ($rows): string => $rows->map(fn (object $row): string => StaffRoles::label($row->role_code))->unique()->implode(', '));
 
         $deletedCount = DB::table('users')->whereNotNull('deleted_at')->count();
         $mailboxReady = ShopMailbox::configured();
 
-        return view('admin.users', compact('users', 'deletedCount', 'mailboxReady'));
+        return view('admin.users', compact('users', 'extraRoles', 'deletedCount', 'mailboxReady'));
     }
 
     public function addTable(Request $request): RedirectResponse
@@ -910,7 +915,7 @@ class CafeController extends Controller
     public function addUser(Request $request): RedirectResponse
     {
         $this->role(['owner']);
-        $data = $request->validate(['name' => 'required|string|max:120', 'email' => 'required|email|unique:users,email', 'password' => 'required|string|min:12', 'role' => 'required|in:cashier,barista']);
+        $data = $request->validate(['name' => 'required|string|max:120', 'email' => 'required|email|unique:users,email', 'password' => 'required|string|min:12', 'role' => ['required', Rule::in(array_keys(StaffRoles::assignable()))]]);
         $user = User::create($data);
         $user->role = $data['role'];
         $user->save();
@@ -938,10 +943,14 @@ class CafeController extends Controller
     {
         $this->role(['owner']);
         $staffMember = $this->manageableStaff($id);
-        $data = $request->validate(['role' => 'required|in:cashier,barista']);
+        $data = $request->validate(['role' => ['required', Rule::in(array_keys(StaffRoles::assignable()))]]);
         if ($data['role'] !== $staffMember->role) {
-            DB::table('users')->where('id', $id)->update(['role' => $data['role'], 'updated_at' => now()]);
-            $this->audit('user.role_changed', 'user', $id, ['from' => $staffMember->role, 'to' => $data['role']]);
+            DB::transaction(function () use ($id, $staffMember, $data): void {
+                DB::table('users')->where('id', $id)->update(['role' => $data['role'], 'updated_at' => now()]);
+                // The employee file keeps the main role in this table too: left there, the person would keep its permissions.
+                DB::table('user_roles')->where('user_id', $id)->whereIn('role_code', [$staffMember->role, $data['role']])->delete();
+                $this->audit('user.role_changed', 'user', $id, ['from' => $staffMember->role, 'to' => $data['role']]);
+            });
         }
 
         return back()->with('success', 'Đã cập nhật vai trò của '.$staffMember->name.'.');

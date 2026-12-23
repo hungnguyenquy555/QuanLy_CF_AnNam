@@ -93,7 +93,7 @@
 
 @if($access['manage'] && in_array($order->status, ['approved', 'partial'], true) && $summary['remaining_milli'] > 0)
     <div class="card mb-3">
-        <div class="card-header"><h2 class="h6 mb-0">Lập phiếu nhận hàng & kiểm tra chất lượng (C06.05..C06.08)</h2></div>
+        <div class="card-header"><h2 class="h6 mb-0">Lập phiếu nhận hàng & kiểm tra chất lượng</h2></div>
         <div class="card-body">
             @foreach($lines as $line)
                 @continue($line->remaining_milli <= 0)
@@ -122,7 +122,7 @@
                         </label>
                     </div>
                     <div class="col-md-2">
-                        <label class="form-label w-100 small">SL không đạt (QC)
+                        <label class="form-label w-100 small">SL không đạt
                             <input class="form-control form-control-sm" type="number" step="0.001" min="0" value="0"
                                    name="lines[0][rejected_quantity]">
                         </label>
@@ -138,7 +138,7 @@
                         </label>
                     </div>
                     <div class="col-md-2">
-                        <label class="form-label w-100 small">Ghi chú QC
+                        <label class="form-label w-100 small">Ghi chú kiểm hàng
                             <input class="form-control form-control-sm" name="lines[0][qc_note]" maxlength="255" placeholder="Bắt buộc nếu có hàng lỗi">
                         </label>
                     </div>
@@ -171,7 +171,7 @@
                             <th>Phiếu</th>
                             <th>Kho nhận</th>
                             <th>Trạng thái</th>
-                            <th>Chi tiết lô & QC</th>
+                            <th>Chi tiết lô & kiểm hàng</th>
                             @if($canViewFinance)<th class="text-end">Giá trị nhập</th>@endif
                             <th class="text-end">Thao tác</th>
                         </tr>
@@ -192,7 +192,7 @@
                                         <div>
                                             {{ $dl->ingredient_name }}: đạt {{ $qty((int) $dl->quantity_milli) }} {{ $dl->unit }}
                                             @if($dl->lot_code) · Lô {{ $dl->lot_code }}@endif
-                                            @if($dl->expires_on) · HSD {{ $dl->expires_on }}@endif
+                                            @if($dl->expires_on) · HSD {{ \App\Support\VnDate::show($dl->expires_on) }}@endif
                                             @if($qcLine && (int) ($qcLine['rejected_milli'] ?? 0) > 0)
                                                 · <span class="text-danger">Không đạt {{ $qty((int) $qcLine['rejected_milli']) }} {{ $dl->unit }} ({{ $qcLine['qc_note'] }})</span>
                                             @endif

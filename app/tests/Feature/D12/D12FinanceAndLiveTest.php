@@ -169,7 +169,10 @@ class D12FinanceAndLiveTest extends TestCase
         $this->assertSame(2, $live['orders']['total']);
         $this->assertSame(['Chờ xác nhận' => 1, 'Đang phục vụ' => 1], collect($live['orders']['by_status'])->sortKeys()->all());
         $this->assertSame(1, $live['orders']['kitchen']['preparing']);
-        $this->assertSame(route('staff.orders.show', $takeaway), $live['orders']['recent'][0]['url']);
+        $this->assertSame(route('b04.show', $takeaway), $live['orders']['recent'][0]['url']);
+        $this->actingAs($manager)->get($live['orders']['recent'][0]['url'])->assertOk();
+        $ownerLive = $this->actingAs($this->staff('owner'))->getJson('/mgmt/d12/live')->assertOk()->json('data');
+        $this->assertSame(route('staff.orders.show', $takeaway), $ownerLive['orders']['recent'][0]['url']);
         $this->assertSame('Mang đi #7', $live['orders']['recent'][0]['label']);
         $this->assertContains($dineIn['id'], array_column($live['orders']['recent'], 'id'));
 

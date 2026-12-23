@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Quản lý nhân viên · '.$shop['shop_name'])
-@section('topbar', 'Quản lý nhân viên (D05)')
+@section('topbar', 'Quản lý nhân viên')
 @section('content')
 @php
     $addFormFailed = $errors->any() && old('_form') === 'create_employee';
@@ -22,19 +22,9 @@
     </button>
 </x-page-header>
 
-@if($errors->any())
-    <div class="alert alert-danger" role="alert">
-        <ul class="mb-0 ps-3">
-            @foreach($errors->all() as $err)
-                <li>{{ $err }}</li>
-            @endforeach
-        </ul>
-    </div>
-@endif
-
 <div class="collapse {{ $addFormFailed ? 'show' : '' }}" id="create-employee-card">
     <div class="card mb-4">
-        <div class="card-header"><h2 class="h6 mb-0">Thêm hồ sơ nhân viên mới (D05.01)</h2></div>
+        <div class="card-header"><h2 class="h6 mb-0">Thêm hồ sơ nhân viên mới</h2></div>
         <div class="card-body">
             <form method="post" action="{{ route('d05.employees.store') }}" class="row g-3">
                 @csrf

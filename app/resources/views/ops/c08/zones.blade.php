@@ -1,5 +1,5 @@
 @extends('layouts.metis')
-@section('title', 'Khu vực & phí giao hàng (C08) · '.$shop['shop_name'])
+@section('title', 'Khu vực & phí giao hàng · '.$shop['shop_name'])
 @section('topbar', 'Khu vực & phí giao hàng')
 
 @php
@@ -13,7 +13,7 @@
     :back="['url' => route('c08.index'), 'label' => 'Quản lý giao hàng']" />
 
 <div class="card mb-4">
-    <div class="card-header fw-semibold">Thêm khu vực giao hàng mới (C08.03)</div>
+    <div class="card-header fw-semibold">Thêm khu vực giao hàng mới</div>
     <div class="card-body">
         <form class="row g-3" method="post" action="{{ route('c08.zones.store') }}">
             @csrf

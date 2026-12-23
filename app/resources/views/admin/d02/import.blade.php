@@ -1,5 +1,5 @@
 @extends('layouts.metis')
-@section('title', 'Nhập sản phẩm từ Excel/CSV (D02.30) · '.$shop['shop_name'])
+@section('title', 'Nhập sản phẩm từ Excel/CSV · '.$shop['shop_name'])
 @section('topbar', 'Nhập danh sách sản phẩm')
 @section('content')
 <x-page-header title="Nhập sản phẩm từ Excel / CSV" subtitle="Tải tệp mẫu, kiểm tra lỗi từng dòng trước khi ghi nhận. Nếu có bất kỳ lỗi nào, toàn bộ giao dịch sẽ rollback." :back="['url' => route('d02.index'), 'label' => 'Danh sách sản phẩm']">

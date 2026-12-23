@@ -4,7 +4,7 @@
 
 @section('content')
 <x-page-header
-    title="Thống kê doanh thu Combo (D04.12)"
+    title="Thống kê doanh thu Combo"
     subtitle="Tổng hợp số gói đã bán, doanh thu phân bổ, giảm giá combo và hiệu quả kinh doanh theo dữ liệu đơn hàng thực tế."
     :back="['url' => route('d04.index'), 'label' => 'Danh sách combo']"
 />

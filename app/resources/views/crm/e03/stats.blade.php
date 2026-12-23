@@ -1,10 +1,10 @@
 @extends('layouts.metis')
 @section('title', 'Thống kê khuyến mãi · '.$shop['shop_name'])
-@section('topbar', 'Thống kê hiệu quả khuyến mãi (E03.25)')
+@section('topbar', 'Thống kê hiệu quả khuyến mãi')
 
 @section('content')
 <x-page-header
-    title="Thống kê hiệu quả khuyến mãi (E03.25)"
+    title="Thống kê hiệu quả khuyến mãi"
     subtitle="Theo dõi số đơn áp dụng, tổng giá trị giảm giá, doanh thu thuần và hiệu quả kinh doanh theo dữ liệu đơn hoàn tất thực tế."
     :back="['url' => route('e03.index'), 'label' => 'Danh sách khuyến mãi']"
 />

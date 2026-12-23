@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Phiếu lương · '.$shop['shop_name'])
-@section('topbar', 'Phiếu lương nhân viên (D07.16)')
+@section('topbar', 'Phiếu lương nhân viên')
 @section('content')
 @php
     $mode = $viewMode ?? 'detail';
@@ -157,7 +157,7 @@
                             <tbody>
                                 @foreach($payments as $pm)
                                     <tr>
-                                        <td class="ps-3 font-monospace">{{ $pm->paid_at }}</td>
+                                        <td class="ps-3 font-monospace">{{ \App\Support\VnDate::show($pm->paid_at) }}</td>
                                         <td>{{ $paymentMethods[$pm->method] ?? $pm->method }}</td>
                                         <td class="text-end pe-3 fw-semibold">{{ \App\Domains\Shared\MoneyService::formatVnd($pm->amount) }}</td>
                                     </tr>

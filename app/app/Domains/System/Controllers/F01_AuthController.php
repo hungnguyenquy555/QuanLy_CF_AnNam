@@ -8,6 +8,8 @@ use App\Domains\System\Services\F01_Auth\AccountSecurityService;
 use App\Domains\System\Services\F01_Auth\PasswordSecurityService;
 use App\Domains\System\Services\F01_Auth\SessionAndDeviceService;
 use App\Models\User;
+use App\Support\ShopMailbox;
+use App\Support\ShopNetwork;
 use App\Support\StaffEmailVerification;
 use App\Support\TwoFactorEmail;
 use Illuminate\Http\JsonResponse;
@@ -18,6 +20,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -67,7 +70,10 @@ class F01_AuthController extends DomainController
      */
     public function forgotPasswordForm(): View
     {
-        return view('system.f01.forgot-password');
+        return view('system.f01.forgot-password', [
+            'canSend' => ShopMailbox::configured(),
+            'onlyOnShopWifi' => ShopNetwork::guestBase()['source'] === ShopNetwork::SOURCE_LAN_IP,
+        ]);
     }
 
     /**
@@ -78,6 +84,9 @@ class F01_AuthController extends DomainController
         $data = $request->validate([
             'email' => ['required', 'email', 'max:160'],
         ], self::MESSAGES, self::ATTRIBUTES);
+        if (! ShopMailbox::configured()) {
+            throw ValidationException::withMessages(['email' => 'Quán chưa có hộp thư gửi nên web không gửi được liên kết. Hãy nhờ chủ quán cấp mật khẩu mới.']);
+        }
 
         $result = $this->passwordSecurity->requestReset($data['email'], (string) $request->ip());
 
@@ -91,7 +100,7 @@ class F01_AuthController extends DomainController
             return back()->withErrors(['email' => $message]);
         }
 
-        $message = 'Nếu email này thuộc một tài khoản nhân viên đang hoạt động, chúng tôi đã gửi hướng dẫn đặt lại mật khẩu. Vui lòng kiểm tra hộp thư.';
+        $message = 'Nếu email này là của một tài khoản nhân viên đang hoạt động, liên kết đặt mật khẩu mới đã được gửi. Hãy xem hộp thư, cả mục Thư rác.';
         if ($request->expectsJson()) {
             return response()->json(['message' => $message]);
         }

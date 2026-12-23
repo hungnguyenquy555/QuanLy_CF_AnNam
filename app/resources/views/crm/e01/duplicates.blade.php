@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Hồ sơ trùng · '.$shop['shop_name'])
-@section('topbar', 'Hồ sơ khách trùng (E01)')
+@section('topbar', 'Hồ sơ khách trùng')
 
 @section('content')
 <x-page-header

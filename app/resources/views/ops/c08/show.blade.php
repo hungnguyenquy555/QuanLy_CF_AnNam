@@ -16,7 +16,7 @@
 <div class="row g-4 mb-4">
     <div class="col-lg-6">
         <div class="card h-100">
-            <div class="card-header fw-semibold">Thông tin giao nhận & bảo mật khách hàng (C08.05)</div>
+            <div class="card-header fw-semibold">Thông tin giao nhận & bảo mật khách hàng</div>
             <div class="card-body">
                 <dl class="row mb-0 small">
                     <dt class="col-sm-4">Người nhận</dt>
@@ -35,9 +35,9 @@
                         @endif
                     </dd>
                     <dt class="col-sm-4">Xuất giao lúc</dt>
-                    <dd class="col-sm-8">{{ $delivery->dispatched_at ?: 'Chưa xuất giao' }}</dd>
+                    <dd class="col-sm-8">{{ \App\Support\VnDate::show($delivery->dispatched_at, 'Chưa xuất giao') }}</dd>
                     <dt class="col-sm-4">Hoàn tất giao</dt>
-                    <dd class="col-sm-8">{{ $delivery->delivered_at ?: 'Chưa giao' }}</dd>
+                    <dd class="col-sm-8">{{ \App\Support\VnDate::show($delivery->delivered_at, 'Chưa giao') }}</dd>
                     @if($delivery->failure_reason)
                         <dt class="col-sm-4 text-danger">Lý do thất bại/trả</dt>
                         <dd class="col-sm-8 text-danger">{{ $delivery->failure_reason }}</dd>
@@ -49,7 +49,7 @@
 
     <div class="col-lg-6">
         <div class="card h-100">
-            <div class="card-header fw-semibold">Tách biệt Pha chế & Thanh toán (C08.01, C08.07)</div>
+            <div class="card-header fw-semibold">Tách biệt Pha chế & Thanh toán</div>
             <div class="card-body small">
                 <div class="d-flex flex-wrap gap-2 mb-3">
                     <span class="badge bg-info-subtle text-info-emphasis">Pha chế: {{ $delivery->prep_status['label'] }}</span>
@@ -85,7 +85,7 @@
     @if($isCoordinator && in_array($delivery->status, ['waiting', 'failed'], true))
         <div class="col-md-6">
             <div class="card">
-                <div class="card-header fw-semibold">Phân công người giao / ĐVVC (C08.05)</div>
+                <div class="card-header fw-semibold">Phân công người giao / ĐVVC</div>
                 <div class="card-body">
                     <form method="post" action="{{ route('c08.assign', $delivery->id) }}" class="row g-2">
                         @csrf
@@ -94,7 +94,7 @@
                             <select class="form-select form-select-sm" id="assign-user" name="assigned_to">
                                 <option value="">-- Không chọn shipper nội bộ --</option>
                                 @foreach($couriers as $c)
-                                    <option value="{{ $c->id }}" @selected($delivery->assigned_to === $c->id)>{{ $c->name }} ({{ $c->role }})</option>
+                                    <option value="{{ $c->id }}" @selected($delivery->assigned_to === $c->id)>{{ $c->name }} ({{ \App\Support\StaffRoles::label($c->role) }})</option>
                                 @endforeach
                             </select>
                         </div>
@@ -117,7 +117,7 @@
     @if(in_array($delivery->status, ['waiting', 'dispatched', 'failed'], true))
         <div class="col-md-6">
             <div class="card">
-                <div class="card-header fw-semibold">Cập nhật trạng thái giao hàng (C08.06, C08.07, C08.08)</div>
+                <div class="card-header fw-semibold">Cập nhật trạng thái giao hàng</div>
                 <div class="card-body d-flex flex-column gap-3">
                     @if(in_array($delivery->status, ['waiting', 'failed'], true))
                         <form method="post" action="{{ route('c08.status', $delivery->id) }}">
@@ -164,7 +164,7 @@
                             @csrf
                             <input type="hidden" name="request_key" value="{{ \Illuminate\Support\Str::uuid() }}">
                             <div class="mb-2">
-                                <label class="form-label small text-danger">Hoàn trả đơn về quán (C08.09)</label>
+                                <label class="form-label small text-danger">Hoàn trả đơn về quán</label>
                                 <input class="form-control form-control-sm" name="failure_reason" value="{{ $delivery->failure_reason }}" maxlength="255" required>
                             </div>
                             @if($delivery->payment_summary['net_paid'] > 0 && $isAdmin)
@@ -194,11 +194,11 @@
     @if($isCoordinator && $delivery->status === 'delivered' && $delivery->cod_received > 0)
         <div class="col-md-6">
             <div class="card">
-                <div class="card-header fw-semibold">Đối soát tiền COD vào ca bán hàng (C08.10)</div>
+                <div class="card-header fw-semibold">Đối soát tiền COD vào ca bán hàng</div>
                 <div class="card-body">
                     @if($delivery->reconciled_at)
                         <div class="alert alert-success mb-0">
-                            Đã đối soát COD <strong>{{ $money($delivery->cod_received) }}</strong> lúc {{ $delivery->reconciled_at }}.
+                            Đã đối soát COD <strong>{{ $money($delivery->cod_received) }}</strong> lúc {{ \App\Support\VnDate::show($delivery->reconciled_at) }}.
                         </div>
                     @else
                         <form method="post" action="{{ route('c08.reconcile', $delivery->id) }}">

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Domains\Shared\RbacService;
 use App\Models\User;
 use App\Support\ShopMailbox;
 use App\Support\ShopSettings;
@@ -37,6 +38,23 @@ class StaffAccountTest extends TestCase
         preg_match('#https?://\S+#', $text, $match);
 
         return $match[0];
+    }
+
+    public function test_owner_gives_any_staff_role_and_the_previous_one_no_longer_counts(): void
+    {
+        $owner = User::factory()->create(['role' => 'owner']);
+        $this->actingAs($owner)->post('/admin/users', ['name' => 'Hà', 'email' => 'ha@annam.test', 'password' => 'mat-khau-moi-dai-du', 'role' => 'manager'])->assertSessionHas('success');
+        $ha = User::query()->where('email', 'ha@annam.test')->firstOrFail();
+        // The employee file writes the main role and any extra ones to this table.
+        DB::table('user_roles')->insert([['user_id' => $ha->id, 'role_code' => 'manager'], ['user_id' => $ha->id, 'role_code' => 'waiter']]);
+        $this->assertTrue(RbacService::allowed('reports.view', $ha));
+
+        $this->actingAs($owner)->post('/admin/users/'.$ha->id.'/role', ['role' => 'warehouse'])->assertSessionHas('success');
+
+        $this->assertEqualsCanonicalizing(['warehouse', 'waiter'], RbacService::rolesOf($ha->fresh()));
+        $this->assertFalse(RbacService::allowed('reports.view', $ha->fresh()));
+        $this->actingAs($owner)->get('/admin/users')->assertOk()->assertSee('Thủ kho')->assertSee('Kiêm: Phục vụ');
+        $this->actingAs($owner)->post('/admin/users', ['name' => 'X', 'email' => 'x@annam.test', 'password' => 'mat-khau-moi-dai-du', 'role' => 'owner'])->assertSessionHasErrors('role');
     }
 
     public function test_owner_renames_staff_and_a_new_email_must_be_verified_again(): void

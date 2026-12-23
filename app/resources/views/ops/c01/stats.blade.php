@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Thống kê pha chế · '.$shop['shop_name'])
-@section('topbar', 'Thống kê pha chế (C01)')
+@section('topbar', 'Thống kê pha chế')
 
 @php($dur = fn ($s) => \App\Domains\Operations\Services\C01_Kds\KdsReportService::duration($s))
 

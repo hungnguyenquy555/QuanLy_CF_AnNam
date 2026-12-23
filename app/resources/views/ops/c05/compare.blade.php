@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'So sánh giá nhà cung cấp · '.$shop['shop_name'])
-@section('topbar', 'So sánh giá nhà cung cấp (C05.12)')
+@section('topbar', 'So sánh giá nhà cung cấp')
 @section('content')
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <div>
@@ -38,7 +38,7 @@
 <div class="card">
     <div class="card-header">
         @if($comparison)
-            <h2 class="h6 mb-0">Bảng so sánh: {{ $comparison['ingredient']->name }} (quy về 1 {{ $comparison['ingredient']->unit }} · ngày {{ $comparison['as_of'] }})</h2>
+            <h2 class="h6 mb-0">Bảng so sánh: {{ $comparison['ingredient']->name }} (quy về 1 {{ $comparison['ingredient']->unit }} · ngày {{ \App\Support\VnDate::show($comparison['as_of']) }})</h2>
         @else
             <h2 class="h6 mb-0">Bảng so sánh giá</h2>
         @endif
@@ -80,7 +80,7 @@
                                     <span class="small text-muted">(+{{ $row['diff_percent'] }}%)</span>
                                 @endif
                             </td>
-                            <td>{{ $row['quoted_at'] }}</td>
+                            <td>{{ \App\Support\VnDate::show($row['quoted_at']) }}</td>
                             <td>{{ $row['effective_from'] }} → {{ $row['effective_to'] ?: 'Không giới hạn' }}</td>
                             <td>
                                 @if(($row['evaluation']['count'] ?? 0) > 0)

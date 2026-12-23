@@ -3,12 +3,14 @@
 namespace App\Domains\Management\Services\D07_Payroll;
 
 use App\Domains\Management\Services\D06_Attendance\AttendanceService;
+use App\Domains\Management\Services\D13_Report\ReportScope;
 use App\Domains\Shared\AuditService;
 use App\Domains\Shared\IdempotencyService;
 use App\Domains\Shared\InventoryService;
 use App\Domains\Shared\PaymentService;
 use App\Domains\Shared\RbacService;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -906,7 +908,7 @@ class PayrollService
             ]);
 
         if (! empty($filters['branch_id'])) {
-            $payQuery->where('u.branch_id', (int) $filters['branch_id']);
+            ReportScope::applyBranchScope($payQuery, (int) $filters['branch_id'], 'u.branch_id');
         }
         if (! empty($filters['user_id'])) {
             $payQuery->where('sp.user_id', (int) $filters['user_id']);
@@ -1097,7 +1099,7 @@ class PayrollService
 
         $staffRows = DB::table('users as u')
             ->leftJoin('employees as e', 'e.user_id', '=', 'u.id')
-            ->where('u.branch_id', $branchId)
+            ->where(fn (Builder $staff): Builder => ReportScope::applyBranchScope($staff, $branchId, 'u.branch_id'))
             ->where('u.active', true)
             ->where(function ($q): void {
                 $q->whereNull('e.status')->orWhere('e.status', '!=', 'resigned');
@@ -1610,7 +1612,7 @@ class PayrollService
     {
         $leaves = DB::table('leave_requests as lr')
             ->join('users as u', 'u.id', '=', 'lr.user_id')
-            ->where('u.branch_id', $branchId)
+            ->where(fn (Builder $staff): Builder => ReportScope::applyBranchScope($staff, $branchId, 'u.branch_id'))
             ->whereNotIn('lr.kind', ['shift_swap', 'unpaid'])
             ->where('lr.status', 'approved')
             ->where('lr.start_date', '<=', $toDate)

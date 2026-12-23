@@ -17,7 +17,7 @@
                 <select class="form-select form-select-sm" id="d09-fund" name="fund">
                     <option value="">Tất cả quỹ</option>
                     @foreach($funds as $code => $name)
-                        <option value="{{ $code }}" @selected($fund === $code)>{{ $name }} ({{ $code }})</option>
+                        <option value="{{ $code }}" @selected($fund === $code)>{{ $name }}</option>
                     @endforeach
                 </select>
             </div>

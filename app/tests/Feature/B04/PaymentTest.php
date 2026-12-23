@@ -157,6 +157,7 @@ class PaymentTest extends TestCase
             $this->actingAs($staff)->postJson($url.'/discount', ['type' => 'amount', 'value' => 1000, 'reason' => 'x'])->assertForbidden();
         }
         $this->actingAs($this->makeStaff('accountant'))->getJson($url)->assertOk();
+        $this->get($url)->assertOk()->assertSee('Mang đi #1')->assertSee('Đang xử lý')->assertSee('2 × Cà phê thanh toán')->assertDontSee($order->created_at);
         $this->actingAs($cashier)->getJson('/pos/b04/reconcile')->assertForbidden();
         $this->assertSame(0, DB::table('payments')->count());
     }

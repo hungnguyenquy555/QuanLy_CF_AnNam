@@ -54,7 +54,7 @@ class KdsWorkflowService
     }
 
     /**
-     * C01.12, C01.14: preparing → ready, store time and staff, notify service staff.
+     * C01.12, C01.14: preparing → ready, store time and staff; service staff are notified of ready lines (F03).
      *
      * @return array<string, mixed>
      */
@@ -142,8 +142,8 @@ class KdsWorkflowService
     }
 
     /**
-     * C01.18 (unable) and C01.19 (out of stock): open an incident on the line, notify managers (and the
-     * warehouse for missing stock), optionally mark the dish sold out. The line keeps its status so a manager
+     * C01.18 (unable) and C01.19 (out of stock): open an incident on the line, which the managers (and the
+     * warehouse for missing stock) are notified of, optionally mark the dish sold out. The line keeps its status so a manager
      * decides to replace or cancel it through order management.
      *
      * @param  array{type: string, reason: string, ingredient_id?: int|null, mark_sold_out?: bool}  $data
@@ -165,10 +165,6 @@ class KdsWorkflowService
                     ->update(['available' => false, 'sold_out_reason' => mb_substr('Hết nguyên liệu: '.$data['reason'], 0, 255), 'updated_at' => now()]) > 0;
             }
 
-            $title = $type === 'out_of_stock' ? 'Pha chế báo hết nguyên liệu' : 'Pha chế báo không thể làm món';
-            $message = $item->quantity.' × '.$item->name_snapshot.' ('.KdsBoardService::placeLabel($item).'): '.$reason;
-            $roles = $type === 'out_of_stock' ? ['owner', 'manager', 'warehouse'] : ['owner', 'manager'];
-            $this->notifyRoles($roles, $title, $message, 'warning');
             OutboxService::publish('kds.item_issue', 'order_item', $itemId, [
                 'type' => $type, 'order_id' => (int) $item->order_id, 'reason' => $reason, 'ingredient_id' => $ingredient?->id,
             ]);
@@ -176,7 +172,7 @@ class KdsWorkflowService
                 'reason' => $data['reason'], 'ingredient_id' => $ingredient?->id, 'product_sold_out' => $soldOut,
             ], null, null, $data['reason']);
 
-            return ['resource_type' => 'order_item', 'resource_id' => $itemId, 'product_sold_out' => $soldOut, 'message' => $title.'. Quản lý đã được thông báo.'];
+            return ['resource_type' => 'order_item', 'resource_id' => $itemId, 'product_sold_out' => $soldOut, 'message' => $type === 'out_of_stock' ? 'Đã báo hết nguyên liệu cho quản lý và kho.' : 'Đã báo cho quản lý là không làm được món này.'];
         });
     }
 
@@ -250,13 +246,6 @@ class KdsWorkflowService
             'order_item_id' => (int) $item->id, 'order_batch_id' => (int) $item->order_batch_id,
             'name' => $item->name_snapshot, 'quantity' => (int) $item->quantity, 'place' => $place,
         ]);
-        if (! empty($item->waiter_id)) {
-            DB::table('system_notifications')->insert([
-                'user_id' => $item->waiter_id, 'title' => 'Món đã sẵn sàng',
-                'message' => mb_substr($item->quantity.' × '.$item->name_snapshot.' · '.$place, 0, 500),
-                'level' => 'info', 'link' => route('c01.index'), 'created_at' => now(), 'updated_at' => now(),
-            ]);
-        }
     }
 
     /**
@@ -281,7 +270,7 @@ class KdsWorkflowService
             ->leftJoin('cafe_tables as t', 't.id', '=', 's.cafe_table_id')
             ->where('i.id', $itemId)
             ->select('i.*', 'b.order_id', 'b.status as batch_status', 'b.confirmed_at', 'b.created_at as batch_created_at',
-                'o.status as order_status', 'o.channel', 'o.source', 'o.pickup_number', 'o.order_code', 'o.waiter_id', 't.name as table_name')
+                'o.status as order_status', 'o.channel', 'o.source', 'o.pickup_number', 'o.order_code', 't.name as table_name')
             ->lockForUpdate()
             ->first();
         abort_unless($item, 404, 'Không tìm thấy món.');
@@ -314,23 +303,5 @@ class KdsWorkflowService
     private function secondsSince(?string $moment): ?int
     {
         return $moment ? max(0, (int) Carbon::parse($moment)->diffInSeconds(now())) : null;
-    }
-
-    /**
-     * @param  list<string>  $roles
-     */
-    private function notifyRoles(array $roles, string $title, string $message, string $level): void
-    {
-        $userIds = DB::table('users')->whereIn('role', $roles)->where('active', true)->pluck('id')
-            ->merge(DB::table('user_roles')->whereIn('role_code', $roles)->pluck('user_id'))
-            ->unique()->values();
-        $now = now();
-        $rows = $userIds->map(fn ($userId): array => [
-            'user_id' => $userId, 'title' => $title, 'message' => mb_substr($message, 0, 500), 'level' => $level,
-            'link' => route('c01.index'), 'created_at' => $now, 'updated_at' => $now,
-        ])->all();
-        if ($rows !== []) {
-            DB::table('system_notifications')->insert($rows);
-        }
     }
 }

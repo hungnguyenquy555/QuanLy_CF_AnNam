@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Quản lý thu chi · '.$shop['shop_name'])
-@section('topbar', 'Quản lý thu chi (D08)')
+@section('topbar', 'Quản lý thu chi')
 
 @section('content')
 @php
@@ -14,8 +14,8 @@
 @endphp
 
 <x-page-header
-    title="Quản lý thu chi & Đối soát tài chính (D08)"
-    subtitle="Phân tách rõ Dòng tiền thực tế (Cash Flow), Doanh thu/Chi phí/Lợi nhuận (P&L) và Vốn/Nhập kho — không cộng trùng nguồn POS."
+    title="Quản lý thu chi & Đối soát tài chính"
+    subtitle="Tách riêng tiền thực thu thực chi, lãi lỗ và vốn góp, nhập kho; tiền bán hàng không bị cộng hai lần."
 >
     <a class="btn btn-primary" href="{{ route('d08.vouchers.index') }}">
         <i class="bi bi-receipt me-1"></i> Phiếu thu / chi
@@ -76,7 +76,7 @@
         <div class="card-body text-center text-muted py-5">
             <i class="bi bi-journal-x fs-2 d-block mb-2"></i>
             <strong>Chưa có dữ liệu</strong>
-            <div class="small mt-1">Chưa phát sinh giao dịch bán hàng POS, tiêu hao kho hoặc phiếu thu chi trong kỳ {{ $summary['filters']['from_date'] }} – {{ $summary['filters']['to_date'] }}.</div>
+            <div class="small mt-1">Chưa phát sinh giao dịch bán hàng POS, tiêu hao kho hoặc phiếu thu chi trong kỳ {{ \App\Support\VnDate::show($summary['filters']['from_date']) }} – {{ \App\Support\VnDate::show($summary['filters']['to_date']) }}.</div>
         </div>
     </div>
 @else
@@ -102,7 +102,7 @@
         <div class="col-md-6 col-xl-3">
             <div class="card h-100">
                 <div class="card-body">
-                    <div class="small text-muted">Doanh thu bán hàng POS (P&L)</div>
+                    <div class="small text-muted">Doanh thu bán hàng</div>
                     <div class="fs-4 fw-bold text-primary">{{ $vnd($summary['pnl']['sales_revenue']) }}</div>
                     <div class="small text-muted mt-1">Thu POS: {{ $vnd($summary['pnl']['pos_gross_collected']) }} − Hoàn tiền: {{ $vnd($summary['pnl']['pos_refunds']) }}</div>
                 </div>
@@ -111,7 +111,7 @@
         <div class="col-md-6 col-xl-3">
             <div class="card h-100">
                 <div class="card-body">
-                    <div class="small text-muted">Lợi nhuận hoạt động ước tính (P&L)</div>
+                    <div class="small text-muted">Lợi nhuận hoạt động ước tính</div>
                     <div class="fs-4 fw-bold {{ $summary['pnl']['operating_profit'] >= 0 ? 'text-success' : 'text-danger' }}">{{ $vnd($summary['pnl']['operating_profit']) }}</div>
                     <div class="small text-muted mt-1">Lãi gộp: {{ $vnd($summary['pnl']['gross_profit']) }} − Chi phí HĐ: {{ $vnd($summary['pnl']['operating_expenses_total']) }}</div>
                 </div>
@@ -123,7 +123,7 @@
         <div class="col-lg-6">
             <div class="card h-100">
                 <div class="card-header d-flex justify-content-between align-items-center">
-                    <h2 class="h6 mb-0">Đối soát Dòng tiền theo quỹ (Cash Flow)</h2>
+                    <h2 class="h6 mb-0">Dòng tiền theo từng quỹ</h2>
                     <span class="badge text-bg-light border">Ròng: {{ $vnd($summary['cash_flow']['net']) }}</span>
                 </div>
                 <div class="table-responsive">
@@ -158,7 +158,7 @@
         <div class="col-lg-6">
             <div class="card h-100">
                 <div class="card-header d-flex justify-content-between align-items-center">
-                    <h2 class="h6 mb-0">Khoản không tính vào Doanh thu / Chi phí (P&L)</h2>
+                    <h2 class="h6 mb-0">Khoản không tính vào doanh thu, chi phí</h2>
                     <span class="badge bg-info-subtle text-info-emphasis">Chỉ ảnh hưởng dòng tiền / tài sản</span>
                 </div>
                 <div class="table-responsive">
@@ -218,7 +218,7 @@
                                 <div class="small text-muted">Đảo/bù: {{ $v->reversal_of_code }}</div>
                             @endif
                         </td>
-                        <td>{{ $v->occurred_date }}</td>
+                        <td>{{ \App\Support\VnDate::show($v->occurred_date) }}</td>
                         <td>
                             <div>{{ $v->category_name }}</div>
                             <small class="text-muted">{{ $v->description }}</small>

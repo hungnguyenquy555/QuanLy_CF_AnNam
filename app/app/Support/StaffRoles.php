@@ -6,7 +6,8 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Which screens each staff role works on, where it lands after signing in, and the test accounts for quick sign-in.
+ * Which of the older screens each staff role works on, the role names, and the test accounts for quick sign-in.
+ * The menu and the screen opened after signing in are in StaffMenu.
  */
 class StaffRoles
 {
@@ -15,19 +16,24 @@ class StaffRoles
      */
     public const LABELS = [
         'owner' => 'Chủ quán',
+        'manager' => 'Quản lý',
         'cashier' => 'Quầy / thu ngân',
+        'waiter' => 'Phục vụ',
         'barista' => 'Pha chế',
+        'warehouse' => 'Thủ kho',
+        'accountant' => 'Kế toán',
+        'marketing' => 'Marketing',
     ];
 
     /**
-     * Screens shown to each role. The owner sees everything; staff see only the screens of their own job.
+     * Older screens open to each role. The owner sees everything; staff see only the screens of their own job.
      *
      * @var array<string, list<string>>
      */
     public const SCREENS = [
-        'owner' => ['dashboard', 'floor', 'kitchen', 'orders', 'shift', 'admin'],
-        'cashier' => ['dashboard', 'floor', 'kitchen', 'orders', 'shift'],
-        'barista' => ['kitchen'],
+        'owner' => ['dashboard', 'floor', 'kitchen', 'orders', 'deliveries', 'shift', 'admin'],
+        'cashier' => ['dashboard', 'floor', 'kitchen', 'orders', 'deliveries', 'shift'],
+        'barista' => ['kitchen', 'deliveries'],
     ];
 
     /**
@@ -78,17 +84,19 @@ class StaffRoles
         return $stored === null ? false : (bool) $stored;
     }
 
-    /**
-     * The first screen a role opens after signing in.
-     */
-    public static function home(?string $role): string
-    {
-        return self::can($role, 'dashboard') ? route('staff.dashboard') : route('staff.kitchen');
-    }
-
     public static function label(?string $role): string
     {
         return self::LABELS[$role] ?? 'Nhân viên';
+    }
+
+    /**
+     * The roles an owner gives to staff accounts, with their names. The owner role is never handed out this way.
+     *
+     * @return array<string, string>
+     */
+    public static function assignable(): array
+    {
+        return array_diff_key(self::LABELS, ['owner' => true]);
     }
 
     public static function demoLoginEnabled(): bool

@@ -2,10 +2,12 @@
 
 namespace App\Domains\Management\Services\D09_Cashbook;
 
+use App\Domains\Pos\Services\B04_Payment\PaymentCollectionService;
 use App\Domains\Pos\Services\B06_CashShift\CashShiftService;
 use App\Domains\Shared\AuditService;
 use App\Domains\Shared\IdempotencyService;
 use App\Domains\Shared\RbacService;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -72,10 +74,12 @@ class CashbookLedgerService
 
     /**
      * D09.01/D09.02: quỹ và tài khoản, kèm số dư sổ hiện tại và người phụ trách.
+     *
+     * @param  array<string, int>|null  $balances  số dư đã tính sẵn, để trang không cộng sổ hai lần
      */
-    public function accounts(bool $activeOnly = false): Collection
+    public function accounts(bool $activeOnly = false, ?array $balances = null): Collection
     {
-        $balances = $this->balances();
+        $balances ??= $this->balances();
 
         return DB::table('finance_accounts as a')
             ->leftJoin('branches as b', 'b.id', '=', 'a.branch_id')
@@ -270,14 +274,88 @@ class CashbookLedgerService
      */
     public function entries(?Carbon $from = null, ?Carbon $to = null, ?string $fund = null): Collection
     {
-        $fromDate = $from?->toDateString();
-        $toDate = $to?->toDateString();
+        $rows = $this->manualEntries($from, $to, $fund);
+
+        if ($this->isPosFund($fund)) {
+            $payments = $this->paymentQuery($from, $to, $fund)
+                ->get(['p.id', 'p.order_id', 'p.method', 'p.amount', 'p.created_at', 'p.bank_transaction_id', 'p.reference']);
+            foreach ($payments as $payment) {
+                $rows->push($this->entry(
+                    'payment:'.$payment->id,
+                    (string) $payment->created_at,
+                    $this->posFundOf($payment->method),
+                    'in',
+                    (int) $payment->amount,
+                    'sales',
+                    'Thu tiền đơn #'.$payment->order_id.' ('.(PaymentCollectionService::METHOD_LABELS[$payment->method] ?? $payment->method).')',
+                    'pos_payment',
+                    (string) ($payment->bank_transaction_id ?: $payment->reference ?: 'payment:'.$payment->id)
+                ));
+            }
+
+            $refunds = $this->refundQuery($from, $to, $fund)
+                ->get(['r.id', 'r.order_id', 'r.method', 'r.amount', 'r.created_at', 'r.reason']);
+            foreach ($refunds as $refund) {
+                $rows->push($this->entry(
+                    'refund:'.$refund->id,
+                    (string) $refund->created_at,
+                    $this->posFundOf($refund->method),
+                    'out',
+                    (int) $refund->amount,
+                    'refund',
+                    'Hoàn tiền đơn #'.$refund->order_id.': '.$refund->reason,
+                    'pos_refund',
+                    'refund:'.$refund->id
+                ));
+            }
+        }
+
+        return $rows
+            ->sortBy(fn (array $row): string => $row['occurred_at'].'|'.$row['key'])
+            ->values();
+    }
+
+    /**
+     * Bút toán cho các bảng dòng tiền: như {@see self::entries()}, nhưng tiền bán và tiền hoàn của POS đã cộng sẵn
+     * theo ngày và quỹ, để xem cả năm không phải nạp từng lần thu.
+     *
+     * @return Collection<int, array{key: string, occurred_at: string, fund: string, direction: string, amount: int, signed: int, category: string, description: string, source: string, reference: string, is_internal: bool, is_opening: bool}>
+     */
+    public function flowEntries(Carbon $from, Carbon $to, ?string $fund = null): Collection
+    {
+        $rows = $this->manualEntries($from, $to, $fund);
+
+        if ($this->isPosFund($fund)) {
+            $sources = [
+                ['p', $this->paymentQuery($from, $to, $fund), 'in', 'sales', 'pos_payment'],
+                ['r', $this->refundQuery($from, $to, $fund), 'out', 'refund', 'pos_refund'],
+            ];
+            foreach ($sources as [$alias, $query, $direction, $category, $source]) {
+                $days = $query->selectRaw("date({$alias}.created_at) as day, {$alias}.method as method, sum({$alias}.amount) as total")
+                    ->groupByRaw("date({$alias}.created_at), {$alias}.method")->orderBy('day')->get();
+                foreach ($days as $day) {
+                    $key = $source.':'.$day->day.':'.$day->method;
+                    $rows->push($this->entry($key, (string) $day->day, $this->posFundOf($day->method), $direction, (int) $day->total, $category, self::CATEGORY_LABELS[$category], $source, $key));
+                }
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Sổ quỹ đã ghi tay hoặc từ phiếu, và thu chi khác tại két.
+     *
+     * @return Collection<int, array{key: string, occurred_at: string, fund: string, direction: string, amount: int, signed: int, category: string, description: string, source: string, reference: string, is_internal: bool, is_opening: bool}>
+     */
+    private function manualEntries(?Carbon $from, ?Carbon $to, ?string $fund): Collection
+    {
         $rows = collect();
 
         $book = DB::table('finance_cash_book')
-            ->when($fromDate, fn ($q) => $q->whereDate('occurred_at', '>=', $fromDate))
-            ->when($toDate, fn ($q) => $q->whereDate('occurred_at', '<=', $toDate))
-            ->when($fund, fn ($q) => $q->where('fund', $fund))
+            ->when($from, fn (Builder $query) => $query->whereDate('occurred_at', '>=', $from->toDateString()))
+            ->when($to, fn (Builder $query) => $query->whereDate('occurred_at', '<=', $to->toDateString()))
+            ->when($fund, fn (Builder $query) => $query->where('fund', $fund))
             ->get();
         foreach ($book as $row) {
             $rows->push($this->entry(
@@ -293,80 +371,15 @@ class CashbookLedgerService
             ));
         }
 
-        $wantsCash = $fund === null || $fund === self::POS_CASH_FUND;
-        $wantsBank = $fund === null || $fund === self::POS_NONCASH_FUND;
-
-        if ($wantsCash || $wantsBank) {
-            $payments = DB::table('payments as p')
-                ->leftJoin('orders as o', 'o.id', '=', 'p.order_id')
-                ->where('p.status', 'succeeded')
-                ->where(fn ($q) => $q->whereNull('o.id')->orWhere('o.is_demo', false))
-                ->when(! $wantsBank, fn ($q) => $q->where('p.method', 'cash'))
-                ->when(! $wantsCash, fn ($q) => $q->where('p.method', '!=', 'cash'))
-                ->when($fromDate, fn ($q) => $q->whereDate('p.created_at', '>=', $fromDate))
-                ->when($toDate, fn ($q) => $q->whereDate('p.created_at', '<=', $toDate))
-                ->get(['p.id', 'p.order_id', 'p.method', 'p.amount', 'p.created_at', 'p.bank_transaction_id', 'p.reference']);
-            foreach ($payments as $payment) {
-                $rows->push($this->entry(
-                    'payment:'.$payment->id,
-                    (string) $payment->created_at,
-                    $payment->method === 'cash' ? self::POS_CASH_FUND : self::POS_NONCASH_FUND,
-                    'in',
-                    (int) $payment->amount,
-                    'sales',
-                    'Thu tiền đơn #'.$payment->order_id.' ('.$payment->method.')',
-                    'pos_payment',
-                    (string) ($payment->bank_transaction_id ?: $payment->reference ?: 'payment:'.$payment->id)
-                ));
-            }
-
-            $refunds = DB::table('refunds as r')
-                ->leftJoin('orders as o', 'o.id', '=', 'r.order_id')
-                ->where(fn ($q) => $q->where('r.status', 'succeeded')->orWhereNull('r.status'))
-                ->where(fn ($q) => $q->whereNull('o.id')->orWhere('o.is_demo', false))
-                ->when(! $wantsBank, fn ($q) => $q->where('r.method', 'cash'))
-                ->when(! $wantsCash, fn ($q) => $q->where('r.method', '!=', 'cash'))
-                ->when($fromDate, fn ($q) => $q->whereDate('r.created_at', '>=', $fromDate))
-                ->when($toDate, fn ($q) => $q->whereDate('r.created_at', '<=', $toDate))
-                ->get(['r.id', 'r.order_id', 'r.method', 'r.amount', 'r.created_at', 'r.reason']);
-            foreach ($refunds as $refund) {
-                $rows->push($this->entry(
-                    'refund:'.$refund->id,
-                    (string) $refund->created_at,
-                    $refund->method === 'cash' ? self::POS_CASH_FUND : self::POS_NONCASH_FUND,
-                    'out',
-                    (int) $refund->amount,
-                    'refund',
-                    'Hoàn tiền đơn #'.$refund->order_id.': '.$refund->reason,
-                    'pos_refund',
-                    'refund:'.$refund->id
-                ));
-            }
-        }
-
-        if ($wantsCash) {
-            $postedCashVoucherCodes = DB::table('finance_vouchers')
-                ->where('status', 'posted')->where('fund', self::POS_CASH_FUND)->whereNotNull('voucher_code')
-                ->pluck('voucher_code')->map(fn ($code) => (string) $code)->flip();
-            $movements = DB::table('cash_movements')
-                ->when($fromDate, fn ($q) => $q->whereDate('created_at', '>=', $fromDate))
-                ->when($toDate, fn ($q) => $q->whereDate('created_at', '<=', $toDate))
-                ->get(['id', 'type', 'amount', 'reason', 'created_at']);
-            foreach ($movements as $movement) {
-                $category = $this->drawerCategory($movement);
-                if ($category === null) {
-                    continue;
-                }
-                if (preg_match('/\(CT: ([^)]+)\)\s*$/u', (string) $movement->reason, $match) === 1 && $postedCashVoucherCodes->has(trim($match[1]))) {
-                    continue;
-                }
+        if ($fund === null || $fund === self::POS_CASH_FUND) {
+            foreach ($this->drawerMovements($from, $to) as $movement) {
                 $rows->push($this->entry(
                     'cash_movement:'.$movement->id,
                     (string) $movement->created_at,
                     self::POS_CASH_FUND,
                     (string) $movement->type,
                     (int) $movement->amount,
-                    $category,
+                    $movement->category,
                     (string) $movement->reason,
                     'cash_drawer',
                     'cash_movement:'.$movement->id
@@ -377,20 +390,37 @@ class CashbookLedgerService
         return $rows
             ->filter(fn (array $row): bool => ($from === null || $row['occurred_at'] >= $from->format('Y-m-d H:i:s'))
                 && ($to === null || $row['occurred_at'] <= $to->format('Y-m-d H:i:s')))
-            ->sortBy(fn (array $row): string => $row['occurred_at'].'|'.$row['key'])
             ->values();
     }
 
     /**
      * Số dư sổ theo quỹ (mã quỹ => số dư VND), tùy chọn tại một thời điểm.
+     * Cộng ngay trong CSDL, cùng nguồn và cùng quy tắc loại trùng với {@see self::entries()}.
      *
      * @return array<string, int>
      */
-    public function balances(?Carbon $asOf = null): array
+    public function balances(?Carbon $asOf = null, ?string $fund = null): array
     {
-        $balances = [];
-        foreach ($this->entries(null, $asOf) as $row) {
-            $balances[$row['fund']] = ($balances[$row['fund']] ?? 0) + $row['signed'];
+        $balances = DB::table('finance_cash_book')
+            ->when($asOf, fn (Builder $query) => $query->where('occurred_at', '<=', $asOf->format('Y-m-d H:i:s')))
+            ->when($fund, fn (Builder $query) => $query->where('fund', $fund))
+            ->groupBy('fund')
+            ->selectRaw("fund, sum(case when direction = 'in' then amount else -amount end) as total")
+            ->pluck('total', 'fund')->map(fn (mixed $total): int => (int) $total)->all();
+
+        if ($this->isPosFund($fund)) {
+            $received = $this->paymentQuery(null, $asOf, $fund)->groupBy('p.method')->selectRaw('p.method as method, sum(p.amount) as total')->get();
+            $refunded = $this->refundQuery(null, $asOf, $fund)->groupBy('r.method')->selectRaw('r.method as method, -sum(r.amount) as total')->get();
+            foreach ($received->concat($refunded) as $row) {
+                $posFund = $this->posFundOf($row->method);
+                $balances[$posFund] = ($balances[$posFund] ?? 0) + (int) $row->total;
+            }
+        }
+
+        if ($fund === null || $fund === self::POS_CASH_FUND) {
+            foreach ($this->drawerMovements(null, $asOf) as $movement) {
+                $balances[self::POS_CASH_FUND] = ($balances[self::POS_CASH_FUND] ?? 0) + ($movement->type === 'in' ? (int) $movement->amount : -(int) $movement->amount);
+            }
         }
 
         return $balances;
@@ -398,7 +428,7 @@ class CashbookLedgerService
 
     public function balance(string $fund, ?Carbon $asOf = null): int
     {
-        return (int) $this->entries(null, $asOf, $fund)->sum('signed');
+        return $this->balances($asOf, $fund)[$fund] ?? 0;
     }
 
     /**
@@ -421,8 +451,20 @@ class CashbookLedgerService
      */
     public function dailyFlow(Carbon $from, Carbon $to, ?string $fund = null): array
     {
-        $opening = (int) $this->entries(null, $from->copy()->subSecond(), $fund)->sum('signed');
-        $byDay = $this->entries($from, $to, $fund)->groupBy(fn (array $row): string => substr($row['occurred_at'], 0, 10));
+        $opening = array_sum($this->balances($from->copy()->subSecond(), $fund));
+
+        return $this->dailyFlowOf($this->flowEntries($from, $to, $fund), $from, $to, $opening);
+    }
+
+    /**
+     * Dòng tiền theo ngày của các bút toán đã đọc sẵn trong kỳ.
+     *
+     * @param  Collection<int, array<string, mixed>>  $entries
+     * @return array{days: list<array<string, int|string>>, totals: array<string, int>}
+     */
+    public function dailyFlowOf(Collection $entries, Carbon $from, Carbon $to, int $opening): array
+    {
+        $byDay = $entries->groupBy(fn (array $row): string => substr($row['occurred_at'], 0, 10));
 
         $days = [];
         $totals = ['in' => 0, 'out' => 0, 'internal_in' => 0, 'internal_out' => 0, 'opening_entries' => 0];
@@ -448,7 +490,17 @@ class CashbookLedgerService
      */
     public function monthlyFlow(Carbon $from, Carbon $to, ?string $fund = null): array
     {
-        $entries = $this->entries($from, $to, $fund);
+        return $this->monthlyFlowOf($this->flowEntries($from, $to, $fund));
+    }
+
+    /**
+     * Tổng hợp theo tháng, quỹ và danh mục của các bút toán đã đọc sẵn.
+     *
+     * @param  Collection<int, array<string, mixed>>  $entries
+     * @return array{months: list<array<string, int|string>>, by_fund: array<string, array{in: int, out: int}>, by_category: array<string, array{in: int, out: int}>}
+     */
+    public function monthlyFlowOf(Collection $entries): array
+    {
         $months = [];
         foreach ($entries->groupBy(fn (array $row): string => substr($row['occurred_at'], 0, 7)) as $month => $rows) {
             $flow = $this->flowTotals($rows);
@@ -501,6 +553,7 @@ class CashbookLedgerService
                     'message' => mb_substr('Số dư '.number_format((int) $account->balance, 0, ',', '.').' ₫ thấp hơn ngưỡng '
                         .number_format((int) $account->low_balance_threshold, 0, ',', '.').' ₫.', 0, 500),
                     'level' => 'warning',
+                    'event' => 'finance.alert',
                     'link' => '/mgmt/d09',
                     'created_at' => now(),
                     'updated_at' => now(),
@@ -580,6 +633,70 @@ class CashbookLedgerService
         }
 
         return $flow;
+    }
+
+    private function isPosFund(?string $fund): bool
+    {
+        return in_array($fund, [null, self::POS_CASH_FUND, self::POS_NONCASH_FUND], true);
+    }
+
+    /**
+     * Tiền mặt vào quỹ két, hình thức trả khác vào quỹ ngân hàng.
+     */
+    private function posFundOf(?string $method): string
+    {
+        return $method === 'cash' ? self::POS_CASH_FUND : self::POS_NONCASH_FUND;
+    }
+
+    /**
+     * Khoản khách đã trả, bỏ đơn demo.
+     */
+    private function paymentQuery(?Carbon $from, ?Carbon $to, ?string $fund): Builder
+    {
+        return $this->posQuery('payments', 'p', $from, $to, $fund)->where('p.status', 'succeeded');
+    }
+
+    /**
+     * Khoản đã hoàn cho khách, bỏ đơn demo.
+     */
+    private function refundQuery(?Carbon $from, ?Carbon $to, ?string $fund): Builder
+    {
+        return $this->posQuery('refunds', 'r', $from, $to, $fund)
+            ->where(fn (Builder $query) => $query->where('r.status', 'succeeded')->orWhereNull('r.status'));
+    }
+
+    private function posQuery(string $table, string $alias, ?Carbon $from, ?Carbon $to, ?string $fund): Builder
+    {
+        return DB::table("{$table} as {$alias}")
+            ->leftJoin('orders as o', 'o.id', '=', "{$alias}.order_id")
+            ->where(fn (Builder $query) => $query->whereNull('o.id')->orWhere('o.is_demo', false))
+            ->when($fund === self::POS_CASH_FUND, fn (Builder $query) => $query->where("{$alias}.method", 'cash'))
+            ->when($fund === self::POS_NONCASH_FUND, fn (Builder $query) => $query->where("{$alias}.method", '!=', 'cash'))
+            ->when($from, fn (Builder $query) => $query->where("{$alias}.created_at", '>=', $from->format('Y-m-d H:i:s')))
+            ->when($to, fn (Builder $query) => $query->where("{$alias}.created_at", '<=', $to->format('Y-m-d H:i:s')));
+    }
+
+    /**
+     * Thu chi khác tại két, đã gắn danh mục. Bỏ bàn giao nội bộ và khoản chi trùng phiếu D08 đã ghi sổ quỹ tiền mặt.
+     *
+     * @return Collection<int, object>
+     */
+    private function drawerMovements(?Carbon $from, ?Carbon $to): Collection
+    {
+        $postedCashVoucherCodes = DB::table('finance_vouchers')
+            ->where('status', 'posted')->where('fund', self::POS_CASH_FUND)->whereNotNull('voucher_code')
+            ->pluck('voucher_code')->map(fn ($code) => (string) $code)->flip();
+
+        return DB::table('cash_movements')
+            ->when($from, fn (Builder $query) => $query->where('created_at', '>=', $from->format('Y-m-d H:i:s')))
+            ->when($to, fn (Builder $query) => $query->where('created_at', '<=', $to->format('Y-m-d H:i:s')))
+            ->get(['id', 'type', 'amount', 'reason', 'created_at'])
+            ->each(function (object $movement): void {
+                $movement->category = $this->drawerCategory($movement);
+            })
+            ->reject(fn (object $movement): bool => $movement->category === null
+                || (preg_match('/\(CT: ([^)]+)\)\s*$/u', (string) $movement->reason, $match) === 1 && $postedCashVoucherCodes->has(trim($match[1]))))
+            ->values();
     }
 
     private function drawerCategory(object $movement): ?string

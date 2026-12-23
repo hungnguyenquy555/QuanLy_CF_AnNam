@@ -4,6 +4,7 @@ namespace Tests\Feature\D12;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class D12AccessAndReadOnlyTest extends TestCase
@@ -22,7 +23,7 @@ class D12AccessAndReadOnlyTest extends TestCase
             $user = $this->staff($role);
             $this->actingAs($user)->get('/mgmt/d12')->assertForbidden();
             $this->actingAs($user)->getJson('/mgmt/d12')->assertForbidden()
-                ->assertJsonPath('message', 'Dashboard tổng quan chỉ dành cho Chủ quán, Quản lý hoặc Kế toán.');
+                ->assertJsonPath('message', 'Trang Tổng quan chỉ dành cho Chủ quán, Quản lý hoặc Kế toán.');
             $this->actingAs($user)->getJson('/mgmt/d12/live')->assertForbidden();
         }
 
@@ -88,7 +89,7 @@ class D12AccessAndReadOnlyTest extends TestCase
 
         $response = $this->actingAs($owner)->get('/mgmt/d12');
         $response->assertOk()->assertSee('Chưa có dữ liệu')->assertSee('Chưa đủ dữ liệu')
-            ->assertSee('Cập nhật lúc')->assertSee('2026-11-15 15:00:00')->assertSee('Số liệu tạm tính');
+            ->assertSee('Cập nhật lúc')->assertSee('15/11/2026 15:00')->assertSee('Số liệu tạm tính');
         $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
 
         $live = $this->actingAs($owner)->getJson('/mgmt/d12/live')->assertOk();
@@ -132,7 +133,7 @@ class D12AccessAndReadOnlyTest extends TestCase
         $tables = ['orders', 'order_batches', 'order_items', 'payments', 'refunds', 'finance_vouchers', 'finance_cash_book',
             'stock_movements', 'stock_lots', 'ingredients', 'cash_shifts', 'cash_movements', 'business_debts', 'debt_payments',
             'audit_logs', 'settings', 'document_records', 'idempotency_keys', 'system_notifications', 'branches', 'table_sessions'];
-        $tables = array_values(array_filter($tables, fn (string $table): bool => \Illuminate\Support\Facades\Schema::hasTable($table)));
+        $tables = array_values(array_filter($tables, fn (string $table): bool => Schema::hasTable($table)));
         $before = [];
         foreach ($tables as $table) {
             $before[$table] = DB::table($table)->count();

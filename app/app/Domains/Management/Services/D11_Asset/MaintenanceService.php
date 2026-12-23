@@ -6,6 +6,7 @@ use App\Domains\Shared\AuditService;
 use App\Domains\Shared\IdempotencyService;
 use App\Domains\Shared\PaymentService;
 use App\Domains\Shared\RbacService;
+use App\Support\ShopSettings;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -36,8 +37,6 @@ final class MaintenanceService
         'cash' => 'Đã trả bằng tiền mặt',
         'bank' => 'Đã trả bằng chuyển khoản',
     ];
-
-    public const DEFAULT_WARNING_DAYS = 7;
 
     public const VOUCHER_CATEGORY = 'maintenance';
 
@@ -309,7 +308,7 @@ final class MaintenanceService
      */
     public function alerts(?int $warningDays = null, ?string $today = null): array
     {
-        $warningDays = $warningDays ?? self::DEFAULT_WARNING_DAYS;
+        $warningDays ??= ShopSettings::int('asset_maintenance_warning_days');
         $todayDate = CarbonImmutable::parse($today ?? CarbonImmutable::now()->toDateString());
         $limit = $todayDate->addDays($warningDays)->toDateString();
 

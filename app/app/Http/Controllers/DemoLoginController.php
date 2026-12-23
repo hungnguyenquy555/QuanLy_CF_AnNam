@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Support\StaffMenu;
 use App\Support\StaffRoles;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -45,6 +46,6 @@ class DemoLoginController extends Controller
         $request->session()->regenerate();
         $this->recordSignIn($request, $user->id, ['demo' => true]);
 
-        return redirect(StaffRoles::home($role));
+        return redirect(StaffMenu::home($user));
     }
 }

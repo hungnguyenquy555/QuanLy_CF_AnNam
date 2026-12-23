@@ -58,7 +58,7 @@ final class SalesReportService
             }
 
             $batchesByOrder = DB::table('order_batches')
-                ->whereIn('order_id', $orderIds)
+                ->whereIntegerInRaw('order_id', $orderIds)
                 ->where('status', 'confirmed')
                 ->orderBy('id')
                 ->get($batchCols)
@@ -80,7 +80,7 @@ final class SalesReportService
                 ->join('order_batches as b', 'b.id', '=', 'i.order_batch_id')
                 ->leftJoin('products as p', 'p.id', '=', 'i.product_id')
                 ->leftJoin('categories as c', 'c.id', '=', 'p.category_id')
-                ->whereIn('b.order_id', $orderIds)
+                ->whereIntegerInRaw('b.order_id', $orderIds)
                 ->where('b.status', 'confirmed')
                 ->where('i.status', '!=', 'cancelled')
                 ->orderBy('i.id')
@@ -167,7 +167,7 @@ final class SalesReportService
         $refundOrderIds = $refunds->pluck('order_id')->diff($orderIds)->unique()->values()->all();
         $refundBatches = $refundOrderIds !== []
             ? DB::table('order_batches')
-                ->whereIn('order_id', $refundOrderIds)
+                ->whereIntegerInRaw('order_id', $refundOrderIds)
                 ->where('status', 'confirmed')
                 ->orderBy('id')
                 ->get(['order_id', 'confirmed_by', 'source'])
@@ -217,7 +217,7 @@ final class SalesReportService
             $areaRows = DB::table('table_sessions as ts')
                 ->join('cafe_tables as ct', 'ct.id', '=', 'ts.cafe_table_id')
                 ->leftJoin('areas as a', 'a.id', '=', 'ct.area_id')
-                ->whereIn('ts.id', $sessionIds)
+                ->whereIntegerInRaw('ts.id', $sessionIds)
                 ->get(['ts.id as session_id', 'ct.area as table_area', 'a.name as area_name']);
             foreach ($areaRows as $row) {
                 $areaName = trim((string) ($row->area_name ?: $row->table_area ?: ''));
@@ -873,10 +873,11 @@ final class SalesReportService
     {
         $branchNames = $data['branches'];
         $groups = [];
+        $allowed = [];
 
         foreach ($data['orders'] as $order) {
             $bid = $order->resolved_branch_id;
-            if ($bid !== null && ! RbacService::canAccessBranch($bid, $user)) {
+            if ($bid !== null && ! ($allowed[$bid] ??= RbacService::canAccessBranch($bid, $user))) {
                 continue;
             }
             $key = $bid !== null ? (string) $bid : 'none';
@@ -899,7 +900,7 @@ final class SalesReportService
 
         foreach ($data['refunds'] as $refund) {
             $bid = $refund->resolved_branch_id;
-            if ($bid !== null && ! RbacService::canAccessBranch($bid, $user)) {
+            if ($bid !== null && ! ($allowed[$bid] ??= RbacService::canAccessBranch($bid, $user))) {
                 continue;
             }
             $key = $bid !== null ? (string) $bid : 'none';
@@ -951,7 +952,7 @@ final class SalesReportService
         }
 
         $refundedItemIds = DB::table('refunds')
-            ->whereIn('order_item_id', $lines->pluck('id'))
+            ->whereIntegerInRaw('order_item_id', $lines->pluck('id'))
             ->where(fn ($q) => $q->where('status', 'succeeded')->orWhereNull('status'))
             ->where('created_at', '<=', $to)
             ->distinct()

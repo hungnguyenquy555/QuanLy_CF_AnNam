@@ -1,11 +1,11 @@
 @extends('layouts.metis')
 @section('title', 'Công nợ nhà cung cấp · '.$shop['shop_name'])
-@section('topbar', 'Quản lý công nợ (D10)')
+@section('topbar', 'Quản lý công nợ')
 
 @section('content')
 <x-page-header
     title="Khoản phải trả nhà cung cấp"
-    subtitle="Hình thành tự động từ phiếu nhập kho đã post (C06), trừ phiếu trả hàng và các khoản đã thanh toán. Hạn trả lấy theo hạn của đơn mua hoặc điều khoản NCC."
+    subtitle="Hình thành tự động từ phiếu nhập kho đã post, trừ phiếu trả hàng và các khoản đã thanh toán. Hạn trả lấy theo hạn của đơn mua hoặc điều khoản NCC."
 />
 
 @include('admin.d10._nav')
@@ -33,7 +33,7 @@
                         <td class="text-end">{{ $money($row['balance']['net_purchased']) }}</td>
                         <td class="text-end">{{ $money($row['balance']['net_paid']) }}</td>
                         <td class="text-end fw-semibold">{{ $row['balance']['balance_formatted'] }}</td>
-                        <td>{{ $row['nearest_due_on'] ?? '—' }}</td>
+                        <td>{{ \App\Support\VnDate::show($row['nearest_due_on'] ?? null) }}</td>
                         <td class="text-end">{{ $money($row['overdue_amount']) }}</td>
                         <td class="pe-3">
                             @switch($row['alert_status'])

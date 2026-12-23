@@ -5,10 +5,11 @@
 @php
     $addFormFailed = $errors->any() && old('form') === 'add';
     $managingId = (int) old('managing');
-    $roleLabels = ['owner' => 'Chủ quán', 'cashier' => 'Quầy / thu ngân', 'barista' => 'Pha chế'];
-    $roleBadges = ['owner' => 'bg-primary-subtle text-primary-emphasis', 'cashier' => 'bg-info-subtle text-info-emphasis', 'barista' => 'bg-warning-subtle text-warning-emphasis'];
+    $roleLabels = \App\Support\StaffRoles::LABELS;
+    $assignableRoles = \App\Support\StaffRoles::assignable();
+    $roleBadges = ['owner' => 'bg-primary-subtle text-primary-emphasis', 'cashier' => 'bg-info-subtle text-info-emphasis', 'barista' => 'bg-warning-subtle text-warning-emphasis', 'manager' => 'bg-success-subtle text-success-emphasis'];
 @endphp
-<x-page-header title="Nhân viên" subtitle="Tài khoản đăng nhập của thu ngân và pha chế. Sửa tên, email, vai trò, mật khẩu; khóa tạm hoặc xóa khi nhân viên nghỉ việc.">
+<x-page-header title="Nhân viên" subtitle="Tài khoản đăng nhập của nhân viên. Mỗi vai trò chỉ thấy menu của việc mình. Khóa tạm hoặc xóa khi nhân viên nghỉ việc.">
     <button class="btn btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#add-user" aria-expanded="{{ $addFormFailed ? 'true' : 'false' }}" aria-controls="add-user"><i class="bi bi-person-plus me-1"></i> Thêm nhân viên</button>
 </x-page-header>
 
@@ -20,7 +21,7 @@
                 <div class="col-md-3"><label class="form-label" for="user-name">Họ tên</label><input class="form-control" id="user-name" name="name" value="{{ old('name') }}" required></div>
                 <div class="col-md-3"><label class="form-label" for="user-email">Email</label><input class="form-control" id="user-email" name="email" type="email" value="{{ old('email') }}" required></div>
                 <div class="col-md-2"><label class="form-label" for="user-password">Mật khẩu ban đầu</label><input class="form-control" id="user-password" name="password" type="password" minlength="12" autocomplete="new-password" required></div>
-                <div class="col-md-2"><label class="form-label" for="user-role">Vai trò</label><select class="form-select" id="user-role" name="role"><option value="cashier" @selected(old('role') === 'cashier')>Quầy / thu ngân</option><option value="barista" @selected(old('role') === 'barista')>Pha chế</option></select></div>
+                <div class="col-md-2"><label class="form-label" for="user-role">Vai trò</label><select class="form-select" id="user-role" name="role">@foreach($assignableRoles as $code => $label)<option value="{{ $code }}" @selected(old('role', 'cashier') === $code)>{{ $label }}</option>@endforeach</select></div>
                 <div class="col-md-2 d-grid"><button class="btn btn-primary">Tạo tài khoản</button></div>
             </form>
             <div class="form-text">Mật khẩu ít nhất 12 ký tự. Nhắc nhân viên đổi mật khẩu sau lần đăng nhập đầu tiên.</div>
@@ -29,8 +30,8 @@
 </div>
 
 <div class="stat-strip">
-    @foreach(['owner', 'cashier', 'barista'] as $role)
-        <div class="stat"><span class="stat-label">{{ $roleLabels[$role] }}</span><span class="stat-value">{{ $users->where('role', $role)->count() }}</span><span class="stat-note">{{ $users->where('role', $role)->where('active', false)->count() }} tài khoản đã khóa</span></div>
+    @foreach($users->pluck('role')->unique() as $role)
+        <div class="stat"><span class="stat-label">{{ $roleLabels[$role] ?? $role }}</span><span class="stat-value">{{ $users->where('role', $role)->count() }}</span><span class="stat-note">{{ $users->where('role', $role)->where('active', false)->count() }} tài khoản đã khóa</span></div>
     @endforeach
 </div>
 <div class="card">
@@ -57,7 +58,7 @@
                             </div>
                         </div>
                     </td>
-                    <td><span class="badge {{ $roleBadges[$staffMember->role] ?? 'bg-secondary-subtle text-secondary-emphasis' }}">{{ $roleLabels[$staffMember->role] ?? $staffMember->role }}</span></td>
+                    <td><span class="badge {{ $roleBadges[$staffMember->role] ?? 'bg-secondary-subtle text-secondary-emphasis' }}">{{ $roleLabels[$staffMember->role] ?? $staffMember->role }}</span>@if($extraRoles->has($staffMember->id))<div class="small text-muted mt-1">Kiêm: {{ $extraRoles[$staffMember->id] }}</div>@endif</td>
                     <td>
                         @if($staffMember->active)
                             <span class="badge bg-success-subtle text-success-emphasis">Đang hoạt động</span>
@@ -122,8 +123,7 @@
                                     <label class="form-label small fw-semibold" for="role-{{ $staffMember->id }}">Vai trò</label>
                                     <div class="input-group input-group-sm">
                                         <select class="form-select" id="role-{{ $staffMember->id }}" name="role">
-                                            <option value="cashier" @selected($staffMember->role === 'cashier')>Quầy / thu ngân</option>
-                                            <option value="barista" @selected($staffMember->role === 'barista')>Pha chế</option>
+                                            @foreach($assignableRoles as $code => $label)<option value="{{ $code }}" @selected($staffMember->role === $code)>{{ $label }}</option>@endforeach
                                         </select>
                                         <button class="btn btn-outline-primary">Lưu</button>
                                     </div>

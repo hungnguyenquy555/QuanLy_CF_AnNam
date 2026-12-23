@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Công nợ nhà cung cấp · '.$shop['shop_name'])
-@section('topbar', 'Công nợ & thời hạn thanh toán (C05.09, C05.13)')
+@section('topbar', 'Công nợ & thời hạn thanh toán')
 @section('content')
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <div>
@@ -92,7 +92,7 @@
 @endif
 
 <div class="card mb-4">
-    <div class="card-header"><h2 class="h6 mb-0">Chi tiết kỳ hạn theo phiếu nhập (tính đến {{ $schedule['today'] }})</h2></div>
+    <div class="card-header"><h2 class="h6 mb-0">Chi tiết kỳ hạn theo phiếu nhập (tính đến {{ \App\Support\VnDate::show($schedule['today']) }})</h2></div>
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
             <thead>
@@ -111,8 +111,8 @@
                     <tr>
                         <td>#{{ $item['stock_document_id'] }}</td>
                         <td><a href="{{ route('c05.show', $item['supplier_id']) }}" class="text-decoration-none">{{ $item['supplier_code'] }} · {{ $item['supplier_name'] }}</a></td>
-                        <td>{{ $item['posted_at'] }}</td>
-                        <td>{{ $item['due_on'] }}</td>
+                        <td>{{ \App\Support\VnDate::show($item['posted_at']) }}</td>
+                        <td>{{ \App\Support\VnDate::show($item['due_on']) }}</td>
                         <td class="text-end">{{ \App\Domains\Shared\MoneyService::formatVnd((int) $item['total_cost']) }}</td>
                         <td class="text-end fw-semibold">{{ \App\Domains\Shared\MoneyService::formatVnd((int) $item['remaining']) }}</td>
                         <td>
@@ -153,7 +153,7 @@
             <tbody>
                 @forelse($payments as $p)
                     <tr>
-                        <td>{{ $p->created_at }}</td>
+                        <td>{{ \App\Support\VnDate::show($p->created_at) }}</td>
                         <td>{{ $p->supplier_code }} · {{ $p->supplier_name }}</td>
                         <td>{{ $p->direction === 'out' ? 'Thanh toán nợ' : 'Nhận hoàn tiền' }}</td>
                         <td>{{ $p->method === 'cash' ? 'Tiền mặt' : 'Chuyển khoản' }}</td>

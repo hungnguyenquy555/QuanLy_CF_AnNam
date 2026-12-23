@@ -1,6 +1,6 @@
 @extends('layouts.metis')
-@section('title', 'Quản lý Combo · '.$shop['shop_name'])
-@section('topbar', 'Quản lý Combo')
+@section('title', 'Combo · '.$shop['shop_name'])
+@section('topbar', 'Combo')
 
 @section('content')
 @php
@@ -9,8 +9,8 @@
 @endphp
 
 <x-page-header
-    title="Quản lý Combo (D04)"
-    subtitle="Thiết lập gói combo cố định, nhóm món tự chọn, phân bổ giá và điều kiện bán theo kênh & tồn kho."
+    title="Combo"
+    subtitle="Khai báo các món gộp giá: gồm món nào, giá bao nhiêu, bán ở kênh nào và trong thời gian nào."
 >
     <a class="btn btn-outline-secondary" href="{{ route('d04.stats') }}">
         <i class="bi bi-bar-chart-line me-1"></i> Thống kê combo
@@ -21,6 +21,10 @@
         </a>
     @endif
 </x-page-header>
+
+<div class="alert alert-info" role="note">
+    <strong>Combo chưa chọn được khi bán.</strong> Màn bán hàng, mã QR và web chưa có chỗ chọn combo. Muốn bán ngay, hãy tạo một món mới trong Thực đơn với giá combo và công thức gồm đủ nguyên liệu của các món.
+</div>
 
 <div class="row g-3 mb-4">
     <div class="col-6 col-xl-3">

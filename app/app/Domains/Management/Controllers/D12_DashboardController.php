@@ -90,7 +90,7 @@ class D12_DashboardController extends DomainController
         abort_unless(
             $user && (! isset($user->active) || $user->active) && DashboardService::canView($user),
             403,
-            'Dashboard tổng quan chỉ dành cho Chủ quán, Quản lý hoặc Kế toán.'
+            'Trang Tổng quan chỉ dành cho Chủ quán, Quản lý hoặc Kế toán.'
         );
 
         return $user;

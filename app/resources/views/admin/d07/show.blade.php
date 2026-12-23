@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Bảng lương kỳ '.$run->period.' · '.$shop['shop_name'])
-@section('topbar', 'Chi tiết bảng lương kỳ '.$run->period.' (D07)')
+@section('topbar', 'Chi tiết bảng lương kỳ '.$run->period.'')
 @section('content')
 @php
     $statusBadges = [
@@ -61,7 +61,7 @@
         <span class="stat-value">
             <span class="badge {{ $statusBadges[$run->status] ?? '' }}">{{ $statuses[$run->status] ?? $run->status }}</span>
         </span>
-        <span class="stat-note">@if($run->locked_at)Chốt lúc {{ $run->locked_at }}@elseif($run->approved_at)Duyệt lúc {{ $run->approved_at }}@else Đang mở bản nháp @endif</span>
+        <span class="stat-note">@if($run->locked_at)Chốt lúc {{ \App\Support\VnDate::show($run->locked_at) }}@elseif($run->approved_at)Duyệt lúc {{ \App\Support\VnDate::show($run->approved_at) }}@else Đang mở bản nháp @endif</span>
     </div>
     <div class="stat">
         <span class="stat-label">Tổng thu nhập gộp</span>
@@ -176,7 +176,7 @@
                 <tbody>
                     @foreach($run->payments as $pm)
                         <tr>
-                            <td class="ps-3 font-monospace">{{ $pm->paid_at }}</td>
+                            <td class="ps-3 font-monospace">{{ \App\Support\VnDate::show($pm->paid_at) }}</td>
                             <td>{{ $pm->display_name }}</td>
                             <td>{{ $paymentMethods[$pm->method] ?? $pm->method }}</td>
                             <td class="text-end fw-semibold">{{ \App\Domains\Shared\MoneyService::formatVnd($pm->amount) }}</td>

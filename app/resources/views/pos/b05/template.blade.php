@@ -1,13 +1,12 @@
 @extends('layouts.metis')
 @section('title', 'Mẫu phiếu tính tiền · '.$shop['shop_name'])
-@section('topbar', 'Mẫu phiếu tính tiền (B05)')
+@section('topbar', 'Mẫu phiếu tính tiền')
 
 @section('content')
 <x-page-header title="Mẫu phiếu tính tiền" subtitle="Thay đổi chỉ áp dụng cho phiếu phát hành sau này; phiếu đã phát hành giữ nguyên." :back="['url' => route('b05.index'), 'label' => 'Danh sách']">
 </x-page-header>
 
 @if(session('status'))<div class="alert alert-success">{{ session('status') }}</div>@endif
-@if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
 
 <div class="row g-3">
     <div class="col-lg-7">

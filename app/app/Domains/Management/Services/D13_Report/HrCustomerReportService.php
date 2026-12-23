@@ -49,7 +49,7 @@ final class HrCustomerReportService
 
         $batchConfirmedBy = $orderQuery->isNotEmpty()
             ? DB::table('order_batches')
-                ->whereIn('order_id', $orderQuery->pluck('id'))
+                ->whereIntegerInRaw('order_id', $orderQuery->pluck('id'))
                 ->where('status', 'confirmed')
                 ->orderBy('id')
                 ->get(['order_id', 'confirmed_by'])
@@ -392,13 +392,13 @@ final class HrCustomerReportService
         $firstOrders = DB::table('orders')
             ->where('is_demo', false)
             ->where('status', 'completed')
-            ->whereIn('customer_id', $customerIds)
+            ->whereIntegerInRaw('customer_id', $customerIds)
             ->selectRaw('customer_id, MIN(completed_at) as first_completed_at')
             ->groupBy('customer_id')
             ->pluck('first_completed_at', 'customer_id');
 
         $customerInfo = DB::table('customers')
-            ->whereIn('id', $customerIds)
+            ->whereIntegerInRaw('id', $customerIds)
             ->get(['id', 'name', 'phone', 'created_at'])
             ->keyBy('id');
 

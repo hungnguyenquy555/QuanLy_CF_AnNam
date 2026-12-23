@@ -40,9 +40,9 @@
             <div style="font-weight:700;text-transform:uppercase;font-size:12px;color:#6b7280">{{ $shop['shop_name'] ?? 'An Nam Cafe' }}</div>
             <h1 class="print-title">{{ $report['section_title'] ?? 'Báo cáo' }}</h1>
             <div class="print-meta">
-                <div>Kỳ báo cáo: <strong>{{ $meta['from'] }}</strong> đến <strong>{{ $meta['to'] }}</strong> (Múi giờ: {{ $meta['timezone'] }})</div>
+                <div>Kỳ báo cáo: <strong>{{ \App\Support\VnDate::show($meta['from']) }}</strong> đến <strong>{{ \App\Support\VnDate::show($meta['to']) }}</strong> (Múi giờ: {{ $meta['timezone'] }})</div>
                 <div>Cơ sở: <strong>{{ $meta['filters']['branch_name'] }}</strong> · Kênh: {{ $meta['filters']['channel_label'] }} · Nguồn: {{ $meta['filters']['source_label'] }}</div>
-                <div>Nguồn dữ liệu: {{ implode(', ', $meta['sources'] ?: ['—']) }} · Xuất lúc: {{ $meta['generated_at'] }}</div>
+                <div>Xuất lúc: {{ \App\Support\VnDate::show($meta['generated_at']) }}</div>
             </div>
         </div>
         <div>

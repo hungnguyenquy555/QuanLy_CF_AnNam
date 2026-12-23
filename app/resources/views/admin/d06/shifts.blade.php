@@ -1,9 +1,9 @@
 @extends('layouts.metis')
 @section('title', 'Mẫu ca làm việc · '.$shop['shop_name'])
-@section('topbar', 'Quản lý mẫu ca làm việc (D06)')
+@section('topbar', 'Quản lý mẫu ca làm việc')
 @section('content')
 <x-page-header
-    title="Quản lý mẫu ca làm việc (D06.01–D06.02)"
+    title="Quản lý mẫu ca làm việc"
     subtitle="Thiết lập giờ bắt đầu, giờ kết thúc, ca qua ngày và thời gian nghỉ giữa ca. Tách biệt hoàn toàn với ca két tiền POS."
     :back="['url' => route('d06.index'), 'label' => 'Về lịch làm việc']"
 />

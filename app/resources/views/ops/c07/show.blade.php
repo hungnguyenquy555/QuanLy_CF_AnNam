@@ -247,8 +247,8 @@
                     <ul class="list-group list-group-flush small">
                         @foreach($rescheduleHistory as $item)
                             <li class="list-group-item px-0">
-                                <div>Từ <strong>{{ $item['reserved_at'] ?? '' }}</strong> sang <strong>{{ $item['to_reserved_at'] ?? '' }}</strong></div>
-                                <div class="text-muted">Lý do: {{ $item['reason'] ?? '—' }} · {{ $item['changed_at'] ?? '' }}</div>
+                                <div>Từ <strong>{{ \App\Support\VnDate::show($item['reserved_at'] ?? null, '') }}</strong> sang <strong>{{ \App\Support\VnDate::show($item['to_reserved_at'] ?? null, '') }}</strong></div>
+                                <div class="text-muted">Lý do: {{ $item['reason'] ?? '—' }} · {{ \App\Support\VnDate::show($item['changed_at'] ?? null, '') }}</div>
                             </li>
                         @endforeach
                     </ul>

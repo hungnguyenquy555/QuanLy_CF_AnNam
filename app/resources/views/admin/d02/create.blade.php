@@ -1,5 +1,5 @@
 @extends('layouts.metis')
-@section('title', 'Thêm sản phẩm mới (D02) · '.$shop['shop_name'])
+@section('title', 'Thêm sản phẩm mới · '.$shop['shop_name'])
 @section('topbar', 'Thêm sản phẩm mới')
 @section('content')
 <x-page-header title="Thêm sản phẩm mới" subtitle="Tạo sản phẩm mới với mã SKU, danh mục, giá bán VND và trạng thái nháp hoặc xuất bản." :back="['url' => route('d02.index'), 'label' => 'Danh sách sản phẩm']" />
@@ -59,7 +59,7 @@
                     <textarea class="form-control" id="description" name="description" rows="3" maxlength="5000">{{ old('description') }}</textarea>
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label" for="ingredients">Thành phần công khai (tách biệt công thức BOM)</label>
+                    <label class="form-label" for="ingredients">Thành phần công khai (khách nhìn thấy, không phải công thức pha)</label>
                     <textarea class="form-control" id="ingredients" name="ingredients" rows="2" maxlength="500">{{ old('ingredients') }}</textarea>
                 </div>
                 <div class="col-md-6">

@@ -1,11 +1,11 @@
 @extends('layouts.metis')
 @section('title', 'Thống kê sử dụng bàn · '.$shop['shop_name'])
-@section('topbar', 'Thống kê tỷ lệ sử dụng bàn (C07.13)')
+@section('topbar', 'Thống kê tỷ lệ sử dụng bàn')
 
 @section('content')
 <x-page-header
     title="Thống kê tỷ lệ sử dụng bàn"
-    subtitle="Tính trên dữ liệu thực tế từ phiên phục vụ tại bàn (table_sessions) và cấu hình giờ mở cửa."
+    subtitle="Tính từ các lượt khách ngồi bàn thật và giờ mở cửa của quán."
     :back="['url' => route('c07.index'), 'label' => 'Quay lại lịch đặt bàn']"
 />
 

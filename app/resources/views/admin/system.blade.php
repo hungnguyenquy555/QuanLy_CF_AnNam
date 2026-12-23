@@ -46,13 +46,11 @@
     </div>
 
     <div class="tab-pane fade" id="thong-bao">
-        <div class="row g-3"><div class="col-lg-5"><div class="card"><div class="card-header"><h2 class="h6 mb-0">Tạo thông báo</h2></div><div class="card-body"><form method="post" action="{{ route('admin.system.notifications') }}">@csrf
-            <div class="mb-2"><input class="form-control" name="title" maxlength="160" placeholder="Tiêu đề" required></div>
-            <div class="mb-2"><textarea class="form-control" name="message" maxlength="500" rows="3" placeholder="Nội dung" required></textarea></div>
-            <div class="mb-2"><select class="form-select" name="level"><option value="info">Thông tin</option><option value="warning">Cảnh báo</option><option value="danger">Quan trọng</option><option value="success">Thành công</option></select></div>
-            <div class="mb-3"><input class="form-control" name="link" maxlength="255" placeholder="Liên kết tùy chọn"></div>
-            <button class="btn btn-primary w-100">Gửi thông báo chung</button>
-        </form></div></div></div><div class="col-lg-7"><div class="card"><div class="card-header"><h2 class="h6 mb-0">Thông báo gần đây</h2></div><div class="table-responsive"><table class="table align-middle mb-0"><tbody>@foreach($notifications as $notification)<tr><td class="ps-3"><strong>{{ $notification->title }}</strong><div class="small">{{ $notification->message }}</div></td><td>{{ $notification->read_at ? 'Đã đọc' : 'Chưa đọc' }}</td></tr>@endforeach</tbody></table></div></div></div></div>
+        <p class="d-flex flex-wrap align-items-center gap-2">
+            <a class="btn btn-outline-primary" href="{{ route('f03.settings') }}"><i class="bi bi-sliders me-1"></i>Chọn ai nhận thông báo gì</a>
+            <a class="btn btn-outline-secondary" href="{{ route('f03.index') }}"><i class="bi bi-bell me-1"></i>Thông báo của bạn</a>
+        </p>
+        @include('system.f03._messages')
     </div>
 
     <div class="tab-pane fade" id="tich-hop">

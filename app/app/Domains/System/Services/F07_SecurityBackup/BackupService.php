@@ -115,7 +115,7 @@ class BackupService
             foreach (User::where('role', 'owner')->where('active', true)->pluck('id') as $ownerId) {
                 DB::table('system_notifications')->insert([
                     'user_id' => $ownerId, 'title' => self::ALERT_TITLE, 'message' => mb_substr($message, 0, 500),
-                    'level' => 'danger', 'link' => '/admin/system#tab=sao-luu', 'read_at' => null, 'created_at' => now(), 'updated_at' => now(),
+                    'level' => 'danger', 'event' => 'system.error', 'link' => '/admin/system#tab=sao-luu', 'read_at' => null, 'created_at' => now(), 'updated_at' => now(),
                 ]);
             }
         } catch (Throwable $exception) {

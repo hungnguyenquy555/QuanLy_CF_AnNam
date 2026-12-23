@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Ca bán & két tiền · '.$shop['shop_name'])
-@section('topbar', 'Ca bán & két tiền (B06)')
+@section('topbar', 'Ca bán & két tiền')
 
 @php($money = fn ($v) => number_format((int) $v, 0, ',', '.').' ₫')
 
@@ -8,9 +8,6 @@
 <x-page-header title="Ca bán & két tiền" subtitle="Mở ca, thu chi trong ca, bàn giao và chốt ca">
     <a class="btn btn-sm btn-outline-secondary" href="{{ route('b06.history') }}">Lịch sử ca</a>
 </x-page-header>
-
-@if(session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
-@if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
 
 @if($overdue->isNotEmpty())
 <div class="alert alert-warning">
@@ -59,7 +56,7 @@
         <div class="col-lg-7">
             <div class="card mb-3">
                 <div class="card-header d-flex justify-content-between">
-                    <span>{{ $shift->register_name }} · mở lúc {{ $shift->opened_at }}</span>
+                    <span>{{ $shift->register_name }} · mở lúc {{ \App\Support\VnDate::show($shift->opened_at) }}</span>
                     <span class="text-muted small">Đang giữ két: {{ $holderName }}</span>
                 </div>
                 <div class="card-body">
@@ -81,7 +78,7 @@
                 <div class="card-header">Phiếu thu / chi trong ca</div>
                 <ul class="list-group list-group-flush">
                     @forelse($movements as $movement)
-                        <li class="list-group-item small">{{ $movement->created_at }} · {{ $movement->type === 'in' ? '+' : '−' }}{{ $money($movement->amount) }} · {{ $movement->reason }} · {{ $movement->user_name }}</li>
+                        <li class="list-group-item small">{{ \App\Support\VnDate::show($movement->created_at) }} · {{ $movement->type === 'in' ? '+' : '−' }}{{ $money($movement->amount) }} · {{ $movement->reason }} · {{ $movement->user_name }}</li>
                     @empty
                         <li class="list-group-item small text-muted">Chưa có dữ liệu</li>
                     @endforelse

@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Hóa đơn & phiếu in · '.$shop['shop_name'])
-@section('topbar', 'Quản lý hóa đơn & phiếu in (B05)')
+@section('topbar', 'Quản lý hóa đơn & phiếu in')
 
 @section('content')
 <x-page-header title="Hóa đơn & phiếu in" subtitle="Phiếu tính tiền của quán khác hóa đơn điện tử pháp lý. In lại không tạo đơn hay doanh thu mới.">
@@ -26,7 +26,7 @@
             <div class="col-md-3 d-flex gap-2">
                 <button class="btn btn-sm btn-primary" type="submit">Tra cứu</button>
                 <a class="btn btn-sm btn-outline-secondary" href="{{ route('b05.export', $filters) }}">Xuất CSV</a>
-                <a class="btn btn-sm btn-outline-secondary" href="{{ route('b05.template') }}">Mẫu phiếu</a>
+                @if($canEditTemplate)<a class="btn btn-sm btn-outline-secondary" href="{{ route('b05.template') }}">Mẫu phiếu</a>@endif
             </div>
         </form>
     </div>
@@ -54,7 +54,7 @@
                 <tr>
                     <td>{{ $invoice->invoice_code }}</td>
                     <td>{{ $invoice->order_code ?: '#'.$invoice->order_id }}</td>
-                    <td>{{ $invoice->issued_at }}</td>
+                    <td>{{ \App\Support\VnDate::show($invoice->issued_at) }}</td>
                     <td>{{ $invoice->status === 'issued' ? 'Đang hiệu lực' : 'Đã thay thế' }}</td>
                     <td>{{ $invoice->einvoice_status ?: '—' }}</td>
                     <td><a href="{{ route('b05.show', $invoice->id) }}">Chi tiết</a></td>

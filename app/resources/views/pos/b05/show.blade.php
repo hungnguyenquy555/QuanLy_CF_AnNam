@@ -1,13 +1,12 @@
 @extends('layouts.metis')
 @section('title', 'Phiếu '.$invoice->invoice_code.' · '.$shop['shop_name'])
-@section('topbar', 'Chi tiết phiếu (B05)')
+@section('topbar', 'Chi tiết phiếu')
 
 @section('content')
-<x-page-header title="Phiếu {{ $invoice->invoice_code }}" subtitle="Snapshot bất biến của đơn #{{ $invoice->order_id }}" :back="['url' => route('b05.index'), 'label' => 'Danh sách']">
+<x-page-header title="Phiếu {{ $invoice->invoice_code }}" subtitle="Bản đã chốt của đơn #{{ $invoice->order_id }}, không sửa được" :back="['url' => route('b05.index'), 'label' => 'Danh sách']">
 </x-page-header>
 
 @if(session('status'))<div class="alert alert-success">{{ session('status') }}</div>@endif
-@if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
 
 <div class="row g-3">
     <div class="col-lg-7">
@@ -16,7 +15,7 @@
             <p class="mb-1">Trạng thái: <strong>{{ $invoice->status === 'issued' ? 'Đang hiệu lực' : 'Đã thay thế' }}</strong></p>
             <p class="mb-1">Tổng thanh toán: <strong>{{ number_format((int) ($payload['summary']['payable'] ?? 0), 0, ',', '.') }} ₫</strong></p>
             <p class="mb-1">Hóa đơn điện tử: <strong>{{ $invoice->einvoice_status ?: 'Chưa gửi' }}</strong>@if($invoice->einvoice_ref) · Mã tham chiếu {{ $invoice->einvoice_ref }}@endif</p>
-            <p class="mb-1">Email: {{ $invoice->emailed_to ? $invoice->emailed_to.' ('.$invoice->emailed_at.')' : 'Chưa gửi' }}</p>
+            <p class="mb-1">Email: {{ $invoice->emailed_to ? $invoice->emailed_to.' ('.\App\Support\VnDate::show($invoice->emailed_at).')' : 'Chưa gửi' }}</p>
             <p class="mb-0 small text-muted">Phiếu POS không phải hóa đơn điện tử pháp lý.</p>
             <a class="btn btn-sm btn-outline-primary mt-2" target="_blank" href="{{ route('b05.receipt', $invoice->id) }}">Xem / In / Lưu PDF</a>
         </div></div>

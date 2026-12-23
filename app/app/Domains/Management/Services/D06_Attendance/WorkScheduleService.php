@@ -2,6 +2,7 @@
 
 namespace App\Domains\Management\Services\D06_Attendance;
 
+use App\Domains\Management\Services\D13_Report\ReportScope;
 use App\Domains\Shared\AuditService;
 use App\Domains\Shared\DocumentSequenceService;
 use App\Domains\Shared\IdempotencyService;
@@ -665,6 +666,7 @@ class WorkScheduleService
                         'shift_name' => $src->shift_name,
                         'reason' => $reason,
                     ];
+
                     continue;
                 }
 
@@ -680,6 +682,7 @@ class WorkScheduleService
                         'shift_name' => $src->shift_name,
                         'reason' => $reason,
                     ];
+
                     continue;
                 }
 
@@ -695,6 +698,7 @@ class WorkScheduleService
                         'shift_name' => $src->shift_name,
                         'reason' => $conflictMessage,
                     ];
+
                     continue;
                 }
 
@@ -1207,7 +1211,7 @@ class WorkScheduleService
             });
         }
         if (! empty($filters['branch_id'])) {
-            $query->where('u.branch_id', (int) $filters['branch_id']);
+            ReportScope::applyBranchScope($query, (int) $filters['branch_id'], 'u.branch_id');
         }
         if (! empty($filters['status'])) {
             $query->where('lr.status', (string) $filters['status']);

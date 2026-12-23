@@ -1,13 +1,13 @@
 @extends('layouts.metis')
 @section('title', 'Tổng hợp thu chi · '.$shop['shop_name'])
-@section('topbar', 'Tổng hợp thu chi & Đối soát (D08)')
+@section('topbar', 'Tổng hợp thu chi & Đối soát')
 
 @section('content')
 @php $vnd = fn (int $amount): string => \App\Domains\Shared\MoneyService::formatVnd($amount); @endphp
 
 <x-page-header
-    title="Báo cáo tổng hợp thu chi & Đối soát (D08.23)"
-    subtitle="Chỉ tổng hợp chứng từ đã ghi sổ (posted), tách biệt rõ Dòng tiền (Cash Flow) và Kết quả kinh doanh (P&L)."
+    title="Báo cáo tổng hợp thu chi & Đối soát"
+    subtitle="Chỉ tính phiếu đã ghi sổ; tách riêng tiền thực thu thực chi và lãi lỗ."
     :back="['url' => route('d08.index'), 'label' => 'Về tổng quan D08']"
 >
     <a class="btn btn-primary" href="{{ route('d08.summary.export', array_filter($summary['filters'])) }}">
@@ -46,14 +46,14 @@
     <div class="card">
         <div class="card-body text-center text-muted py-5">
             <strong>Chưa có dữ liệu</strong>
-            <div class="small mt-1">Chưa có giao dịch đã ghi sổ trong kỳ {{ $summary['filters']['from_date'] }} – {{ $summary['filters']['to_date'] }}.</div>
+            <div class="small mt-1">Chưa có giao dịch đã ghi sổ trong kỳ {{ \App\Support\VnDate::show($summary['filters']['from_date']) }} – {{ \App\Support\VnDate::show($summary['filters']['to_date']) }}.</div>
         </div>
     </div>
 @else
     <div class="row g-3 mb-4">
         <div class="col-lg-6">
             <div class="card h-100">
-                <div class="card-header"><h2 class="h6 mb-0">1. Báo cáo Dòng tiền (Cash Flow)</h2></div>
+                <div class="card-header"><h2 class="h6 mb-0">1. Dòng tiền thu, chi</h2></div>
                 <div class="table-responsive">
                     <table class="table table-sm align-middle mb-0">
                         <tbody>
@@ -78,7 +78,7 @@
 
         <div class="col-lg-6">
             <div class="card h-100">
-                <div class="card-header"><h2 class="h6 mb-0">2. Kết quả kinh doanh ước tính (P&L — Không cộng trùng)</h2></div>
+                <div class="card-header"><h2 class="h6 mb-0">2. Lãi lỗ ước tính</h2></div>
                 <div class="table-responsive">
                     <table class="table table-sm align-middle mb-0">
                         <tbody>
@@ -122,7 +122,7 @@
                     @forelse($summary['posted_vouchers'] as $v)
                         <tr>
                             <td class="ps-3 font-monospace">{{ $v->voucher_code }}</td>
-                            <td>{{ $v->occurred_date }}</td>
+                            <td>{{ \App\Support\VnDate::show($v->occurred_date) }}</td>
                             <td>{{ $v->category_name }} <small class="text-muted">({{ $v->nature_label }})</small></td>
                             <td>{{ $v->fund_label }}</td>
                             <td class="text-end pe-3 {{ $v->direction === 'in' ? 'text-success' : 'text-danger' }}">

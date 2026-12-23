@@ -1,11 +1,11 @@
 @extends('layouts.metis')
 @section('title', 'Mã QR thành viên · '.$shop['shop_name'])
-@section('topbar', 'Thành viên & tích điểm (E02)')
+@section('topbar', 'Thành viên & tích điểm')
 
 @section('content')
 <x-page-header
     title="Thẻ thành viên điện tử"
-    subtitle="Mã QR chỉ chứa token mã hóa có hạn dùng, không chứa tên, số điện thoại hay email."
+    subtitle="Mã QR có hạn dùng và không chứa tên, số điện thoại hay email của khách."
     :back="['url' => route('e02.members.show', $card['customer_id']), 'label' => 'Về lịch sử điểm']"
 />
 

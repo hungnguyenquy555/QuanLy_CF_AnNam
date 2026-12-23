@@ -6,7 +6,7 @@
     use App\Domains\Shared\MoneyService;
 @endphp
 
-<x-page-header title="Công nợ & thanh toán nhà cung cấp (C06.11, C06.12, C06.14)"
+<x-page-header title="Công nợ & thanh toán nhà cung cấp"
                subtitle="Chỉ chủ quán và kế toán được xem công nợ, ghi nhận thanh toán hoặc nhận hoàn tiền từ nhà cung cấp.">
     <a class="btn btn-outline-secondary" href="{{ route('c06.index') }}">Về đơn mua hàng</a>
 </x-page-header>

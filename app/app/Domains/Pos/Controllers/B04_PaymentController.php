@@ -24,8 +24,7 @@ final class B04_PaymentController extends DomainController
     public function __construct(
         private readonly PaymentCollectionService $collector,
         private readonly OrderAdjustmentService $adjustments
-    ) {
-    }
+    ) {}
 
     /**
      * B04.22 — Màn thanh toán của đơn: số dư, lịch sử payment/refund, người xử lý.
@@ -50,7 +49,11 @@ final class B04_PaymentController extends DomainController
             return response()->json($data);
         }
 
+        $tableName = DB::table('table_sessions as s')->join('cafe_tables as t', 't.id', '=', 's.cafe_table_id')
+            ->where('s.id', $order->table_session_id)->value('t.name');
+
         return view('pos.b04.show', $data + [
+            'place' => OrderLedger::label($order, $tableName),
             'methodLabels' => PaymentCollectionService::METHOD_LABELS,
             'statusLabels' => PaymentCollectionService::STATUS_LABELS,
             'canPay' => RbacService::allowed('orders.pay'),

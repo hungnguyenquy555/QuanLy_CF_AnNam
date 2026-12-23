@@ -65,9 +65,9 @@ final class LoyaltyRules
     {
         return [
             'earn_vnd_per_point' => Loyalty::POINTS_PER_VND,
-            'earn_base' => 'Tiền khách thực trả (net_paid) + tiền cọc đặt bàn đã cấn trừ, khi đơn hoàn tất',
+            'earn_base' => 'tính trên tiền khách thực trả, gồm cả tiền cọc đặt bàn đã trừ vào đơn, khi đơn hoàn tất',
             'earn_rounding' => 'Làm tròn xuống (phần lẻ dưới '.Loyalty::POINTS_PER_VND.'đ không tính điểm)',
-            'excluded_items' => 'Chưa hỗ trợ món loại trừ (chờ contract)',
+            'excluded_items' => 'chưa có, mọi món đều được tính điểm',
             'point_value_vnd' => self::POINT_VALUE_VND,
             'min_redeem_points' => self::MIN_REDEEM_POINTS,
             'max_order_percent' => self::MAX_ORDER_PERCENT,

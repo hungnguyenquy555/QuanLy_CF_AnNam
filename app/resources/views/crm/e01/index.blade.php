@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Khách hàng · '.$shop['shop_name'])
-@section('topbar', 'Quản lý khách hàng (E01)')
+@section('topbar', 'Quản lý khách hàng')
 
 @section('content')
 <x-page-header
@@ -113,7 +113,7 @@
                         <td>@forelse($row['class_labels'] as $label)<span class="badge bg-info-subtle text-info-emphasis me-1">{{ $label }}</span>@empty<span class="text-muted small">—</span>@endforelse</td>
                         <td class="text-end">{{ $row['orders_count'] }}</td>
                         <td class="text-end">{{ \App\Domains\Shared\MoneyService::formatVnd($row['net_spend']) }}</td>
-                        <td class="small">{{ $row['last_at'] ?? '—' }}</td>
+                        <td class="small">{{ \App\Support\VnDate::show($row['last_at'] ?? null) }}</td>
                         <td class="pe-3 small">{{ $row['marketing_email'] ? 'Email' : '' }} {{ $row['marketing_sms'] ? 'SMS' : '' }}@if(! $row['marketing_email'] && ! $row['marketing_sms'])<span class="text-muted">Không</span>@endif</td>
                     </tr>
                 @endforeach

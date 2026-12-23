@@ -2,7 +2,6 @@
 
 namespace App\Domains\System\Services\F04_Audit;
 
-use App\Http\Controllers\AuditLogController;
 use Illuminate\Database\Query\Builder;
 
 /**
@@ -30,19 +29,21 @@ final class AuditCatalog
      * @var array<string, array{label: string, patterns: list<string>, severity: string}>
      */
     public const CATEGORIES = [
-        'login' => ['label' => 'Đăng nhập / xác thực', 'patterns' => ['auth.%'], 'severity' => self::SEVERITY_LOW],
+        'login' => ['label' => 'Đăng nhập / xác thực', 'patterns' => ['auth.%', 'f01.%', 'user.password%', 'user.two_factor%'], 'severity' => self::SEVERITY_LOW],
         'create' => ['label' => 'Tạo dữ liệu', 'patterns' => ['%created%'], 'severity' => self::SEVERITY_LOW],
-        'update' => ['label' => 'Sửa dữ liệu', 'patterns' => ['%.updated'], 'severity' => self::SEVERITY_LOW],
-        'delete' => ['label' => 'Xóa dữ liệu', 'patterns' => ['%.deleted', '%.removed'], 'severity' => self::SEVERITY_HIGH],
-        'price' => ['label' => 'Thay đổi giá bán', 'patterns' => ['price.%', '%.price_changed'], 'severity' => self::SEVERITY_HIGH],
-        'recipe' => ['label' => 'Thay đổi công thức', 'patterns' => ['recipe.%'], 'severity' => self::SEVERITY_MEDIUM],
-        'discount' => ['label' => 'Giảm giá', 'patterns' => ['order.discounted', 'discount.%'], 'severity' => self::SEVERITY_MEDIUM],
+        'update' => ['label' => 'Sửa dữ liệu', 'patterns' => ['%updated'], 'severity' => self::SEVERITY_LOW],
+        'delete' => ['label' => 'Xóa dữ liệu', 'patterns' => ['%deleted', '%removed'], 'severity' => self::SEVERITY_HIGH],
+        'price' => ['label' => 'Thay đổi giá bán', 'patterns' => ['price.%', '%.price_changed', '%.channel_prices.%', '%.pricing_updated'], 'severity' => self::SEVERITY_HIGH],
+        'recipe' => ['label' => 'Thay đổi công thức', 'patterns' => ['recipe.%', '%topping_recipe.%'], 'severity' => self::SEVERITY_MEDIUM],
+        'discount' => ['label' => 'Giảm giá', 'patterns' => ['order.discounted', 'order.voucher_applied', 'discount.%', 'e03.promotion.applied', 'e02.member_card.applied'], 'severity' => self::SEVERITY_MEDIUM],
         'item_cancel' => ['label' => 'Hủy món', 'patterns' => ['item.cancelled'], 'severity' => self::SEVERITY_MEDIUM],
         'order_cancel' => ['label' => 'Hủy đơn', 'patterns' => ['order.cancelled', 'order.web_cancelled'], 'severity' => self::SEVERITY_MEDIUM],
-        'refund' => ['label' => 'Hoàn tiền', 'patterns' => ['order.refunded', 'refund.%'], 'severity' => self::SEVERITY_HIGH],
-        'stock' => ['label' => 'Điều chỉnh tồn kho', 'patterns' => ['stock.%', 'inventory.%'], 'severity' => self::SEVERITY_MEDIUM],
-        'permission' => ['label' => 'Thay đổi phân quyền', 'patterns' => ['permission.%', 'rbac.%', 'user.role_changed'], 'severity' => self::SEVERITY_HIGH],
-        'finance' => ['label' => 'Thông tin tài chính', 'patterns' => ['finance.%', 'cashbook.%', 'expense.%', 'income.%', 'debt.%', 'shift.cash_in', 'shift.cash_out'], 'severity' => self::SEVERITY_HIGH],
+        'refund' => ['label' => 'Hoàn tiền', 'patterns' => ['%refund%'], 'severity' => self::SEVERITY_HIGH],
+        'stock' => ['label' => 'Điều chỉnh tồn kho', 'patterns' => ['stock.%', 'stocktake.%', 'inventory.%'], 'severity' => self::SEVERITY_MEDIUM],
+        'permission' => ['label' => 'Thay đổi phân quyền', 'patterns' => ['permission.%', 'rbac.%', 'role.%', 'user.role_changed', '%roles_assigned', '%permissions_updated'], 'severity' => self::SEVERITY_HIGH],
+        'finance' => ['label' => 'Thông tin tài chính', 'patterns' => ['finance.%', 'cashbook.%', 'expense.%', 'income.%', 'debt.%', 'salary.%', 'fund.%', 'd07.%', 'd08.%', 'd09.%', 'd10.%', 'shift.cash_in', 'shift.cash_out'], 'severity' => self::SEVERITY_HIGH],
+        'shift' => ['label' => 'Ca bán, két tiền', 'patterns' => ['shift.%'], 'severity' => self::SEVERITY_LOW],
+        'staff' => ['label' => 'Nhân viên, lịch làm, chấm công', 'patterns' => ['user.%', 'd05.%', 'd06.%'], 'severity' => self::SEVERITY_LOW],
         'audit' => ['label' => 'Xuất / tra cứu nhật ký', 'patterns' => ['audit.%'], 'severity' => self::SEVERITY_HIGH],
     ];
 
@@ -57,21 +58,9 @@ final class AuditCatalog
         'auth.two_factor_failed' => self::SEVERITY_MEDIUM,
     ];
 
-    /**
-     * @var array<string, string>
-     */
-    private const EXTRA_LABELS = [
-        'price.changed' => 'Thay đổi giá bán',
-        'order.cancelled' => 'Hủy đơn',
-        'stock.adjusted' => 'Điều chỉnh tồn kho',
-        'permission.changed' => 'Thay đổi phân quyền',
-        'finance.changed' => 'Sửa chứng từ tài chính',
-        'audit.exported' => 'Xuất nhật ký hoạt động',
-    ];
-
     public static function label(string $action): string
     {
-        return self::EXTRA_LABELS[$action] ?? AuditLogController::ACTION_LABELS[$action] ?? $action;
+        return AuditNames::action($action);
     }
 
     /**

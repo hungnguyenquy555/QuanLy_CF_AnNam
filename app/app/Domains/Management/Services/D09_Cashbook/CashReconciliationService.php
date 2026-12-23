@@ -353,6 +353,7 @@ class CashReconciliationService
                 'title' => mb_substr($title, 0, 160),
                 'message' => mb_substr($message, 0, 500),
                 'level' => 'warning',
+                'event' => 'finance.alert',
                 'link' => '/mgmt/d09/discrepancies',
                 'created_at' => now(),
                 'updated_at' => now(),

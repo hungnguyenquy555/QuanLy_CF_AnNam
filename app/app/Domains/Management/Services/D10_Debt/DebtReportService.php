@@ -4,6 +4,7 @@ namespace App\Domains\Management\Services\D10_Debt;
 
 use App\Domains\Operations\Services\C05_Supplier\SupplierDebtService;
 use App\Domains\Shared\MoneyService;
+use App\Support\ShopSettings;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -13,8 +14,6 @@ use Illuminate\Support\Facades\DB;
  */
 final class DebtReportService
 {
-    public const DEFAULT_WARNING_DAYS = 3;
-
     public const AGING_BUCKETS = [
         'current' => 'Chưa đến hạn',
         '1_30' => 'Quá hạn 1–30 ngày',
@@ -107,7 +106,7 @@ final class DebtReportService
      */
     public function alerts(?int $warningDays = null, ?string $today = null): array
     {
-        $warningDays = max(1, min(90, $warningDays ?? self::DEFAULT_WARNING_DAYS));
+        $warningDays = max(1, min(90, $warningDays ?? ShopSettings::int('debt_due_warning_days')));
         $dueSoon = [];
         $overdue = [];
         foreach ($this->openItems($today) as $item) {

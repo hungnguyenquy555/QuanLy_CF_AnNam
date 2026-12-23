@@ -1,13 +1,13 @@
 @extends('layouts.metis')
 @section('title', 'Dòng tiền · '.$shop['shop_name'])
-@section('topbar', 'Sổ quỹ & dòng tiền (D09)')
+@section('topbar', 'Sổ quỹ & dòng tiền')
 
 @section('content')
 @php
     $vnd = fn (int $amount): string => \App\Domains\Shared\MoneyService::formatVnd($amount);
 @endphp
 
-<x-page-header :title="$mode === 'daily' ? 'Dòng tiền theo ngày (D09.10)' : 'Dòng tiền theo tháng (D09.11)'" subtitle="Thu/chi không gồm chuyển quỹ nội bộ và số dư đầu kỳ; chuyển nội bộ hiển thị riêng." />
+<x-page-header :title="$mode === 'daily' ? 'Dòng tiền theo ngày' : 'Dòng tiền theo tháng'" subtitle="Thu/chi không gồm chuyển quỹ nội bộ và số dư đầu kỳ; chuyển nội bộ hiển thị riêng." />
 
 @include('admin.d09._nav')
 @include('admin.d09._filters')
@@ -23,7 +23,7 @@
                     <thead><tr><th>Ngày</th><th class="text-end">Đầu ngày</th><th class="text-end">Thu</th><th class="text-end">Chi</th><th class="text-end">Nội bộ vào</th><th class="text-end">Nội bộ ra</th><th class="text-end">Cuối ngày</th></tr></thead>
                     <tbody>
                     @foreach($flow['days'] as $day)
-                        <tr><td>{{ $day['date'] }}</td><td class="text-end">{{ $vnd($day['opening']) }}</td><td class="text-end text-success">{{ $vnd($day['in']) }}</td><td class="text-end text-danger">{{ $vnd($day['out']) }}</td>
+                        <tr><td>{{ \App\Support\VnDate::show($day['date']) }}</td><td class="text-end">{{ $vnd($day['opening']) }}</td><td class="text-end text-success">{{ $vnd($day['in']) }}</td><td class="text-end text-danger">{{ $vnd($day['out']) }}</td>
                             <td class="text-end text-muted">{{ $vnd($day['internal_in']) }}</td><td class="text-end text-muted">{{ $vnd($day['internal_out']) }}</td><td class="text-end fw-semibold">{{ $vnd($day['closing']) }}</td></tr>
                     @endforeach
                     </tbody>

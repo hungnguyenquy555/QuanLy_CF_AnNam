@@ -4,6 +4,7 @@ namespace App\Domains\Operations\Services\C01_Kds;
 
 use App\Support\OrderItems;
 use App\Support\ShopSettings;
+use App\Support\TableGroup;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -32,6 +33,11 @@ class KdsBoardService
      * @var list<string>
      */
     public const ISSUE_EVENTS = ['unable', 'out_of_stock'];
+
+    /**
+     * Polling only looks at the newest rows: older items are off the board, and reading a year of them every few seconds is slow.
+     */
+    private const RECENT_ROWS = 2000;
 
     /**
      * Build the board: tickets to make (only pending/preparing lines), ready lines waiting to be served,
@@ -81,8 +87,11 @@ class KdsBoardService
     public function syncState(?int $sinceBatchId = null): array
     {
         $batches = DB::table('order_batches')->where('status', 'confirmed')
+            ->where('id', '>', (int) DB::table('order_batches')->max('id') - self::RECENT_ROWS)
             ->selectRaw('max(id) as max_id, max(confirmed_at) as confirmed, max(updated_at) as updated')->first();
-        $items = DB::table('order_items')->selectRaw('max(updated_at) as updated, max(cancelled_at) as cancelled')->first();
+        $items = DB::table('order_items')
+            ->where('id', '>', (int) DB::table('order_items')->max('id') - self::RECENT_ROWS)
+            ->selectRaw('max(updated_at) as updated, max(cancelled_at) as cancelled')->first();
         $lastChange = DB::table('order_status_histories')->whereIn('action', self::CHANGE_ACTIONS)->max('id');
         $lastEvent = DB::table('kitchen_events')->max('id');
 
@@ -182,7 +191,7 @@ class KdsBoardService
     {
         $code = ! empty($row->order_code) ? ' · '.$row->order_code : '';
         if (! empty($row->table_name)) {
-            return 'Bàn '.$row->table_name.$code;
+            return TableGroup::label($row->table_name).$code;
         }
         if (($row->channel ?? null) === 'takeaway' && ! empty($row->pickup_number)) {
             return 'Mang đi #'.$row->pickup_number.$code;

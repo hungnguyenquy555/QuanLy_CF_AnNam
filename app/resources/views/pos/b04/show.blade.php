@@ -1,18 +1,31 @@
 @extends('layouts.metis')
-@section('title', 'Thanh toán đơn '.($order->order_code ?: '#'.$order->id).' · '.$shop['shop_name'])
-@section('topbar', 'Thanh toán (B04)')
+@section('title', 'Thanh toán '.$place.' · '.$shop['shop_name'])
+@section('topbar', 'Thanh toán')
 
-@php($money = fn ($v) => number_format((int) $v, 0, ',', '.').' ₫')
+@php
+    $money = fn ($v) => number_format((int) $v, 0, ',', '.').' ₫';
+    $time = fn ($v) => $v ? \Illuminate\Support\Carbon::parse($v)->format('d/m/Y H:i') : '—';
+    $orderStatusLabels = ['open' => 'Đang xử lý', 'completed' => 'Đã hoàn tất', 'cancelled' => 'Đã hủy'];
+@endphp
 
 @section('content')
-<x-page-header title="Thanh toán đơn {{ $order->order_code ?: '#'.$order->id }}" subtitle="Trạng thái đơn: {{ $order->status }}">
+<x-page-header :title="$place" :subtitle="'Đơn '.($order->order_code ?: '#'.$order->id).' · '.($orderStatusLabels[$order->status] ?? $order->status).' · tạo lúc '.$time($order->created_at)">
 </x-page-header>
 
 @if(session('status'))<div class="alert alert-success">{{ session('status') }}</div>@endif
-@if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
 
 <div class="row g-3">
     <div class="col-lg-7">
+        <div class="card mb-3"><div class="card-header">Món đã gọi</div>
+            <ul class="list-group list-group-flush">
+            @forelse($lines as $line)
+                <li class="list-group-item small d-flex justify-content-between gap-3"><span>{{ $line->quantity }} × {{ $line->name_snapshot }}</span><span class="text-nowrap">{{ $money($line->line_total) }}</span></li>
+            @empty
+                <li class="list-group-item small text-muted">Chưa có món nào được xác nhận.</li>
+            @endforelse
+            </ul>
+        </div>
+
         <div class="card mb-3"><div class="card-body">
             <dl class="row small mb-0">
                 <dt class="col-7">Tiền món</dt><dd class="col-5 text-end">{{ $money($summary['subtotal']) }}</dd>
@@ -20,27 +33,25 @@
                 <dt class="col-7">Phụ thu</dt><dd class="col-5 text-end">{{ $money($summary['surcharge']) }}</dd>
                 <dt class="col-7">Phí giao hàng</dt><dd class="col-5 text-end">{{ $money($summary['delivery_fee']) }}</dd>
                 <dt class="col-7 fw-bold">Phải trả</dt><dd class="col-5 text-end fw-bold">{{ $money($summary['payable']) }}</dd>
-                <dt class="col-7">Đã thu (ròng)</dt><dd class="col-5 text-end">{{ $money($summary['net_paid']) }}</dd>
+                <dt class="col-7">Đã thu (đã trừ tiền hoàn)</dt><dd class="col-5 text-end">{{ $money($summary['net_paid']) }}</dd>
                 <dt class="col-7 fw-bold">Còn phải thu</dt><dd class="col-5 text-end fw-bold">{{ $money($summary['outstanding']) }}</dd>
             </dl>
         </div></div>
 
         <div class="card mb-3"><div class="card-header">Lịch sử thanh toán</div>
             <div class="table-responsive"><table class="table table-sm mb-0">
-                <thead><tr><th>#</th><th>Phương thức</th><th class="text-end">Số tiền</th><th>Trạng thái</th><th>Mã giao dịch</th><th>Người xử lý</th><th>Thời gian</th></tr></thead>
+                <thead><tr><th>Thời gian</th><th>Cách trả</th><th class="text-end">Số tiền</th><th>Trạng thái</th><th>Người thu</th></tr></thead>
                 <tbody>
                 @forelse($payments as $payment)
                     <tr>
-                        <td>{{ $payment->id }}</td>
-                        <td>{{ $methodLabels[$payment->method] ?? $payment->method }}</td>
+                        <td class="text-nowrap">{{ $time($payment->created_at) }}</td>
+                        <td>{{ $methodLabels[$payment->method] ?? $payment->method }}@if($payment->bank_transaction_id ?? $payment->reference)<small class="d-block text-muted">Mã {{ $payment->bank_transaction_id ?? $payment->reference }}</small>@endif</td>
                         <td class="text-end">{{ $money($payment->amount) }}@if($payment->change_given) <small class="text-muted">(thối {{ $money($payment->change_given) }})</small>@endif</td>
                         <td>{{ $statusLabels[$payment->status] ?? $payment->status }}@if($payment->reconcile_status === 'mismatch') · <span class="text-danger">Lệch tiền</span>@endif</td>
-                        <td>{{ $payment->bank_transaction_id ?? $payment->reference ?? '—' }}</td>
                         <td>{{ $payment->user_name }}</td>
-                        <td>{{ $payment->created_at }}</td>
                     </tr>
                 @empty
-                    <tr><td colspan="7" class="text-muted">Chưa có dữ liệu</td></tr>
+                    <tr><td colspan="5" class="text-muted">Chưa thu lần nào.</td></tr>
                 @endforelse
                 </tbody>
             </table></div>
@@ -49,9 +60,9 @@
         <div class="card"><div class="card-header">Hoàn tiền</div>
             <ul class="list-group list-group-flush">
             @forelse($refunds as $refund)
-                <li class="list-group-item small">{{ $refund->created_at }} · {{ $methodLabels[$refund->method] ?? $refund->method }} · {{ $money($refund->amount) }} · {{ $refund->reason }} · {{ $refund->user_name }}</li>
+                <li class="list-group-item small">{{ $time($refund->created_at) }} · {{ $methodLabels[$refund->method] ?? $refund->method }} · {{ $money($refund->amount) }} · {{ $refund->reason }} · {{ $refund->user_name }}</li>
             @empty
-                <li class="list-group-item small text-muted">Chưa có dữ liệu</li>
+                <li class="list-group-item small text-muted">Chưa hoàn tiền lần nào.</li>
             @endforelse
             </ul>
         </div>
@@ -72,13 +83,13 @@
             </form>
         </div></div>
 
-        <div class="card mb-3"><div class="card-header">Chuyển khoản / ví (chờ xác minh)</div><div class="card-body">
+        <div class="card mb-3"><div class="card-header">Chuyển khoản / ví điện tử</div><div class="card-body">
             <form method="post" action="{{ route('b04.attempts.store', $order->id) }}" class="row g-2">
                 @csrf
                 <input type="hidden" name="request_key" value="{{ \Illuminate\Support\Str::uuid() }}">
                 <div class="col-6"><select class="form-select form-select-sm" name="method" aria-label="Phương thức"><option value="transfer">Chuyển khoản</option><option value="ewallet">Ví điện tử</option></select></div>
                 <div class="col-6"><input class="form-control form-control-sm" name="amount" type="number" min="1" value="{{ $summary['outstanding'] }}" aria-label="Số tiền"></div>
-                <div class="col-12"><button class="btn btn-outline-primary btn-sm">Tạo giao dịch chờ</button></div>
+                <div class="col-12"><button class="btn btn-outline-primary btn-sm">Chờ khách chuyển khoản</button></div>
             </form>
             @foreach($payments->where('status', 'pending') as $pending)
                 <form method="post" action="{{ route('b04.attempts.confirm', [$order->id, $pending->id]) }}" class="row g-2 mt-2 border-top pt-2">

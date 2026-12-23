@@ -261,7 +261,7 @@ final class BookingQueryService
                 $table = DB::table('cafe_tables')->where('id', $tableId)->whereNull('deleted_at')->lockForUpdate()->first();
                 abort_unless($table !== null && (bool) $table->active, 409, 'Bàn không khả dụng.');
                 abort_if(($table->capacity ?? 0) < (int) $guest->guests, 409, 'Sức chứa bàn không đủ cho '.$guest->guests.' khách.');
-                abort_if(TableGroup::openSessionFor($tableId, true) !== null, 409, 'Bàn '.$table->name.' đang có khách.');
+                abort_if(TableGroup::openSessionFor($tableId, true) !== null, 409, TableGroup::label($table->name).' đang có khách.');
 
                 $branchId = $table->branch_id !== null ? (int) $table->branch_id : RbacService::defaultBranchId();
                 $sessionId = (int) DB::table('table_sessions')->insertGetId([

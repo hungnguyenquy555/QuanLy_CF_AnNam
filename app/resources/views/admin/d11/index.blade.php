@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Tài sản & thiết bị · '.$shop['shop_name'])
-@section('topbar', 'Quản lý tài sản và thiết bị (D11)')
+@section('topbar', 'Quản lý tài sản và thiết bị')
 
 @php($vnd = fn ($amount) => \App\Domains\Shared\MoneyService::formatVnd((int) $amount))
 
@@ -67,7 +67,7 @@
                         </td>
                         <td><a href="{{ route('d11.assets.show', $item['asset_id']) }}">{{ $item['asset_code'] }} · {{ $item['asset_name'] }}</a></td>
                         <td>{{ $item['kind_label'] }}</td>
-                        <td>{{ $item['scheduled_on'] }}</td>
+                        <td>{{ \App\Support\VnDate::show($item['scheduled_on']) }}</td>
                         <td>{{ $item['assignee'] ?? '—' }}</td>
                         <td class="pe-3 small">{{ $item['note'] }}</td>
                     </tr>
@@ -182,12 +182,12 @@
                         <td>{{ $asset->name }}</td>
                         <td class="small">{{ $asset->group_label }} · {{ $asset->category_label }}</td>
                         <td class="text-end">{{ $asset->quantity }}</td>
-                        <td>{{ $asset->acquired_on }}</td>
+                        <td>{{ \App\Support\VnDate::show($asset->acquired_on) }}</td>
                         @if($withCost)
                             <td class="text-end">{{ $vnd($asset->cost) }}</td>
                             <td class="text-end">{{ $asset->status === 'disposed' ? '—' : $vnd($asset->depreciation['book_value']) }}</td>
                         @endif
-                        <td>{{ $asset->next_maintenance_on ? substr($asset->next_maintenance_on, 0, 10) : '—' }}</td>
+                        <td>{{ \App\Support\VnDate::show($asset->next_maintenance_on ? substr($asset->next_maintenance_on, 0, 10) : null) }}</td>
                         <td class="pe-3"><span class="badge bg-secondary-subtle text-secondary-emphasis">{{ $asset->status_label }}</span></td>
                     </tr>
                 @endforeach

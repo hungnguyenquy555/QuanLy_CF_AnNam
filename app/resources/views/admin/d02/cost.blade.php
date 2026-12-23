@@ -13,7 +13,7 @@
                     <dt class="col-sm-6">Giá bán hiện tại</dt>
                     <dd class="col-sm-6 text-end fw-semibold">{{ \App\Domains\Shared\MoneyService::formatVnd($analysis['price']) }}</dd>
 
-                    <dt class="col-sm-6">Giá vốn ước tính (BOM)</dt>
+                    <dt class="col-sm-6">Giá vốn ước tính</dt>
                     <dd class="col-sm-6 text-end">
                         @if($analysis['estimated_cost'] !== null)
                             {{ \App\Domains\Shared\MoneyService::formatVnd($analysis['estimated_cost']) }}

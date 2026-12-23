@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Đổi ca, Nghỉ phép & Điều chỉnh chấm công · '.$shop['shop_name'])
-@section('topbar', 'Yêu cầu & Phê duyệt chấm công (D06)')
+@section('topbar', 'Yêu cầu & Phê duyệt chấm công')
 @section('content')
 @php
     $statusBadges = [
@@ -20,7 +20,7 @@
 <div class="row g-3 mb-4">
     <div class="col-lg-4">
         <div class="card h-100">
-            <div class="card-header"><h2 class="h6 mb-0">Yêu cầu đổi ca (D06.09)</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0">Yêu cầu đổi ca</h2></div>
             <div class="card-body">
                 <form method="post" action="{{ route('d06.swaps.store') }}" class="row g-2">
                     @csrf
@@ -29,7 +29,7 @@
                         <select class="form-select form-select-sm" id="swap-sch" name="work_schedule_id" required>
                             <option value="">-- Chọn ca cần đổi --</option>
                             @foreach($mySchedules as $ms)
-                                <option value="{{ $ms->id }}">{{ $ms->work_date }} · {{ $ms->shift_name }} ({{ substr((string) $ms->start_time, 0, 5) }}–{{ substr((string) $ms->end_time, 0, 5) }})</option>
+                                <option value="{{ $ms->id }}">{{ \App\Support\VnDate::show($ms->work_date) }} · {{ $ms->shift_name }} ({{ substr((string) $ms->start_time, 0, 5) }}–{{ substr((string) $ms->end_time, 0, 5) }})</option>
                             @endforeach
                         </select>
                     </div>
@@ -57,7 +57,7 @@
 
     <div class="col-lg-4">
         <div class="card h-100">
-            <div class="card-header"><h2 class="h6 mb-0">Đơn xin nghỉ phép (D06.11)</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0">Đơn xin nghỉ phép</h2></div>
             <div class="card-body">
                 <form method="post" action="{{ route('d06.leaves.store') }}" class="row g-2">
                     @csrf
@@ -91,7 +91,7 @@
 
     <div class="col-lg-4">
         <div class="card h-100">
-            <div class="card-header"><h2 class="h6 mb-0">Đề nghị điều chỉnh chấm công (D06.20)</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0">Đề nghị điều chỉnh chấm công</h2></div>
             <div class="card-body">
                 <form method="post" action="{{ route('d06.attendance.adjustments.store') }}" class="row g-2">
                     @csrf
@@ -100,7 +100,7 @@
                         <select class="form-select form-select-sm" id="adj-rec" name="attendance_record_id" required>
                             <option value="">-- Chọn bản ghi --</option>
                             @foreach($myAttendance as $att)
-                                <option value="{{ $att->id }}">#{{ $att->id }} · {{ $att->work_date }} ({{ $att->display_name }} · {{ $att->check_out_at ? $att->minutes.'p' : 'Chưa checkout' }})</option>
+                                <option value="{{ $att->id }}">#{{ $att->id }} · {{ \App\Support\VnDate::show($att->work_date) }} ({{ $att->display_name }} · {{ $att->check_out_at ? $att->minutes.'p' : 'Chưa checkout' }})</option>
                             @endforeach
                         </select>
                     </div>
@@ -128,7 +128,7 @@
 {{-- Công cụ đối chiếu quản trị (D06.18, D06.19) --}}
 @if($isManager)
 <div class="card mb-4">
-    <div class="card-header"><h2 class="h6 mb-0">Đối chiếu vắng mặt & Xác nhận tăng ca (D06.18–D06.19)</h2></div>
+    <div class="card-header"><h2 class="h6 mb-0">Đối chiếu vắng mặt & Xác nhận tăng ca</h2></div>
     <div class="card-body">
         <form method="post" action="{{ route('d06.attendance.mark-absent') }}" class="row g-2 align-items-end mb-3">
             @csrf
@@ -158,7 +158,7 @@
                     <tbody>
                         @foreach($pendingOtRecords as $otRec)
                             <tr>
-                                <td class="font-monospace">{{ $otRec->work_date }}</td>
+                                <td class="font-monospace">{{ \App\Support\VnDate::show($otRec->work_date) }}</td>
                                 <td>{{ $otRec->display_name }}</td>
                                 <td><strong>{{ $otRec->meta['overtime_minutes'] }} phút</strong></td>
                                 <td class="text-end">
@@ -211,16 +211,16 @@
                         <tr>
                             <td class="ps-3">
                                 <div class="fw-semibold">{{ $adj->display_name }}</div>
-                                <small class="text-muted font-monospace">{{ $adj->work_date }}</small>
+                                <small class="text-muted font-monospace">{{ \App\Support\VnDate::show($adj->work_date) }}</small>
                             </td>
                             <td>
-                                <div>Vào: <span class="font-monospace">{{ $adj->raw_check_in_at ?? '—' }}</span></div>
-                                <div>Ra: <span class="font-monospace">{{ $adj->raw_check_out_at ?? 'Chưa checkout' }}</span></div>
+                                <div>Vào: <span class="font-monospace">{{ \App\Support\VnDate::show($adj->raw_check_in_at ?? null) }}</span></div>
+                                <div>Ra: <span class="font-monospace">{{ \App\Support\VnDate::show($adj->raw_check_out_at ?? null, 'Chưa checkout') }}</span></div>
                                 <small class="text-muted">Phút gốc: {{ $adj->raw_minutes }}p</small>
                             </td>
                             <td>
-                                <div>Vào: <span class="font-monospace">{{ $adj->proposed_check_in_at }}</span></div>
-                                <div>Ra: <span class="font-monospace">{{ $adj->proposed_check_out_at }}</span></div>
+                                <div>Vào: <span class="font-monospace">{{ \App\Support\VnDate::show($adj->proposed_check_in_at) }}</span></div>
+                                <div>Ra: <span class="font-monospace">{{ \App\Support\VnDate::show($adj->proposed_check_out_at) }}</span></div>
                                 <small class="text-primary">Phút đề xuất: <strong>{{ $adj->proposed_minutes }}p</strong></small>
                             </td>
                             <td>{{ $adj->reason }}</td>
@@ -262,7 +262,7 @@
     <div class="col-lg-6">
         <div class="card h-100">
             <div class="card-header d-flex justify-content-between align-items-center">
-                <h2 class="h6 mb-0">Yêu cầu đổi ca (D06.10)</h2>
+                <h2 class="h6 mb-0">Yêu cầu đổi ca</h2>
                 <span class="badge text-bg-light border">{{ $swapRequests->count() }}</span>
             </div>
             @if($swapRequests->isEmpty())
@@ -285,7 +285,7 @@
                                     <td class="ps-3">
                                         <div><strong>{{ $sr->display_name }}</strong> → {{ $sr->swap_display_name }}</div>
                                     </td>
-                                    <td class="font-monospace">{{ $sr->start_date }}</td>
+                                    <td class="font-monospace">{{ \App\Support\VnDate::show($sr->start_date) }}</td>
                                     <td>{{ $sr->display_reason }}</td>
                                     <td>
                                         <span class="badge {{ $statusBadges[$sr->status] ?? 'bg-secondary-subtle text-secondary-emphasis' }}">
@@ -324,7 +324,7 @@
     <div class="col-lg-6">
         <div class="card h-100">
             <div class="card-header d-flex justify-content-between align-items-center">
-                <h2 class="h6 mb-0">Đơn xin nghỉ phép (D06.12)</h2>
+                <h2 class="h6 mb-0">Đơn xin nghỉ phép</h2>
                 <span class="badge text-bg-light border">{{ $leaveRequests->count() }}</span>
             </div>
             @if($leaveRequests->isEmpty())
@@ -347,7 +347,7 @@
                                     <td class="ps-3 fw-semibold">{{ $lr->display_name }}</td>
                                     <td>
                                         <div>{{ $leaveKinds[$lr->kind] ?? $lr->kind }}</div>
-                                        <small class="text-muted font-monospace">{{ $lr->start_date }} → {{ $lr->end_date }}</small>
+                                        <small class="text-muted font-monospace">{{ \App\Support\VnDate::show($lr->start_date) }} → {{ \App\Support\VnDate::show($lr->end_date) }}</small>
                                     </td>
                                     <td>{{ $lr->display_reason }}</td>
                                     <td>

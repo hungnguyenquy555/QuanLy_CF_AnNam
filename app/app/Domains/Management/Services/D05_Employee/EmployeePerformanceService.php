@@ -88,7 +88,7 @@ class EmployeePerformanceService
         if ($ordersCount > 0) {
             $agg = DB::table('order_items as oi')
                 ->join('order_batches as ob', 'ob.id', '=', 'oi.order_batch_id')
-                ->whereIn('ob.order_id', $orderIds)
+                ->whereIntegerInRaw('ob.order_id', $orderIds)
                 ->where('oi.status', '!=', 'cancelled')
                 ->selectRaw('COALESCE(SUM(oi.quantity), 0) as total_qty, COALESCE(SUM(oi.line_total - oi.discount_allocated), 0) as net_total')
                 ->first();

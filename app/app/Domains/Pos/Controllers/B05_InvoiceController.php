@@ -7,6 +7,7 @@ use App\Domains\Pos\Services\B05_Invoice\InvoiceService;
 use App\Domains\Pos\Services\B05_Invoice\PrintJobService;
 use App\Domains\Pos\Services\B05_Invoice\ReceiptTemplateService;
 use App\Domains\Shared\DomainController;
+use App\Domains\Shared\RbacService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -32,8 +33,7 @@ final class B05_InvoiceController extends DomainController
         private readonly PrintJobService $printJobs,
         private readonly ReceiptTemplateService $templates,
         private readonly EinvoiceService $einvoice
-    ) {
-    }
+    ) {}
 
     /**
      * B05.07 — Tra cứu theo mã, đơn, ngày, trạng thái.
@@ -53,7 +53,10 @@ final class B05_InvoiceController extends DomainController
             return response()->json($list);
         }
 
-        return view('pos.b05.index', ['invoices' => $list, 'filters' => $filters, 'canIssue' => $this->can(self::ISSUE_ROLES)]);
+        return view('pos.b05.index', [
+            'invoices' => $list, 'filters' => $filters,
+            'canIssue' => $this->can(self::ISSUE_ROLES), 'canEditTemplate' => $this->can(self::TEMPLATE_ROLES),
+        ]);
     }
 
     /**
@@ -234,7 +237,7 @@ final class B05_InvoiceController extends DomainController
      */
     private function can(array $roles): bool
     {
-        return \App\Domains\Shared\RbacService::hasAnyRole($roles);
+        return RbacService::hasAnyRole($roles);
     }
 
     /**

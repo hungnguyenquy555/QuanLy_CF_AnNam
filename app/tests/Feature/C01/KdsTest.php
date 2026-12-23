@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\C01;
 
+use App\Domains\System\Services\F03_Notification\NotificationScanner;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -234,6 +235,7 @@ class KdsTest extends TestCase
         ])->assertOk()->assertJsonPath('data.product_sold_out', true);
 
         $this->assertFalse((bool) DB::table('products')->where('id', $this->productId)->value('available'));
+        app(NotificationScanner::class)->scanLive();
         $this->assertDatabaseHas('system_notifications', ['user_id' => $warehouse->id, 'title' => 'Pha chế báo hết nguyên liệu']);
         $this->assertDatabaseHas('system_notifications', ['user_id' => $manager->id, 'title' => 'Pha chế báo hết nguyên liệu']);
         $this->assertDatabaseHas('audit_logs', ['action' => 'kds.item.out_of_stock', 'subject_id' => $itemId]);
@@ -243,12 +245,17 @@ class KdsTest extends TestCase
         $this->actingAs($barista)->postJson('/ops/c01/items/'.$itemId.'/issue', [
             'request_key' => $this->key(), 'type' => 'unable', 'reason' => 'Máy xay hỏng',
         ])->assertOk();
+        app(NotificationScanner::class)->scanLive();
+        $this->assertDatabaseHas('system_notifications', ['user_id' => $manager->id, 'title' => 'Pha chế báo không thể làm món']);
         $this->assertDatabaseMissing('system_notifications', ['user_id' => $warehouse->id, 'title' => 'Pha chế báo không thể làm món']);
 
         $this->actingAs($barista)->postJson('/ops/c01/items/'.$itemId.'/resolve', ['note' => 'Đổi món'])->assertForbidden();
         $this->actingAs($manager)->postJson('/ops/c01/items/'.$itemId.'/resolve', ['note' => 'Đã đổi sang trà'])->assertOk();
         $this->assertNull($this->actingAs($barista)->getJson('/ops/c01')->json('data.queue.0.items.0.open_issue'));
         $this->actingAs($manager)->postJson('/ops/c01/items/'.$itemId.'/resolve', ['note' => 'Lần hai'])->assertStatus(409);
+
+        app(NotificationScanner::class)->scanLive();
+        $this->assertSame([$warehouse->id], DB::table('system_notifications')->whereNull('read_at')->pluck('user_id')->all(), 'Kho vẫn cần mua, quản lý đã xử lý xong');
     }
 
     public function test_c01_manager_changes_priority_with_reason_and_queue_reorders(): void

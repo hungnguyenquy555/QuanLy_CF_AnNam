@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Sổ quỹ & dòng tiền · '.$shop['shop_name'])
-@section('topbar', 'Sổ quỹ & dòng tiền (D09)')
+@section('topbar', 'Sổ quỹ & dòng tiền')
 
 @section('content')
 @php
@@ -8,7 +8,7 @@
     $kinds = \App\Domains\Management\Services\D09_Cashbook\CashbookLedgerService::KINDS;
 @endphp
 
-<x-page-header title="Sổ quỹ & dòng tiền (D09)" subtitle="Số dư tính từ sổ quỹ: phiếu thu chi D08, thanh toán/hoàn tiền POS, két ca bán hàng và chuyển quỹ — mỗi giao dịch chỉ tính một lần.">
+<x-page-header title="Sổ quỹ & dòng tiền" subtitle="Số dư tính từ sổ quỹ: phiếu thu chi, thanh toán và hoàn tiền bán hàng, két ca bán hàng và chuyển quỹ — mỗi giao dịch chỉ tính một lần.">
     <a class="btn btn-outline-secondary" href="{{ route('d09.export') }}"><i class="bi bi-download me-1"></i> Xuất sổ quỹ</a>
 </x-page-header>
 
@@ -30,12 +30,12 @@
         <div class="small text-muted">Chuyển nội bộ không làm thay đổi tổng này.</div>
     </div></div></div>
     <div class="col-md-8"><div class="card h-100"><div class="card-body">
-        <div class="small text-muted mb-1">Quy ước nguồn POS</div>
-        <div class="small">Thu/hoàn tiền mặt và két ca ghi vào quỹ mã <code>cash</code>; chuyển khoản/thẻ/ví ghi vào quỹ mã <code>bank</code>. Phiếu D08 ghi đúng quỹ đã chọn.</div>
+        <div class="small text-muted mb-1">Tiền bán hàng vào quỹ nào</div>
+        <div class="small">Tiền mặt và két của ca ghi vào quỹ tiền mặt. Chuyển khoản, thẻ và ví ghi vào quỹ ngân hàng. Phiếu thu chi ghi vào quỹ đã chọn trên phiếu.</div>
         @if(! $accounts->contains('code', 'cash') || ! $accounts->contains('code', 'bank'))
             <form class="mt-2" method="post" action="{{ route('d09.accounts.defaults') }}">@csrf
                 <input type="hidden" name="request_key" value="{{ \Illuminate\Support\Str::uuid() }}">
-                <button class="btn btn-sm btn-outline-primary" type="submit">Khởi tạo quỹ mặc định (cash, bank)</button>
+                <button class="btn btn-sm btn-outline-primary" type="submit">Tạo quỹ tiền mặt và quỹ ngân hàng</button>
             </form>
         @endif
     </div></div></div>

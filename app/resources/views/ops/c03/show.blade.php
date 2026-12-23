@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Công thức '.$product->name.' · '.$shop['shop_name'])
-@section('topbar', 'Công thức pha chế (BOM)')
+@section('topbar', 'Công thức pha chế')
 @section('content')
 <x-page-header :title="'Công thức: '.$product->name" subtitle="Mỗi thay đổi tạo bản nháp phiên bản mới; phiên bản đã áp dụng không bị sửa. Định lượng nhập theo đơn vị cơ sở của nguyên liệu." />
 
@@ -14,7 +14,7 @@
 
 @if($access['manage'])
     <div class="card mb-3">
-        <div class="card-header"><h2 class="h6 mb-0">Sao chép công thức từ món / size khác (C03.03)</h2></div>
+        <div class="card-header"><h2 class="h6 mb-0">Sao chép công thức từ món / size khác</h2></div>
         <div class="card-body">
             <form method="post" action="{{ route('c03.products.copy', $product->id) }}" class="row g-2 align-items-end">
                 @csrf
@@ -87,7 +87,7 @@
             @endif
 
             @if($access['cost'] && isset($estimates[$variantKey]))
-                <h3 class="h6">Giá vốn và biên lợi nhuận ước tính (C03.11, C03.12)</h3>
+                <h3 class="h6">Giá vốn và biên lợi nhuận ước tính</h3>
                 <table class="table table-sm mb-3">
                     <thead><tr><th>Kênh</th><th class="text-end">Giá bán thuần</th><th class="text-end">Giá vốn ước tính</th><th class="text-end">Biên lợi nhuận</th><th class="text-end">Tỷ lệ</th><th class="text-end">Số phần khả dụng</th></tr></thead>
                     <tbody>
@@ -106,7 +106,7 @@
                 <p class="small text-muted">Giá vốn là ước tính theo đơn giá kho hiện tại; giá vốn thực của đơn được chốt lúc tiêu hao nguyên liệu.</p>
             @endif
 
-            <h3 class="h6">Phiên bản (C03.04)</h3>
+            <h3 class="h6">Phiên bản</h3>
             @if($variant['versions'] === [])
                 <p class="text-muted">Chưa có dữ liệu</p>
             @else
@@ -145,7 +145,7 @@
             @if($access['manage'])
                 @if($draft)
                     @php $draftLines = $draft['payload']['lines']; @endphp
-                    <h3 class="h6">Chỉnh sửa bản nháp v{{ $draft['version'] }} (C03.02, C03.05, C03.10, C03.13, C03.14)</h3>
+                    <h3 class="h6">Chỉnh sửa bản nháp v{{ $draft['version'] }}</h3>
                     <form method="post" action="{{ route('c03.versions.update', $draft['id']) }}" class="mb-2">
                         @csrf
                         @method('PUT')
@@ -199,7 +199,7 @@
                     <form method="post" action="{{ route('c03.versions.media', $draft['id']) }}" enctype="multipart/form-data" class="d-flex gap-2 align-items-center">
                         @csrf
                         <input class="form-control form-control-sm w-auto" type="file" name="file" accept="image/*,video/*" aria-label="Tệp hướng dẫn" required>
-                        <button class="btn btn-sm btn-outline-secondary">Đính kèm ảnh / video (C03.15)</button>
+                        <button class="btn btn-sm btn-outline-secondary">Đính kèm ảnh / video</button>
                         <span class="small text-muted">{{ count($draft['payload']['media'] ?? []) }} tệp đã đính kèm</span>
                     </form>
                 @else

@@ -1,7 +1,7 @@
 @php
     $currentUser = auth()->user();
     $roleLabel = \App\Support\StaffRoles::label($currentUser->role);
-    $isOpsPage = request()->is('staff') || request()->is('staff/');
+    $staffHome = \App\Support\StaffMenu::home($currentUser);
 @endphp
 <!doctype html>
 <html lang="vi" data-bs-theme="light">
@@ -16,65 +16,37 @@
     <link rel="stylesheet" href="{{ asset('cafe-metis.css') }}?v={{ filemtime(public_path('cafe-metis.css')) }}">
     <link rel="stylesheet" href="{{ asset('cafe-theme.css') }}?v={{ filemtime(public_path('cafe-theme.css')) }}">
     <script type="module" src="{{ asset('vendor/metis/metis-cafe.js') }}"></script>
+    <script defer src="{{ asset('cafe-notify.js') }}?v={{ filemtime(public_path('cafe-notify.js')) }}"></script>
     @stack('head')
 </head>
 <body class="admin-layout">
 <a href="#main-content" class="skip-link">Bỏ qua tới nội dung chính</a>
-@php
-    $canSee = fn (string $screen): bool => \App\Support\StaffRoles::can($currentUser->role, $screen);
-    $navGroups = [
-        'Bán hàng' => array_values(array_filter([
-            $canSee('dashboard') ? ['route' => 'staff.dashboard', 'active' => $isOpsPage, 'icon' => 'bi-cup-hot', 'label' => 'Vận hành'] : null,
-            $canSee('floor') ? ['route' => 'staff.floor', 'active' => request()->is('staff/floor*') || request()->is('staff/tables*'), 'icon' => 'bi-grid-3x3-gap', 'label' => 'Sơ đồ bàn'] : null,
-            $canSee('kitchen') ? ['route' => 'c01.index', 'active' => request()->is('ops/c01*') || request()->is('staff/kitchen*'), 'icon' => 'bi-fire', 'label' => 'Màn pha chế'] : null,
-            $canSee('orders') ? ['route' => 'staff.orders', 'active' => request()->is('staff/orders*') || request()->is('staff/takeaway*'), 'icon' => 'bi-receipt', 'label' => 'Đơn hàng'] : null,
-            $canSee('orders') ? ['route' => 'staff.reservations', 'active' => request()->is('staff/reservations*'), 'icon' => 'bi-calendar-check', 'label' => 'Đặt bàn'] : null,
-            ['route' => 'staff.deliveries', 'active' => request()->is('staff/deliveries*'), 'icon' => 'bi-truck', 'label' => 'Giao hàng'],
-            $canSee('shift') ? ['route' => 'staff.shift', 'active' => request()->is('staff/shift*'), 'icon' => 'bi-safe', 'label' => 'Ca & két tiền'] : null,
-            $canSee('shift') ? ['route' => 'e02.paid-cards', 'active' => request()->is('crm/e02/paid-cards*'), 'icon' => 'bi-person-badge', 'label' => 'Thẻ thành viên'] : null,
-            $canSee('shift') ? ['route' => 'd06.qr-board', 'active' => request()->is('mgmt/d06/qr'), 'icon' => 'bi-qr-code-scan', 'label' => 'Mã QR chấm công'] : null,
-            ['route' => 'd06.me', 'active' => request()->is('mgmt/d06/me*') || request()->is('mgmt/d06/scan*'), 'icon' => 'bi-person-check', 'label' => 'Chấm công của tôi'],
-        ])),
-        'Quản lý' => $currentUser->role === 'owner' ? [
-            ['route' => 'admin.dashboard', 'active' => request()->is('admin'), 'icon' => 'bi-speedometer2', 'label' => 'Tổng quan'],
-            ['route' => 'admin.reports', 'active' => request()->is('admin/reports*'), 'icon' => 'bi-bar-chart-line', 'label' => 'Báo cáo'],
-            ['route' => 'admin.products', 'active' => request()->is('admin/products*'), 'icon' => 'bi-journal-text', 'label' => 'Thực đơn'],
-            ['route' => 'admin.options', 'active' => request()->is('admin/options*'), 'icon' => 'bi-sliders', 'label' => 'Tùy chọn món'],
-            ['route' => 'admin.inventory', 'active' => request()->is('admin/inventory*'), 'icon' => 'bi-box-seam', 'label' => 'Kho & công thức'],
-            ['route' => 'admin.warehouse', 'active' => request()->is('admin/warehouse*'), 'icon' => 'bi-boxes', 'label' => 'Chứng từ & lô kho'],
-            ['route' => 'admin.suppliers', 'active' => request()->is('admin/suppliers*'), 'icon' => 'bi-building', 'label' => 'Nhà cung cấp'],
-            ['route' => 'admin.purchasing', 'active' => request()->is('admin/purchasing*'), 'icon' => 'bi-bag-check', 'label' => 'Mua hàng'],
-            ['route' => 'admin.tables', 'active' => request()->is('admin/tables*'), 'icon' => 'bi-qr-code', 'label' => 'Bàn & mã QR'],
-            ['route' => 'admin.website', 'active' => request()->is('admin/website*'), 'icon' => 'bi-globe2', 'label' => 'Website'],
-            ['route' => 'admin.users', 'active' => request()->is('admin/users*'), 'icon' => 'bi-people', 'label' => 'Nhân viên'],
-            ['route' => 'admin.business', 'active' => request()->is('admin/business*'), 'icon' => 'bi-diagram-3', 'label' => 'Combo & tài chính'],
-            ['route' => 'admin.crm', 'active' => request()->is('admin/crm*'), 'icon' => 'bi-person-hearts', 'label' => 'CRM & Marketing'],
-        ] : [],
-        'Hệ thống' => $currentUser->role === 'owner' ? [
-            ['route' => 'admin.settings', 'active' => request()->is('admin/settings*'), 'icon' => 'bi-gear', 'label' => 'Cấu hình quán'],
-            ['route' => 'admin.audit-logs', 'active' => request()->is('admin/audit-logs*'), 'icon' => 'bi-clock-history', 'label' => 'Nhật ký thao tác'],
-            ['route' => 'admin.system', 'active' => request()->is('admin/system*'), 'icon' => 'bi-cpu', 'label' => 'Hệ thống'],
-        ] : [],
-    ];
-@endphp
 <div class="admin-app">
     <div class="admin-wrapper" id="admin-wrapper">
         <header class="admin-header">
             <nav class="navbar">
                 <div class="container-fluid">
                     <button class="hamburger-menu" type="button" data-sidebar-toggle aria-label="Thu gọn / mở thanh bên"><i class="bi bi-list"></i></button>
-                    <a class="header-mobile-brand" href="{{ \App\Support\StaffRoles::home($currentUser->role) }}"><img src="{{ asset('an-nam-logo.svg') }}" alt="" width="30" height="30"><span>{{ $shop['shop_name'] }}</span></a>
+                    <a class="header-mobile-brand" href="{{ $staffHome }}"><img src="{{ asset('an-nam-logo.svg') }}" alt="" width="30" height="30"><span>{{ $shop['shop_name'] }}</span></a>
                     <span class="header-title">@yield('topbar', 'Tổng quan')</span>
                     <div class="header-actions">
                         @if(in_array($currentUser->role, ['owner', 'cashier'], true) && ! request()->is('staff/takeaway*'))
                             <a class="btn btn-primary d-none d-sm-inline-flex" href="{{ route('staff.takeaway.new') }}"><i class="bi bi-bag-plus me-1"></i> Đơn mang đi</a>
                         @endif
-                        @if($currentUser->role === 'owner')
-                        <a class="btn btn-outline-secondary header-icon-btn position-relative" href="{{ route('admin.system') }}#thong-bao" title="Thông báo hệ thống" aria-label="Thông báo hệ thống">
-                            <i class="bi bi-bell"></i>
-                            @if(($systemNotificationCount ?? 0) > 0)<span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">{{ $systemNotificationCount }}</span>@endif
-                        </a>
-                        @endif
+                        <div class="dropdown" data-notify="{{ $currentUser->id }}" data-notify-feed="{{ route('f03.feed', absolute: false) }}">
+                            <button class="btn btn-outline-secondary header-icon-btn position-relative" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Thông báo" aria-label="Thông báo">
+                                <i class="bi bi-bell"></i>
+                                <span class="notify-count" data-notify-count @if($unreadNotificationCount === 0) hidden @endif>{{ $unreadNotificationCount > 99 ? '99+' : $unreadNotificationCount }}</span>
+                            </button>
+                            <div class="dropdown-menu dropdown-menu-end notify-menu">
+                                <div class="notify-menu-head">
+                                    <strong>Thông báo</strong>
+                                    <form method="post" action="{{ route('f03.read-all') }}" data-notify-read-all @if($unreadNotificationCount === 0) hidden @endif>@csrf<button class="btn btn-link btn-sm p-0">Đánh dấu đã đọc hết</button></form>
+                                </div>
+                                <div class="notify-list" data-notify-list><p class="notify-none">Đang tải…</p></div>
+                                <a class="notify-menu-all" href="{{ route('f03.index') }}">Xem tất cả</a>
+                            </div>
+                        </div>
                         <button class="btn btn-outline-secondary header-icon-btn" type="button" data-theme-toggle title="Đổi giao diện sáng / tối" aria-label="Đổi giao diện sáng / tối">
                             <i class="bi bi-sun theme-icon-light"></i>
                             <i class="bi bi-moon-stars theme-icon-dark d-none"></i>
@@ -108,26 +80,42 @@
         </header>
 
         <aside class="admin-sidebar" id="admin-sidebar">
-            <a class="sidebar-brand" href="{{ \App\Support\StaffRoles::home($currentUser->role) }}">
+            <a class="sidebar-brand" href="{{ $staffHome }}">
                 <img src="{{ asset('an-nam-logo.svg') }}" alt="" width="34" height="34">
                 <span><strong>{{ $shop['shop_name'] }}</strong><small>{{ $roleLabel }}</small></span>
             </a>
             <div class="sidebar-content">
                 <nav class="sidebar-nav" aria-label="Điều hướng chính">
-                    @foreach($navGroups as $groupLabel => $links)
-                        @continue($links === [])
-                        <div class="nav-section">{{ $groupLabel }}</div>
-                        <ul class="nav flex-column">
-                            @foreach($links as $link)
-                            <li class="nav-item">
-                                <a class="nav-link {{ $link['active'] ? 'active' : '' }}" href="{{ route($link['route']) }}" @if($link['active']) aria-current="page" @endif>
-                                    <i class="bi {{ $link['icon'] }}"></i><span>{{ $link['label'] }}</span>
-                                </a>
-                            </li>
-                            @endforeach
-                        </ul>
+                    @foreach(\App\Support\StaffMenu::for($currentUser, request()->path()) as $group)
+                        <details class="nav-group" data-nav-group="{{ $group['label'] }}" @if($group['open']) open @endif>
+                            <summary class="nav-section"><i class="bi {{ $group['icon'] }}" aria-hidden="true"></i><span>{{ $group['label'] }}</span><i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
+                            <ul class="nav flex-column">
+                                @foreach($group['links'] as $link)
+                                <li class="nav-item">
+                                    <a class="nav-link {{ $link['active'] ? 'active' : '' }}" href="{{ route($link['route']) }}" @if($link['active']) aria-current="page" @endif>
+                                        <i class="bi {{ $link['icon'] }}" aria-hidden="true"></i><span>{{ $link['label'] }}</span>@if($link['isNew'])<span class="nav-new">Mới</span>@endif
+                                    </a>
+                                </li>
+                                @endforeach
+                            </ul>
+                        </details>
                     @endforeach
                 </nav>
+                <script>
+                    // Groups the person unfolds stay unfolded on the next page, and the current screen stays in view.
+                    (() => {
+                        const groups = [...document.querySelectorAll('[data-nav-group]')];
+                        let unfolded = [];
+                        try { unfolded = JSON.parse(localStorage.getItem('an-nam-menu') || '[]'); } catch (error) { /* storage is off */ }
+                        groups.forEach((group) => {
+                            if (unfolded.includes(group.dataset.navGroup)) group.open = true;
+                            group.querySelector('summary').addEventListener('click', () => setTimeout(() => {
+                                try { localStorage.setItem('an-nam-menu', JSON.stringify(groups.filter((item) => item.open).map((item) => item.dataset.navGroup))); } catch (error) { /* storage is off */ }
+                            }));
+                        });
+                        document.querySelector('.sidebar-nav .nav-link.active')?.scrollIntoView({ block: 'nearest' });
+                    })();
+                </script>
             </div>
         </aside>
 
@@ -173,5 +161,6 @@
         </main>
     </div>
 </div>
+@stack('scripts')
 </body>
 </html>

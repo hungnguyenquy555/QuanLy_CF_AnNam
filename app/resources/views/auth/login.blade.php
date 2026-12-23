@@ -77,7 +77,10 @@
                     </div>
                 </div>
                 <div class="mb-4">
-                    <label class="form-label" for="login-password">Mật khẩu</label>
+                    <div class="d-flex justify-content-between align-items-baseline">
+                        <label class="form-label" for="login-password">Mật khẩu</label>
+                        @if($canResetPassword)<a class="small" href="{{ route('f01.password.forgot') }}">Quên mật khẩu?</a>@endif
+                    </div>
                     <div class="login-field">
                         <i class="bi bi-lock"></i>
                         <input type="password" class="form-control" id="login-password" name="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Nhập mật khẩu" required>
@@ -107,7 +110,7 @@
             @endif
         </div>
 
-        <p class="login-legal">Quên mật khẩu? Liên hệ chủ quán để được cấp lại.</p>
+        @if(! $canResetPassword)<p class="login-legal">Quên mật khẩu? Liên hệ chủ quán để được cấp lại.</p>@endif
     </main>
 </div>
 <script>

@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Chênh lệch số dư · '.$shop['shop_name'])
-@section('topbar', 'Sổ quỹ & dòng tiền (D09)')
+@section('topbar', 'Sổ quỹ & dòng tiền')
 
 @section('content')
 @php
@@ -8,7 +8,7 @@
     $labels = ['open' => 'Chờ xử lý', 'resolved' => 'Đã xử lý', 'matched' => 'Khớp'];
 @endphp
 
-<x-page-header title="Kiểm tra chênh lệch số dư (D09.09)" subtitle="Khoản chưa khớp từ kiểm đếm tiền mặt và đối soát sao kê. Xử lý bằng giải trình hoặc bút toán điều chỉnh có người duyệt; hồ sơ không bị sửa/xóa." />
+<x-page-header title="Kiểm tra chênh lệch số dư" subtitle="Khoản chưa khớp từ kiểm đếm tiền mặt và đối soát sao kê. Xử lý bằng giải trình hoặc bút toán điều chỉnh có người duyệt; hồ sơ không bị sửa/xóa." />
 
 @include('admin.d09._nav')
 
@@ -28,7 +28,7 @@
                 <tbody>
                 @foreach($cases as $case)
                     <tr>
-                        <td>#{{ $case->id }}<div class="small text-muted">{{ $case->created_at }}</div></td>
+                        <td>#{{ $case->id }}<div class="small text-muted">{{ \App\Support\VnDate::show($case->created_at) }}</div></td>
                         <td>{{ ($case->data['type'] ?? '') === 'cash' ? 'Tiền mặt' : 'Chuyển khoản' }}</td>
                         <td>{{ $case->data['account_name'] ?? '' }}</td>
                         <td class="small">

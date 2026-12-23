@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', $customer['name'].' · '.$shop['shop_name'])
-@section('topbar', 'Hồ sơ khách hàng (E01)')
+@section('topbar', 'Hồ sơ khách hàng')
 
 @section('content')
 <x-page-header
@@ -20,7 +20,7 @@
 <div class="row g-3 mb-4">
     <div class="col-md-3"><div class="card h-100"><div class="card-body"><div class="text-muted small">Số đơn hợp lệ</div><div class="h5 mb-0">{{ $customer['orders_count'] }}</div></div></div></div>
     <div class="col-md-3"><div class="card h-100"><div class="card-body"><div class="text-muted small">Chi tiêu thuần (đã trừ hoàn)</div><div class="h5 mb-0">{{ \App\Domains\Shared\MoneyService::formatVnd($customer['net_spend']) }}</div></div></div></div>
-    <div class="col-md-3"><div class="card h-100"><div class="card-body"><div class="text-muted small">Mua gần nhất</div><div class="h6 mb-0">{{ $customer['last_at'] ?? 'Chưa có' }}</div><div class="small text-muted">Đơn đầu: {{ $customer['first_at'] ?? '—' }}</div></div></div></div>
+    <div class="col-md-3"><div class="card h-100"><div class="card-body"><div class="text-muted small">Mua gần nhất</div><div class="h6 mb-0">{{ \App\Support\VnDate::show($customer['last_at'] ?? null, 'Chưa có') }}</div><div class="small text-muted">Đơn đầu: {{ \App\Support\VnDate::show($customer['first_at'] ?? null) }}</div></div></div></div>
     <div class="col-md-3"><div class="card h-100"><div class="card-body"><div class="text-muted small">Hạng · Điểm</div><div class="h6 mb-0">{{ $customer['tier_label'] }} · {{ $customer['points'] ?? 0 }} điểm</div>
         <div class="mt-1">@foreach($customer['class_labels'] as $label)<span class="badge bg-info-subtle text-info-emphasis me-1">{{ $label }}</span>@endforeach</div></div></div></div>
 </div>
@@ -33,8 +33,8 @@
             <dl class="row mb-0 small">
                 <dt class="col-5">Số điện thoại</dt><dd class="col-7">{{ $customer['phone'] }} <span class="text-muted">(chưa có xác minh SĐT)</span></dd>
                 <dt class="col-5">Email</dt><dd class="col-7">{{ $customer['email'] }} @if($emailVerified)<span class="badge bg-success-subtle text-success-emphasis">Đã xác minh</span>@else<span class="badge bg-warning-subtle text-warning-emphasis">Chưa xác minh</span>@endif</dd>
-                <dt class="col-5">Ngày sinh</dt><dd class="col-7">{{ $fullContact ? ($birthday ?? '—') : ($birthday ? 'Đã có (ẩn)' : '—') }}</dd>
-                <dt class="col-5">Nhận quảng cáo</dt><dd class="col-7">Email: {{ $customer['marketing_email'] ? 'Có' : 'Không' }} · SMS: {{ $customer['marketing_sms'] ? 'Có' : 'Không' }}@if($consentAt)<div class="text-muted">Đồng ý lúc {{ $consentAt }}</div>@endif</dd>
+                <dt class="col-5">Ngày sinh</dt><dd class="col-7">{{ $fullContact ? \App\Support\VnDate::show($birthday) : ($birthday ? 'Đã có (ẩn)' : '—') }}</dd>
+                <dt class="col-5">Nhận quảng cáo</dt><dd class="col-7">Email: {{ $customer['marketing_email'] ? 'Có' : 'Không' }} · SMS: {{ $customer['marketing_sms'] ? 'Có' : 'Không' }}@if($consentAt)<div class="text-muted">Đồng ý lúc {{ \App\Support\VnDate::show($consentAt) }}</div>@endif</dd>
             </dl>
             @unless($fullContact)<div class="small text-muted mt-2">Liên hệ được che theo quyền của bạn.</div>@endunless
         </div>
@@ -133,14 +133,14 @@
                     @foreach($history as $order)
                         <tr class="{{ $order['valid'] ? '' : 'text-muted' }}">
                             <td class="ps-3">{{ $order['code'] }}</td>
-                            <td class="small">{{ $order['date'] }}</td>
+                            <td class="small">{{ \App\Support\VnDate::show($order['date']) }}</td>
                             <td class="small">{{ $order['status_label'] }}@unless($order['valid']) <span class="badge bg-light text-dark border">không tính</span>@endunless</td>
                             <td class="text-end">{{ \App\Domains\Shared\MoneyService::formatVnd($order['payable']) }}</td>
                             <td class="text-end">@if($order['revenue_refunds'] > 0)-{{ \App\Domains\Shared\MoneyService::formatVnd($order['revenue_refunds']) }}@else—@endif</td>
                             <td class="text-end pe-3 fw-semibold">{{ \App\Domains\Shared\MoneyService::formatVnd($order['net']) }}</td>
                         </tr>
                         @foreach($order['refunds'] as $refund)
-                            <tr class="small text-muted"><td class="ps-4" colspan="6">↳ Hoàn #{{ $refund['id'] }}: {{ \App\Domains\Shared\MoneyService::formatVnd($refund['amount']) }} — {{ $refund['reason'] }} ({{ $refund['created_at'] }})</td></tr>
+                            <tr class="small text-muted"><td class="ps-4" colspan="6">↳ Hoàn #{{ $refund['id'] }}: {{ \App\Domains\Shared\MoneyService::formatVnd($refund['amount']) }} — {{ $refund['reason'] }} ({{ \App\Support\VnDate::show($refund['created_at']) }})</td></tr>
                         @endforeach
                     @endforeach
                     </tbody>
@@ -150,7 +150,7 @@
     </div>
 
     <div class="card mb-3">
-        <div class="card-header"><h2 class="h6 mb-0">Lịch sử điểm (chỉ xem, quản lý tại E02)</h2></div>
+        <div class="card-header"><h2 class="h6 mb-0">Lịch sử điểm (chỉ xem; cộng trừ điểm ở mục Thành viên & điểm)</h2></div>
         @if($pointHistory->isEmpty())
             <div class="card-body text-center text-muted py-3"><strong>Chưa có dữ liệu</strong></div>
         @else
@@ -176,7 +176,7 @@
                 <div class="text-center text-muted small"><strong>Chưa có dữ liệu</strong></div>
             @else
                 <ul class="list-unstyled small mb-0">
-                    @foreach($notes as $note)<li class="mb-2"><span class="badge bg-light text-dark border">{{ $noteKinds[$note->kind] ?? $note->kind }}</span> {{ $note->note }} <span class="text-muted">— {{ $note->staff_name ?? 'Nhân viên' }}, {{ $note->created_at }}</span></li>@endforeach
+                    @foreach($notes as $note)<li class="mb-2"><span class="badge bg-light text-dark border">{{ $noteKinds[$note->kind] ?? $note->kind }}</span> {{ $note->note }} <span class="text-muted">— {{ $note->staff_name ?? 'Nhân viên' }}, {{ \App\Support\VnDate::show($note->created_at) }}</span></li>@endforeach
                 </ul>
             @endif
         </div>

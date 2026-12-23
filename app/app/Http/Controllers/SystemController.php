@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Domains\System\Services\F03_Notification\NotificationInbox;
 use App\Domains\System\Services\F07_SecurityBackup\BackupService;
+use App\Models\User;
 use App\Support\BackupVault;
 use App\Support\SchedulerHeartbeat;
 use Illuminate\Http\RedirectResponse;
@@ -10,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\Process\Process;
 use Throwable;
@@ -29,12 +32,11 @@ class SystemController extends Controller
         'audit.view' => 'Xem nhật ký',
     ];
 
-    public function index(): View
+    public function index(NotificationInbox $inbox): View
     {
         $this->role(['owner']);
         $branches = DB::table('branches')->orderBy('name')->get();
         $permissions = DB::table('role_permissions')->get()->keyBy(fn ($row) => $row->role.'|'.$row->permission);
-        $notifications = DB::table('system_notifications')->orderByDesc('id')->limit(50)->get();
         $integrations = DB::table('system_integrations')->orderBy('kind')->orderBy('name')->get();
         $documents = DB::table('document_records as d')->leftJoin('users as u', 'u.id', '=', 'd.uploaded_by')
             ->select('d.*', 'u.name as uploader_name')->orderByDesc('d.id')->limit(50)->get();
@@ -51,7 +53,8 @@ class SystemController extends Controller
         return view('admin.system', [
             'branches' => $branches,
             'permissions' => $permissions,
-            'notifications' => $notifications,
+            'staff' => User::query()->where('active', true)->orderBy('name')->get(['id', 'name', 'role']),
+            'sentMessages' => $inbox->sentMessages(),
             'integrations' => $integrations,
             'documents' => $documents,
             'insights' => $insights,
@@ -123,7 +126,10 @@ class SystemController extends Controller
         return back()->with('success', 'Đã thêm chi nhánh.');
     }
 
-    public function notify(Request $request): RedirectResponse
+    /**
+     * A message from the owner to one person or to everyone (F03.15).
+     */
+    public function notify(Request $request, NotificationInbox $inbox): RedirectResponse
     {
         $this->role(['owner']);
         $data = $request->validate([
@@ -133,19 +139,20 @@ class SystemController extends Controller
             'level' => 'required|in:info,warning,danger,success',
             'link' => 'nullable|string|max:255',
         ]);
-        $id = DB::table('system_notifications')->insertGetId($data + ['read_at' => null, 'created_at' => now(), 'updated_at' => now()]);
-        $this->audit('system.notification_created', 'notification', $id);
+        $link = NotificationInbox::pageInThisWeb($data['link'] ?? null);
+        if (! empty($data['link']) && $link === null) {
+            throw ValidationException::withMessages(['link' => 'Chỉ dán được địa chỉ một trang trong web này, ví dụ '.route('d06.index').'.']);
+        }
+        $readers = isset($data['user_id']) ? [(int) $data['user_id']] : User::query()->where('active', true)->pluck('id')->all();
+        $inbox->send($readers, $data['title'], $data['message'], $data['level'], $link);
+        $this->audit('system.notification_created', 'notification', 0, ['title' => $data['title'], 'readers' => count($readers)]);
 
-        return back()->with('success', 'Đã gửi thông báo trong hệ thống.');
+        return back()->with('success', 'Đã gửi tin cho '.count($readers).' người.');
     }
 
-    public function readNotification(int $id): RedirectResponse
+    public function readNotification(int $id, NotificationInbox $inbox): RedirectResponse
     {
-        $notification = DB::table('system_notifications')->find($id);
-        abort_unless($notification && ($notification->user_id === null || (int) $notification->user_id === (int) Auth::id()), 404);
-        DB::table('system_notifications')->where('id', $id)->update(['read_at' => now(), 'updated_at' => now()]);
-
-        return redirect($notification->link ?: route('admin.system'));
+        return redirect($inbox->open((int) Auth::id(), $id) ?? route('admin.system'));
     }
 
     public function integration(Request $request): RedirectResponse

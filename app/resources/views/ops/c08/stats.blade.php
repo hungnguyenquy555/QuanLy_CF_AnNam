@@ -1,6 +1,6 @@
 @extends('layouts.metis')
-@section('title', 'Thống kê giao hàng (C08) · '.$shop['shop_name'])
-@section('topbar', 'Thống kê giao hàng (C08.12)')
+@section('title', 'Thống kê giao hàng · '.$shop['shop_name'])
+@section('topbar', 'Thống kê giao hàng')
 
 @php
     $money = fn (int $amount): string => \App\Domains\Shared\MoneyService::formatVnd($amount);

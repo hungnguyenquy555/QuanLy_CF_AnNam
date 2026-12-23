@@ -1,8 +1,8 @@
 @extends('layouts.metis')
 @section('title', 'Công thức pha chế · '.$shop['shop_name'])
-@section('topbar', 'Công thức pha chế (BOM)')
+@section('topbar', 'Công thức pha chế')
 @section('content')
-<x-page-header title="Công thức pha chế (BOM)" subtitle="Định lượng theo biến thể, topping, lựa chọn của khách, bán thành phẩm, giá vốn ước tính và khả năng cung ứng." />
+<x-page-header title="Công thức pha chế" subtitle="Định lượng theo biến thể, topping, lựa chọn của khách, bán thành phẩm, giá vốn ước tính và khả năng cung ứng." />
 
 @include('ops.c03._nav')
 
@@ -84,7 +84,7 @@
 
 @if($access['quantities'])
     <div class="card mb-3">
-        <div class="card-header"><h2 class="h6 mb-0">Định lượng topping (C03.07)</h2></div>
+        <div class="card-header"><h2 class="h6 mb-0">Định lượng topping</h2></div>
         <div class="card-body p-0">
             @if($toppings->isEmpty())
                 <div class="empty-state"><strong>Chưa có dữ liệu</strong><span>Chưa có topping nào.</span></div>
@@ -134,7 +134,7 @@
     </div>
 
     <div class="card mb-3">
-        <div class="card-header"><h2 class="h6 mb-0">Định lượng theo lựa chọn của khách (C03.08)</h2></div>
+        <div class="card-header"><h2 class="h6 mb-0">Định lượng theo lựa chọn của khách</h2></div>
         <div class="card-body p-0">
             @if($optionValues->isEmpty())
                 <div class="empty-state"><strong>Chưa có dữ liệu</strong><span>Chưa có nhóm lựa chọn nào.</span></div>
@@ -179,7 +179,7 @@
     </div>
 
     <div class="card mb-3">
-        <div class="card-header"><h2 class="h6 mb-0">Công thức bán thành phẩm (C03.09)</h2></div>
+        <div class="card-header"><h2 class="h6 mb-0">Công thức bán thành phẩm</h2></div>
         <div class="card-body">
             @if($semiFinished->isEmpty())
                 <div class="empty-state"><strong>Chưa có dữ liệu</strong><span>Chưa có nguyên liệu nào được đánh dấu bán thành phẩm (khai báo ở màn Nguyên vật liệu).</span></div>

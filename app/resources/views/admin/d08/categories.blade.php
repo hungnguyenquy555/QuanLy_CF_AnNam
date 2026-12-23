@@ -1,11 +1,11 @@
 @extends('layouts.metis')
 @section('title', 'Danh mục thu chi · '.$shop['shop_name'])
-@section('topbar', 'Danh mục thu chi (D08)')
+@section('topbar', 'Danh mục thu chi')
 
 @section('content')
 <x-page-header
-    title="Danh mục khoản thu & khoản chi (D08.01–D08.02)"
-    subtitle="Khai báo danh mục thu/chi và bản chất tài chính để tách biệt chi phí P&L, tài sản kho và góp/rút vốn."
+    title="Danh mục khoản thu & khoản chi"
+    subtitle="Đặt danh mục thu, chi và chọn loại cho từng danh mục, để chi phí, tiền nhập hàng và vốn góp không lẫn vào nhau."
     :back="['url' => route('d08.index'), 'label' => 'Về tổng quan D08']"
 >
     @if($canFullManage)
@@ -20,7 +20,7 @@
 
 <div class="alert alert-warning mb-4">
     <i class="bi bi-exclamation-triangle me-2"></i>
-    <strong>Nguyên tắc chống cộng trùng (D08.05):</strong> Doanh thu bán hàng được tổng hợp duy nhất từ nguồn POS (<code>payments - refunds</code>). Hệ thống chặn tạo danh mục hoặc phiếu thu tay mang mã/bản chất doanh thu bán hàng (<code>sales</code>, <code>sales_revenue</code>).
+    <strong>Không cộng trùng doanh thu:</strong> tiền bán hàng chỉ lấy từ đơn đã thu tiền, trừ tiền đã hoàn. Vì vậy không tạo được danh mục hoặc phiếu thu tay cho tiền bán hàng.
 </div>
 
 @if($canFullManage)

@@ -1,13 +1,13 @@
 @extends('layouts.metis')
 @section('title', 'Đối soát chuyển khoản · '.$shop['shop_name'])
-@section('topbar', 'Sổ quỹ & dòng tiền (D09)')
+@section('topbar', 'Sổ quỹ & dòng tiền')
 
 @section('content')
 @php
     $vnd = fn (int $amount): string => \App\Domains\Shared\MoneyService::formatVnd($amount);
 @endphp
 
-<x-page-header title="Đối soát chuyển khoản (D09.08)" subtitle="So giao dịch sổ của tài khoản ngân hàng với sao kê. Ưu tiên khớp mã tham chiếu, sau đó số tiền và ngày (±2 ngày)." />
+<x-page-header title="Đối soát chuyển khoản" subtitle="So giao dịch sổ của tài khoản ngân hàng với sao kê. Ưu tiên khớp mã tham chiếu, sau đó số tiền và ngày (±2 ngày)." />
 
 @include('admin.d09._nav')
 
@@ -35,10 +35,10 @@
         <div class="card-header fw-semibold">Kết quả hồ sơ #{{ $result['case_id'] }} — khớp {{ $result['matched_count'] }} giao dịch, chênh lệch ròng {{ $vnd((int) $result['difference']) }}</div>
         <div class="card-body row">
             <div class="col-md-6"><h6>Chỉ có trên sao kê</h6>
-                @forelse($result['statement_only'] as $line)<div class="small">{{ $line['date'] }} · {{ $vnd((int) $line['amount']) }} · {{ $line['reference'] }}</div>@empty<div class="small text-muted">Không có</div>@endforelse
+                @forelse($result['statement_only'] as $line)<div class="small">{{ \App\Support\VnDate::show($line['date']) }} · {{ $vnd((int) $line['amount']) }} · {{ $line['reference'] }}</div>@empty<div class="small text-muted">Không có</div>@endforelse
             </div>
             <div class="col-md-6"><h6>Chỉ có trên sổ</h6>
-                @forelse($result['book_only'] as $row)<div class="small">{{ $row['occurred_at'] }} · {{ $row['direction'] === 'in' ? '+' : '-' }}{{ $vnd((int) $row['amount']) }} · {{ $row['description'] }}</div>@empty<div class="small text-muted">Không có</div>@endforelse
+                @forelse($result['book_only'] as $row)<div class="small">{{ \App\Support\VnDate::show($row['occurred_at']) }} · {{ $row['direction'] === 'in' ? '+' : '-' }}{{ $vnd((int) $row['amount']) }} · {{ $row['description'] }}</div>@empty<div class="small text-muted">Không có</div>@endforelse
             </div>
         </div>
     </div>
@@ -54,7 +54,7 @@
                 <thead><tr><th>Hồ sơ</th><th>Tài khoản</th><th>Kỳ</th><th class="text-end">Khớp</th><th class="text-end">Chênh lệch ròng</th><th>Trạng thái</th></tr></thead>
                 <tbody>
                 @foreach($cases as $case)
-                    <tr><td>#{{ $case->id }}</td><td>{{ $case->data['account_name'] ?? '' }}</td><td class="small">{{ $case->data['from'] ?? '' }} → {{ $case->data['to'] ?? '' }}</td>
+                    <tr><td>#{{ $case->id }}</td><td>{{ $case->data['account_name'] ?? '' }}</td><td class="small">{{ \App\Support\VnDate::show($case->data['from'] ?? null, '') }} → {{ \App\Support\VnDate::show($case->data['to'] ?? null, '') }}</td>
                         <td class="text-end">{{ $case->data['matched_count'] ?? 0 }}</td><td class="text-end">{{ $vnd((int) ($case->data['difference'] ?? 0)) }}</td>
                         <td>{{ ['open' => 'Chờ xử lý', 'matched' => 'Khớp', 'resolved' => 'Đã xử lý'][$case->status] ?? $case->status }}</td></tr>
                 @endforeach

@@ -59,7 +59,7 @@ final class FinanceReportService
         $byLineMovements = [];
         foreach ($lines->pluck('id')->chunk(500) as $ids) {
             $movements = DB::table('stock_movements')
-                ->whereIn('order_item_id', $ids->all())
+                ->whereIntegerInRaw('order_item_id', $ids->all())
                 ->whereIn('type', self::COGS_MOVEMENT_TYPES)
                 ->get(['order_item_id', 'change_milli', 'unit_cost']);
             foreach ($movements as $mv) {
@@ -427,12 +427,13 @@ final class FinanceReportService
         $cFrom = Carbon::parse($from->toDateTimeString());
         $cTo = Carbon::parse($to->toDateTimeString());
 
-        $daily = $this->cashbook->dailyFlow($cFrom, $cTo);
-        $monthly = $this->cashbook->monthlyFlow($cFrom, $cTo);
+        $entries = $this->cashbook->flowEntries($cFrom, $cTo);
+        $entriesByFund = $entries->groupBy('fund');
+        $openBalances = $this->cashbook->balances($cFrom->copy()->subSecond());
+        $daily = $this->cashbook->dailyFlowOf($entries, $cFrom, $cTo, array_sum($openBalances));
+        $monthly = $this->cashbook->monthlyFlowOf($entries);
 
         $accounts = DB::table('finance_accounts')->orderBy('kind')->orderBy('name')->get();
-        $openBalances = $this->cashbook->balances($cFrom->copy()->subSecond());
-        $closeBalances = $this->cashbook->balances($cTo);
 
         $fundMeta = [];
         foreach ($accounts as $acc) {
@@ -447,11 +448,9 @@ final class FinanceReportService
         $allFundCodes = array_unique(array_merge(
             array_keys($fundMeta),
             array_keys($openBalances),
-            array_keys($closeBalances),
-            array_keys($monthly['by_fund'])
+            $entriesByFund->keys()->all()
         ));
 
-        $entriesByFund = $this->cashbook->entries($cFrom, $cTo)->groupBy('fund');
         $byFund = [];
         foreach ($allFundCodes as $code) {
             $meta = $fundMeta[$code] ?? ['code' => $code, 'name' => CashbookLedgerService::KINDS[$code] ?? $code, 'kind' => $code, 'active' => true];
@@ -461,7 +460,7 @@ final class FinanceReportService
             $internalIn = (int) $fundRows->where('is_internal', true)->where('direction', 'in')->sum('amount');
             $internalOut = (int) $fundRows->where('is_internal', true)->where('direction', 'out')->sum('amount');
             $opening = (int) ($openBalances[$code] ?? 0);
-            $closing = (int) ($closeBalances[$code] ?? 0);
+            $closing = $opening + (int) $fundRows->sum('signed');
 
             $byFund[] = [
                 'code' => $code,

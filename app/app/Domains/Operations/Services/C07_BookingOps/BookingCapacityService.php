@@ -216,15 +216,15 @@ final class BookingCapacityService
 
         $totalSeats = 0;
         foreach ($tables as $table) {
-            abort_unless((bool) $table->active, 409, 'Bàn '.$table->name.' đang tạm ngừng phục vụ.');
-            abort_if($areaId !== null && (int) $table->area_id !== $areaId, 409, 'Bàn '.$table->name.' không thuộc khu vực đã đặt.');
+            abort_unless((bool) $table->active, 409, TableGroup::label($table->name).' đang tạm ngừng phục vụ.');
+            abort_if($areaId !== null && (int) $table->area_id !== $areaId, 409, TableGroup::label($table->name).' không thuộc khu vực đã đặt.');
             $totalSeats += (int) ($table->capacity ?? 0);
 
             if ($checkLiveOccupancy) {
                 abort_if(
                     TableGroup::openSessionFor((int) $table->id, true) !== null,
                     409,
-                    'Bàn '.$table->name.' đang có khách phục vụ.'
+                    TableGroup::label($table->name).' đang có khách phục vụ.'
                 );
             }
         }
@@ -248,8 +248,8 @@ final class BookingCapacityService
             $otherIds = $this->bookingTableIds($other);
             $conflicts = array_values(array_intersect($cleanIds, $otherIds));
             if ($conflicts !== []) {
-                $names = array_map(fn (int $tid): string => (string) ($tablesById[$tid]->name ?? '#'.$tid), $conflicts);
-                abort(409, 'Bàn '.implode(', ', $names).' đã có lịch đặt trùng giờ (mã '.$other->code.').');
+                $names = array_map(fn (int $tid): string => TableGroup::label((string) ($tablesById[$tid]->name ?? '#'.$tid)), $conflicts);
+                abort(409, implode(', ', $names).' đã có lịch đặt trùng giờ (mã '.$other->code.').');
             }
         }
 

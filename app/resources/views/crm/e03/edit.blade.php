@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Chỉnh sửa khuyến mãi: '.$promotion->name.' · '.$shop['shop_name'])
-@section('topbar', 'Chi tiết khuyến mãi (E03.02)')
+@section('topbar', 'Chi tiết khuyến mãi')
 
 @section('content')
 @php
@@ -281,7 +281,7 @@
                     @endif
 
                     <div class="col-12">
-                        <label class="form-label small" for="ed-allow-stack">Mã/ID cho phép cộng dồn</label>
+                        <label class="form-label small" for="ed-allow-stack">Được dùng chung với các mã</label>
                         <input class="form-control form-control-sm" id="ed-allow-stack" name="conditions[allow_stack_with]" value="{{ $allowStackVal }}">
                     </div>
 
@@ -310,7 +310,7 @@
         </div>
 
         <div class="card">
-            <div class="card-header"><h2 class="h6 mb-0">Nhật ký thay đổi (Audit)</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0">Nhật ký thay đổi</h2></div>
             <div class="card-body p-0">
                 @if($promotion->audit_logs->isEmpty())
                     <div class="p-3 text-center text-muted small">Chưa có dữ liệu</div>
@@ -318,8 +318,8 @@
                     <ul class="list-group list-group-flush small">
                         @foreach($promotion->audit_logs as $log)
                             <li class="list-group-item">
-                                <div class="fw-semibold">{{ $log->action }}</div>
-                                <div class="text-muted">{{ $log->actor_name ?? 'Hệ thống' }} · {{ $log->created_at }}</div>
+                                <div class="fw-semibold">{{ \App\Domains\System\Services\F04_Audit\AuditNames::action($log->action) }}</div>
+                                <div class="text-muted">{{ $log->actor_name ?? 'Hệ thống' }} · {{ \App\Support\VnDate::show($log->created_at) }}</div>
                                 @if($log->reason)
                                     <div>Lý do: {{ $log->reason }}</div>
                                 @endif

@@ -1,10 +1,10 @@
 @extends('layouts.metis')
 @section('title', 'Thu chi định kỳ · '.$shop['shop_name'])
-@section('topbar', 'Khoản thu chi định kỳ (D08)')
+@section('topbar', 'Khoản thu chi định kỳ')
 
 @section('content')
 <x-page-header
-    title="Quản lý khoản thu chi định kỳ (D08.17)"
+    title="Quản lý khoản thu chi định kỳ"
     subtitle="Quản lý lịch lặp và sinh phiếu nháp đến hạn — không tự động ghi sổ quỹ hay đánh dấu đã thanh toán."
     :back="['url' => route('d08.index'), 'label' => 'Về tổng quan D08']"
 >
@@ -119,7 +119,7 @@
                         </td>
                         <td>{{ $item->frequency_label }}</td>
                         <td>
-                            <span>{{ $item->next_due_date }}</span>
+                            <span>{{ \App\Support\VnDate::show($item->next_due_date) }}</span>
                             @if($item->is_due)
                                 <span class="badge bg-warning-subtle text-warning-emphasis ms-1">Đến hạn</span>
                             @endif

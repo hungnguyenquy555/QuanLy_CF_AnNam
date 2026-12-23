@@ -175,8 +175,8 @@ class D13AccessExportAndReadOnlyTest extends TestCase
         $cacheControl = (string) $printRes->headers->get('Cache-Control');
         $this->assertStringContainsString('no-store', $cacheControl);
         $this->assertStringContainsString('private', $cacheControl);
-        $printRes->assertSee('2026-10-01');
-        $printRes->assertSee('2026-10-31');
+        $printRes->assertSee('01/10/2026');
+        $printRes->assertSee('31/10/2026');
         $printRes->assertSee('@media print', false);
 
         $this->actingAs($owner, 'web')->get('/mgmt/d13/export?section=overview&format=csv&from=2026-10-01&to=2026-10-31')->assertOk();

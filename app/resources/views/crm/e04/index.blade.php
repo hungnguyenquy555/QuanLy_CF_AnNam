@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Quản lý voucher · '.$shop['shop_name'])
-@section('topbar', 'Quản lý voucher (E04)')
+@section('topbar', 'Quản lý voucher')
 
 @section('content')
 <x-page-header
@@ -126,8 +126,8 @@
                             <div class="text-muted">{{ $voucher->usage_rate_label }}</div>
                         </td>
                         <td class="small">
-                            <div>{{ $voucher->starts_at ?? 'Ngay lập tức' }}</div>
-                            <div class="text-muted">→ {{ $voucher->expires_at ?? 'Không giới hạn' }}</div>
+                            <div>{{ \App\Support\VnDate::show($voucher->starts_at ?? null, 'Ngay lập tức') }}</div>
+                            <div class="text-muted">→ {{ \App\Support\VnDate::show($voucher->expires_at ?? null, 'Không giới hạn') }}</div>
                         </td>
                         <td><span class="badge {{ $voucher->status_badge }}">{{ $voucher->status_label }}</span></td>
                         <td class="pe-3 text-end">

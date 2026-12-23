@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Thành viên & tích điểm · '.$shop['shop_name'])
-@section('topbar', 'Thành viên & tích điểm (E02)')
+@section('topbar', 'Thành viên & tích điểm')
 
 @section('content')
 <x-page-header
@@ -12,7 +12,7 @@
 
 <div class="row g-3 mb-4">
     <div class="col-md-3"><div class="card h-100"><div class="card-body">
-        <div class="text-muted small">Điểm phát hành ({{ $stats['from'] }} → {{ $stats['to'] }})</div>
+        <div class="text-muted small">Điểm phát hành ({{ \App\Support\VnDate::show($stats['from']) }} → {{ \App\Support\VnDate::show($stats['to']) }})</div>
         <div class="h5 mb-0">{{ number_format($stats['issued'], 0, ',', '.') }}</div>
     </div></div></div>
     <div class="col-md-3"><div class="card h-100"><div class="card-body">

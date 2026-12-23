@@ -1,9 +1,9 @@
 @extends('layouts.metis')
-@section('title', 'Đối soát giao dịch · '.$shop['shop_name'])
-@section('topbar', 'Đối soát giao dịch (B04)')
+@section('title', 'Đối soát chuyển khoản · '.$shop['shop_name'])
+@section('topbar', 'Đối soát chuyển khoản')
 
 @section('content')
-<x-page-header title="Đối soát giao dịch" subtitle="Chuyển khoản, ví và thẻ: chờ xác minh, lệch tiền, đã khớp">
+<x-page-header title="Đối soát chuyển khoản" subtitle="Chuyển khoản, ví và thẻ: chờ xác minh, lệch tiền, đã khớp">
 </x-page-header>
 
 <form method="get" class="row g-2 mb-3">

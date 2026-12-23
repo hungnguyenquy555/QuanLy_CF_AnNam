@@ -24,8 +24,8 @@ use Illuminate\Support\Str;
 final class ProductCatalogService
 {
     public const CHANNELS = [
-        'dine_in' => 'Tại quán (Dine-in)',
-        'takeaway' => 'Mang đi (Pickup)',
+        'dine_in' => 'Tại quán',
+        'takeaway' => 'Mang đi',
         'delivery' => 'Giao hàng (Delivery)',
     ];
 
@@ -92,13 +92,15 @@ final class ProductCatalogService
         $imageCounts = $productIds === [] ? collect() : DB::table('product_images')->whereIn('product_id', $productIds)->selectRaw('product_id, count(*) as total')->groupBy('product_id')->pluck('total', 'product_id');
         $orderItemCounts = $productIds === [] ? collect() : DB::table('order_items')->whereIn('product_id', $productIds)->selectRaw('product_id, count(*) as total')->groupBy('product_id')->pluck('total', 'product_id');
 
+        $soldCosts = $withCost ? $this->soldCosts($productIds) : null;
+
         $bomMap = [];
         $costMap = [];
         foreach ($products as $product) {
             $pid = (int) $product->id;
             $bomMap[$pid] = $this->checkBomAvailability($pid);
             if ($withCost) {
-                $costMap[$pid] = $this->calculateCostAndMargin($pid);
+                $costMap[$pid] = $this->calculateCostAndMargin($pid, $soldCosts);
             }
         }
 
@@ -831,9 +833,10 @@ final class ProductCatalogService
      * D02.17 & D02.18: Calculate estimated BOM cost, actual historical COGS (or null if none),
      * gross profit (VND int) and gross margin (%) using bcmath (no floating point for VND).
      *
+     * @param  Collection<int, object>|null  $soldCosts  result of soldCosts() when a list already has it
      * @return array<string, mixed>
      */
-    public function calculateCostAndMargin(int $productId): array
+    public function calculateCostAndMargin(int $productId, ?Collection $soldCosts = null): array
     {
         $product = DB::table('products')->find($productId);
         abort_unless($product !== null, 404, 'Không tìm thấy sản phẩm.');
@@ -847,11 +850,7 @@ final class ProductCatalogService
             ? bcdiv(bcmul((string) ($price - $estimatedCost), '100', 4), (string) $price, 1)
             : null;
 
-        $actualQuery = DB::table('order_items')
-            ->where('product_id', $productId)
-            ->where('cogs_amount', '>', 0)
-            ->selectRaw('sum(cogs_amount) as total_cogs, sum(quantity) as total_qty')
-            ->first();
+        $actualQuery = ($soldCosts ?? $this->soldCosts([$productId]))->get($productId);
 
         $actualAvgCost = ($actualQuery && (int) $actualQuery->total_qty > 0)
             ? (int) bcdiv((string) $actualQuery->total_cogs, (string) $actualQuery->total_qty, 0)
@@ -888,6 +887,23 @@ final class ProductCatalogService
             'gross_margin_pct' => $grossMarginPct,
             'sizes' => $sizeMetrics,
         ];
+    }
+
+    /**
+     * Cost of what was really sold, per product (total_cogs, total_qty).
+     *
+     * @param  list<int>  $productIds
+     * @return Collection<int, object>
+     */
+    private function soldCosts(array $productIds): Collection
+    {
+        return DB::table('order_items')
+            ->whereIn('product_id', $productIds)
+            ->where('cogs_amount', '>', 0)
+            ->selectRaw('product_id, sum(cogs_amount) as total_cogs, sum(quantity) as total_qty')
+            ->groupBy('product_id')
+            ->get()
+            ->keyBy('product_id');
     }
 
     /**
@@ -935,6 +951,7 @@ final class ProductCatalogService
                     'unit' => $ing?->unit ?? '',
                 ];
                 $maxServable = 0;
+
                 continue;
             }
 
@@ -1146,6 +1163,7 @@ final class ProductCatalogService
                     'after' => '-',
                 ];
                 $errorCount++;
+
                 continue;
             }
 
@@ -1190,6 +1208,7 @@ final class ProductCatalogService
                 foreach ($preview['items'] as $item) {
                     if (! $item['valid']) {
                         $errors[] = $item;
+
                         continue;
                     }
 
@@ -1488,7 +1507,7 @@ final class ProductCatalogService
             $list = is_array($raw['exceptions'])
                 ? $raw['exceptions']
                 : preg_split('/[\s,;]+/', (string) $raw['exceptions']);
-            $dates = array_values(array_unique(array_filter(array_map('trim', (array) $list), fn (string $d): bool => (bool) preg_match('/^\d{4}-\d{2}-\d{2}$/', $d))));
+            $dates = array_values(array_unique(array_filter(array_map(fn (mixed $day): ?string => $this->storedDay((string) $day), (array) $list))));
             if ($dates !== []) {
                 $out['exceptions'] = $dates;
             }
@@ -1498,6 +1517,22 @@ final class ProductCatalogService
         }
 
         return $out;
+    }
+
+    /**
+     * A day typed as 31/12/2026 or 2026-12-31, the way it is stored; null when there is no such day.
+     */
+    private function storedDay(string $typed): ?string
+    {
+        if (preg_match('~^(\d{1,2})/(\d{1,2})/(\d{4})$~', trim($typed), $parts) === 1) {
+            [, $day, $month, $year] = $parts;
+        } elseif (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', trim($typed), $parts) === 1) {
+            [, $year, $month, $day] = $parts;
+        } else {
+            return null;
+        }
+
+        return checkdate((int) $month, (int) $day, (int) $year) ? sprintf('%04d-%02d-%02d', $year, $month, $day) : null;
     }
 
     /**

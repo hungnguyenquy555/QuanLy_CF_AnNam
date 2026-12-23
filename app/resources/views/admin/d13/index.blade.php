@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', ($report['section_title'] ?? 'Báo cáo và thống kê').' · '.($shop['shop_name'] ?? 'An Nam Cafe'))
-@section('topbar', 'Báo cáo & Thống kê (D13)')
+@section('topbar', 'Báo cáo & Thống kê')
 
 @use('App\Domains\Management\Services\D13_Report\ReportScope')
 @use('App\Domains\Shared\MoneyService')
@@ -20,7 +20,7 @@
 @section('content')
 <x-page-header
     :title="$report['section_title'] ?? 'Báo cáo và thống kê'"
-    subtitle="Dữ liệu đối chiếu từ giao dịch nguồn · Múi giờ {{ $meta['timezone'] }} · Loại bỏ đơn demo · Phân quyền giá vốn &amp; lợi nhuận tại server."
+    subtitle="Số liệu lấy từ đơn hàng, thu chi và kho của quán. Đơn thử không được tính."
 >
     <div class="d-flex flex-wrap gap-2">
         <a class="btn btn-sm btn-outline-secondary" target="_blank" href="{{ route('d13.print', $queryParams + ['section' => $section] + ($section === 'compare' ? ['compare_from' => $report['period_b']['from'] ?? '', 'compare_to' => $report['period_b']['to'] ?? ''] : [])) }}">
@@ -36,14 +36,14 @@
 </x-page-header>
 
 <div class="d-flex flex-wrap align-items-center gap-2 mb-3 small">
-    <span class="text-muted">Kỳ báo cáo: <strong>{{ $meta['from'] }}</strong> → <strong>{{ $meta['to'] }}</strong></span>
+    <span class="text-muted">Kỳ báo cáo: <strong>{{ \App\Support\VnDate::show($meta['from']) }}</strong> → <strong>{{ \App\Support\VnDate::show($meta['to']) }}</strong></span>
     <span class="text-muted">· Cơ sở: <strong>{{ $meta['filters']['branch_name'] }}</strong></span>
     @if($meta['provisional'])
         <span class="badge bg-warning-subtle text-warning-emphasis">{{ $meta['provisional_note'] }}</span>
     @else
         <span class="badge bg-success-subtle text-success-emphasis">{{ $meta['provisional_note'] }}</span>
     @endif
-    <span class="text-muted ms-auto">Nguồn: {{ implode(', ', $meta['sources'] ?: ['—']) }} · Tạo lúc {{ $meta['generated_at'] }}</span>
+    <span class="text-muted ms-auto">Tạo lúc {{ \App\Support\VnDate::show($meta['generated_at']) }}</span>
 </div>
 
 <form method="get" action="{{ $section === 'compare' ? route('d13.compare') : ($section === 'overview' ? route('d13.index') : route('d13.section', $section)) }}" class="card card-body mb-3">
@@ -107,15 +107,12 @@
             <button class="btn btn-sm btn-primary" type="submit">Lọc báo cáo</button>
         </div>
     </div>
-    @if($errors->any())
-        <div class="alert alert-danger py-2 small mt-2 mb-0">@foreach($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>
-    @endif
 </form>
 
 <div class="card card-body mb-4 py-2">
     <div class="d-flex flex-wrap gap-1 small">
         <a class="btn btn-xs {{ $section === 'overview' ? 'btn-primary' : 'btn-outline-secondary' }}" href="{{ route('d13.index', $queryParams) }}">Tổng quan</a>
-        <a class="btn btn-xs {{ $section === 'compare' ? 'btn-primary' : 'btn-outline-secondary' }}" href="{{ route('d13.compare', $queryParams) }}">So sánh 2 kỳ (D13.41)</a>
+        <a class="btn btn-xs {{ $section === 'compare' ? 'btn-primary' : 'btn-outline-secondary' }}" href="{{ route('d13.compare', $queryParams) }}">So sánh 2 kỳ</a>
         @foreach($sections as $sKey => $sLabel)
             @continue($sKey === 'overview')
             <a class="btn btn-xs {{ $section === $sKey ? 'btn-primary' : 'btn-outline-secondary' }}" href="{{ route('d13.section', ['section' => $sKey] + $queryParams) }}">{{ $sLabel }}</a>
@@ -126,7 +123,7 @@
 @if($section === 'compare')
     <div class="card mb-4">
         <div class="card-header">
-            <h2 class="h6 mb-0">So sánh kỳ A ({{ $report['period_a']['from'] }} → {{ $report['period_a']['to'] }}) với kỳ gốc B ({{ $report['period_b']['from'] }} → {{ $report['period_b']['to'] }})</h2>
+            <h2 class="h6 mb-0">So sánh kỳ A ({{ \App\Support\VnDate::show($report['period_a']['from']) }} → {{ \App\Support\VnDate::show($report['period_a']['to']) }}) với kỳ gốc B ({{ \App\Support\VnDate::show($report['period_b']['from']) }} → {{ \App\Support\VnDate::show($report['period_b']['to']) }})</h2>
         </div>
         <div class="table-responsive">
             <table class="table table-sm align-middle mb-0 small">
@@ -279,6 +276,6 @@
 @endif
 
 <div class="alert alert-light border small text-muted mb-0">
-    <strong>D13.45 — Gửi báo cáo định kỳ tự động:</strong> Tạm hoãn / đang chờ hạ tầng cấu hình lịch gửi định kỳ &amp; hàng đợi email (xem <code>docs/contract-requests/D13.md</code>).
+    Chưa có phần tự gửi báo cáo định kỳ qua email. Hãy dùng nút Bản in / PDF hoặc Xuất CSV ở trên.
 </div>
 @endsection

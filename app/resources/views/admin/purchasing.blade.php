@@ -20,7 +20,7 @@
 <h2 class="h5 mb-0">Đơn mua #{{ $order->id }} · {{ $order->supplier_name }}</h2>
 <span class="badge bg-secondary-subtle text-secondary-emphasis">{{ ['draft'=>'Nháp','approved'=>'Đã duyệt','partial'=>'Nhận một phần','received'=>'Đã nhận đủ'][$order->status] }}</span>
 </div><div class="card-body">
-<p class="text-muted">{{ $order->note }} @if($order->due_on) · Hạn thanh toán {{ $order->due_on }}@endif</p>
+<p class="text-muted">{{ $order->note }} @if($order->due_on) · Hạn thanh toán {{ \App\Support\VnDate::show($order->due_on) }}@endif</p>
 @if($order->status === 'draft')<form method="post" action="{{ route('admin.purchasing.approve',$order->id) }}">@csrf<button class="btn btn-primary mb-3">Duyệt đơn mua</button></form>@endif
 @foreach($lines[$order->id] ?? [] as $line)
 <div class="border rounded p-3 mb-2">

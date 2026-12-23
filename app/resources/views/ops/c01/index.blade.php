@@ -1,13 +1,15 @@
 @extends('layouts.metis')
 @section('title', 'Màn hình pha chế · '.$shop['shop_name'])
-@section('topbar', 'Pha chế KDS (C01)')
+@section('topbar', 'Màn pha chế')
 
 @php($mins = fn ($s) => intdiv((int) $s, 60).' phút')
 
 @section('content')
 <x-page-header title="Màn hình pha chế" subtitle="Món đã xác nhận, xếp theo ưu tiên và thời điểm xác nhận">
     <button type="button" class="btn btn-sm btn-outline-secondary" id="kds-sound" aria-pressed="false"><i class="bi bi-volume-mute"></i> <span>Âm thanh: tắt</span></button>
-    <a class="btn btn-sm btn-outline-secondary" href="{{ route('c01.history') }}">Lịch sử</a>
+    @if(\App\Domains\Shared\RbacService::allowed('kitchen.operate'))
+        <a class="btn btn-sm btn-outline-secondary" href="{{ route('c01.history') }}">Lịch sử</a>
+    @endif
     @if($canManage)
         <a class="btn btn-sm btn-outline-secondary" href="{{ route('c01.stats') }}">Thống kê</a>
         <a class="btn btn-sm btn-outline-secondary" href="{{ route('c01.stations') }}">Quầy pha chế</a>
@@ -85,7 +87,7 @@
                         @if(!empty($item->note))<div class="small fw-bold text-danger"><i class="bi bi-chat-left-text"></i> {{ $item->note }}</div>@endif
                         @if((int) $item->reprepare_count > 0)<div class="small text-warning">Pha lại lần {{ $item->reprepare_count }}: {{ $item->reprepare_reason }}</div>@endif
                         <div class="small {{ $item->is_overdue ? 'text-danger fw-bold' : 'text-muted' }}">
-                            {{ $item->is_overdue ? 'Quá giờ' : 'Đã chờ' }} {{ $mins($item->elapsed_seconds) }} / SLA {{ $mins($item->sla_seconds) }}
+                            {{ $item->is_overdue ? 'Quá giờ, đã chờ' : 'Đã chờ' }} {{ $mins($item->elapsed_seconds) }} (tối đa {{ $mins($item->sla_seconds) }})
                         </div>
                         @if($item->open_issue)
                             <div class="small text-danger">Sự cố: {{ $item->open_issue->reason }} — chờ quản lý xử lý</div>

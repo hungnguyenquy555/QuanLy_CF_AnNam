@@ -16,7 +16,7 @@
 @include('ops.c06._nav')
 
 <div class="card mb-3">
-    <div class="card-header"><h2 class="h6 mb-0">Đề xuất nhập nguyên liệu sắp hết (C06.02)</h2></div>
+    <div class="card-header"><h2 class="h6 mb-0">Đề xuất nhập nguyên liệu sắp hết</h2></div>
     <div class="card-body p-0">
         @if($suggestions->isEmpty())
             <div class="empty-state">
@@ -57,7 +57,7 @@
 @if($access['manage'])
     <details class="card mb-3">
         <summary class="card-header fw-semibold">
-            <i class="bi bi-plus-circle me-1"></i>Tạo yêu cầu mua hàng mới (C06.01)
+            <i class="bi bi-plus-circle me-1"></i>Tạo yêu cầu mua hàng mới
         </summary>
         <div class="card-body">
             <form method="post" action="{{ route('c06.requests.store') }}" class="row g-3">

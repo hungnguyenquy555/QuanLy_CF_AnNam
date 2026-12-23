@@ -590,4 +590,21 @@ class D07PayrollTest extends TestCase
             $this->actingAs($actor)->get('/mgmt/d07/my-payslips')->assertOk();
         }
     }
+
+    public function test_staff_accounts_without_a_branch_are_paid_at_the_default_branch(): void
+    {
+        $branchId = $this->defaultBranchId();
+        $owner = $this->createStaffUser('owner', $branchId, 'Chủ quán', 'management');
+        $newcomer = User::factory()->create(['name' => 'Nhân viên chưa gắn cơ sở', 'role' => 'cashier', 'branch_id' => null, 'active' => true]);
+        $otherBranchId = (int) DB::table('branches')->insertGetId(['name' => 'Cơ sở hai', 'code' => 'CS2', 'timezone' => 'Asia/Ho_Chi_Minh', 'active' => true, 'is_default' => false, 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->actingAs($owner)->get('/mgmt/d07/rules')->assertOk()->assertSee($newcomer->name);
+        $this->get("/mgmt/d06?branch_id={$branchId}")->assertOk()->assertSee($newcomer->name);
+
+        $this->postJson('/mgmt/d07/rules/bonuses', ['period' => '2026-12', 'branch_id' => $branchId, 'user_id' => $newcomer->id, 'amount' => 100000, 'reason' => 'Thưởng lễ'])->assertCreated();
+        $items = collect($this->postJson('/mgmt/d07/runs', ['period' => '2026-12', 'branch_id' => $branchId])->assertCreated()->json('data.items'));
+        $this->assertContains($newcomer->id, $items->pluck('user_id')->all());
+
+        $this->get("/mgmt/d07/rules?branch_id={$otherBranchId}")->assertOk()->assertDontSee($newcomer->name);
+    }
 }

@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', $asset->code.' · Tài sản · '.$shop['shop_name'])
-@section('topbar', 'Quản lý tài sản và thiết bị (D11)')
+@section('topbar', 'Quản lý tài sản và thiết bị')
 
 @php($vnd = fn ($amount) => \App\Domains\Shared\MoneyService::formatVnd((int) $amount))
 @php($isDisposed = $asset->status === 'disposed')
@@ -19,7 +19,7 @@
                     <dt class="col-5">Mã tài sản</dt><dd class="col-7">{{ $asset->code }}</dd>
                     <dt class="col-5">Danh mục</dt><dd class="col-7">{{ $asset->category_label }}</dd>
                     <dt class="col-5">Số lượng</dt><dd class="col-7">{{ $asset->quantity }}</dd>
-                    <dt class="col-5">Ngày mua</dt><dd class="col-7">{{ $asset->acquired_on }}</dd>
+                    <dt class="col-5">Ngày mua</dt><dd class="col-7">{{ \App\Support\VnDate::show($asset->acquired_on) }}</dd>
                     <dt class="col-5">Tình trạng</dt><dd class="col-7"><span class="badge bg-secondary-subtle text-secondary-emphasis">{{ $asset->status_label }}</span></dd>
                     <dt class="col-5">Ghi chú / vị trí</dt><dd class="col-7">{{ $asset->note ?? '—' }}</dd>
                     @if($withCost)
@@ -34,15 +34,15 @@
     <div class="col-lg-6">
         @if($withCost)
             <div class="card h-100">
-                <div class="card-header"><h2 class="h6 mb-0">Khấu hao (D11.16)</h2></div>
+                <div class="card-header"><h2 class="h6 mb-0">Khấu hao</h2></div>
                 <div class="card-body small">
                     <dl class="row mb-0">
                         <dt class="col-6">Phương pháp</dt><dd class="col-6">{{ $asset->depreciation['method_label'] }}</dd>
-                        <dt class="col-6">Thời gian khấu hao</dt><dd class="col-6">{{ $asset->depreciation['months'] }} tháng (đến {{ $asset->depreciation['ends_on'] }})</dd>
+                        <dt class="col-6">Thời gian khấu hao</dt><dd class="col-6">{{ $asset->depreciation['months'] }} tháng (đến {{ \App\Support\VnDate::show($asset->depreciation['ends_on']) }})</dd>
                         <dt class="col-6">Giá trị khấu hao</dt><dd class="col-6">{{ $vnd($asset->depreciation['depreciable']) }}</dd>
                         <dt class="col-6">Mức hằng tháng</dt><dd class="col-6">{{ $vnd($asset->depreciation['monthly']) }}</dd>
                         <dt class="col-6">Đã khấu hao</dt><dd class="col-6">{{ $asset->depreciation['months_elapsed'] }} tháng · {{ $vnd($asset->depreciation['accumulated']) }}</dd>
-                        <dt class="col-6">Giá trị còn lại ({{ $asset->depreciation['as_of'] }})</dt><dd class="col-6 fw-semibold">{{ $vnd($asset->depreciation['book_value']) }}</dd>
+                        <dt class="col-6">Giá trị còn lại ({{ \App\Support\VnDate::show($asset->depreciation['as_of']) }})</dt><dd class="col-6 fw-semibold">{{ $vnd($asset->depreciation['book_value']) }}</dd>
                     </dl>
                 </div>
             </div>
@@ -77,7 +77,7 @@
     </div>
     <div class="col-lg-6">
         <div class="card h-100">
-            <div class="card-header"><h2 class="h6 mb-0">Đổi tình trạng sử dụng (D11.11)</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0">Đổi tình trạng sử dụng</h2></div>
             <div class="card-body">
                 <form method="post" action="{{ route('d11.assets.status', $asset->id) }}" class="row g-2">
                     @csrf
@@ -132,8 +132,8 @@
                     <tr>
                         <td class="ps-3">#{{ $m->id }}</td>
                         <td>{{ $m->kind_label }}</td>
-                        <td>{{ $m->scheduled_on ?? '—' }}</td>
-                        <td>{{ $m->completed_on ?? '—' }}</td>
+                        <td>{{ \App\Support\VnDate::show($m->scheduled_on ?? null) }}</td>
+                        <td>{{ \App\Support\VnDate::show($m->completed_on ?? null) }}</td>
                         <td>{{ $m->assignee_name ?? '—' }}</td>
                         <td class="small">{{ $m->note }}</td>
                         @if($withCost)
@@ -198,7 +198,7 @@
                 @else
                     <ul class="list-unstyled small mb-0">
                         @foreach($documents as $doc)
-                            <li><a href="{{ route('d11.assets.documents.show', [$asset->id, $doc->id]) }}">{{ $doc->title }}</a> · {{ $doc->kind_label }} · {{ $doc->uploader_name }} · {{ substr((string) $doc->created_at, 0, 10) }}</li>
+                            <li><a href="{{ route('d11.assets.documents.show', [$asset->id, $doc->id]) }}">{{ $doc->title }}</a> · {{ $doc->kind_label }} · {{ $doc->uploader_name }} · {{ \App\Support\VnDate::show(substr((string) $doc->created_at, 0, 10)) }}</li>
                         @endforeach
                     </ul>
                 @endif
@@ -237,7 +237,7 @@
 
 @if($withCost && ! $isDisposed)
 <div class="card mb-4 border-danger-subtle">
-    <div class="card-header"><h2 class="h6 mb-0">Thanh lý tài sản (D11.17)</h2></div>
+    <div class="card-header"><h2 class="h6 mb-0">Thanh lý tài sản</h2></div>
     <div class="card-body">
         <form method="post" action="{{ route('d11.assets.dispose', $asset->id) }}" class="row g-2 align-items-end">
             @csrf

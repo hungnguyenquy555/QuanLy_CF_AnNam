@@ -16,8 +16,8 @@
 @php($money = fn ($v) => $v === null ? '—' : number_format((int) $v, 0, ',', '.'))
 <h1>BÁO CÁO CHỐT CA</h1>
 <p>{{ $shift->register_name }} · ca #{{ $shift->id }}<br>
-Mở: {{ $shift->opened_at }} ({{ $names['opened_by'] }})<br>
-Chốt: {{ $shift->closed_at }} ({{ $names['closed_by'] }})</p>
+Mở: {{ \App\Support\VnDate::show($shift->opened_at) }} ({{ $names['opened_by'] }})<br>
+Chốt: {{ \App\Support\VnDate::show($shift->closed_at) }} ({{ $names['closed_by'] }})</p>
 <div class="line"></div>
 <table>
     <tr><td>Tiền đầu ca</td><td>{{ $money($report['opening'] ?? 0) }}</td></tr>

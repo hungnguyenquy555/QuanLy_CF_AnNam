@@ -5,9 +5,13 @@ namespace App\Domains\Management\Services\D12_Dashboard;
 use App\Domains\Operations\Services\C04_Inventory\StockQueryService;
 use App\Domains\Pos\Services\B02_TableArea\TableManagementService;
 use App\Domains\Pos\Services\B06_CashShift\CashShiftService;
+use App\Models\User;
 use App\Support\OrderLedger;
+use App\Support\StaffMenu;
 use App\Support\Stock;
+use App\Support\VnDate;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
@@ -76,7 +80,8 @@ final class DashboardLiveService
 
         $byStatus = [];
         $recent = [];
-        $hasDetailRoute = Route::has('staff.orders.show');
+        $viewer = Auth::user();
+        $orderRoute = $viewer instanceof User ? StaffMenu::orderRoute($viewer) : null;
         foreach ($open as $order) {
             $status = OrderLedger::workflow($order);
             $byStatus[$status] = ($byStatus[$status] ?? 0) + 1;
@@ -88,7 +93,7 @@ final class DashboardLiveService
                     'channel' => DashboardScope::CHANNELS[$order->channel] ?? (string) $order->channel,
                     'status' => $status,
                     'created_at' => (string) $order->created_at,
-                    'url' => $hasDetailRoute ? route('staff.orders.show', $order->id) : null,
+                    'url' => $orderRoute !== null ? route($orderRoute, $order->id) : null,
                 ];
             }
         }
@@ -231,7 +236,7 @@ final class DashboardLiveService
                 'type' => 'shift_overdue',
                 'level' => 'warning',
                 'title' => 'Ca #'.$shift->id.' đã mở '.$shift->open_hours.' giờ chưa chốt',
-                'detail' => 'Mở bởi '.($shift->opened_by_name ?? '—').' lúc '.$shift->opened_at,
+                'detail' => 'Mở bởi '.($shift->opened_by_name ?? '—').' lúc '.VnDate::show($shift->opened_at),
                 'url' => $hasShiftRoute ? route('b06.show', $shift->id) : null,
             ];
         }

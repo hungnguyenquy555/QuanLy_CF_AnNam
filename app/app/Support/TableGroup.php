@@ -12,6 +12,14 @@ use Illuminate\Support\Facades\DB;
 class TableGroup
 {
     /**
+     * A table as people say it: "Bàn 5" for one named "5", but a full name such as "Vỉa hè 101" or "Bàn 201" as it is.
+     */
+    public static function label(string $name): string
+    {
+        return str_contains($name, ' ') ? $name : 'Bàn '.$name;
+    }
+
+    /**
      * The open session a table orders into: its own, or the one it is joined to.
      */
     public static function openSessionFor(int $tableId, bool $lock = false): ?object

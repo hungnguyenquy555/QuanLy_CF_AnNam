@@ -1,5 +1,5 @@
 @extends('layouts.metis')
-@section('title', 'Cập nhật hàng loạt sản phẩm (D02.29) · '.$shop['shop_name'])
+@section('title', 'Cập nhật hàng loạt sản phẩm · '.$shop['shop_name'])
 @section('topbar', 'Cập nhật hàng loạt')
 @section('content')
 <x-page-header title="Cập nhật hàng loạt sản phẩm" subtitle="Chọn sản phẩm, xem trước các thay đổi và xác nhận cập nhật." :back="['url' => route('d02.index'), 'label' => 'Danh sách sản phẩm']" />

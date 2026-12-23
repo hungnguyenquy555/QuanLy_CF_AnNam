@@ -309,7 +309,7 @@ class D02ProductLifecycleTest extends TestCase
                     'end' => '18:00',
                     'days' => [1, 2, 3, 4, 5],
                     'channels' => ['dine_in', 'takeaway'],
-                    'exceptions' => '2026-12-25',
+                    'exceptions' => '25/12/2026, 2026-12-24, 31/02/2027',
                 ],
                 'related_product_ids' => [$mainId, $activeRelId, $discontinuedRelId],
             ])
@@ -318,6 +318,7 @@ class D02ProductLifecycleTest extends TestCase
         $updated = DB::table('products')->find($mainId);
         $this->assertSame(1, (int) $updated->is_featured);
         $this->assertSame([$activeRelId], json_decode((string) $updated->related_product_ids, true));
+        $this->assertSame(['2026-12-25', '2026-12-24'], json_decode((string) $updated->sale_hours, true)['exceptions']);
 
         $svc = app(ProductCatalogService::class);
         // Monday 10:00 dine_in inside season -> sellable

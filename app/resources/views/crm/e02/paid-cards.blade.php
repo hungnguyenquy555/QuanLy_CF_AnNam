@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Thẻ thành viên · '.$shop['shop_name'])
-@section('topbar', 'Thành viên & tích điểm (E02)')
+@section('topbar', 'Thành viên & tích điểm')
 
 @section('content')
 @php($money = fn ($v) => number_format((int) $v, 0, ',', '.').' ₫')

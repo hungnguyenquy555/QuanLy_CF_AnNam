@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Support\ShopNetwork;
 use App\Support\ShopSettings;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
@@ -23,7 +24,8 @@ class CustomerResetPassword extends Notification
 
     public function toMail(object $notifiable): MailMessage
     {
-        $url = route('customer.password.reset', ['token' => $this->token, 'email' => $notifiable->email]);
+        // The shop's own address, never the one in the request: anyone can ask for a reset under a made-up host name.
+        $url = ShopNetwork::url(route('customer.password.reset', ['token' => $this->token, 'email' => $notifiable->email], false));
         $minutes = (int) config('auth.passwords.customers.expire', 30);
         $shop = ShopSettings::get('shop_name');
 

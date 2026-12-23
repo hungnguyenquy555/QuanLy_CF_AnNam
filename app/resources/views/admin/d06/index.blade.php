@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Lịch làm việc & Chấm công · '.$shop['shop_name'])
-@section('topbar', 'Lịch làm việc & Chấm công (D06)')
+@section('topbar', 'Lịch làm việc & Chấm công')
 @section('content')
 @php
     $scheduleBadges = [
@@ -42,7 +42,7 @@
     <div class="card-header d-flex justify-content-between align-items-center">
         <h2 class="h6 mb-0">Chấm công cá nhân hôm nay</h2>
         @if($openAttendance)
-            <span class="badge bg-info-subtle text-info-emphasis">Đang trong ca từ {{ substr((string) $openAttendance->check_in_at, 11, 5) }} ({{ $openAttendance->work_date }})</span>
+            <span class="badge bg-info-subtle text-info-emphasis">Đang trong ca từ {{ substr((string) $openAttendance->check_in_at, 11, 5) }} ({{ \App\Support\VnDate::show($openAttendance->work_date) }})</span>
         @else
             <span class="badge text-bg-light border">Chưa mở phiên chấm công</span>
         @endif
@@ -142,7 +142,7 @@
     @if($isManager)
         <div class="col-lg-6">
             <div class="card h-100">
-                <div class="card-header"><h2 class="h6 mb-0">Phân ca nhân viên (D06.03)</h2></div>
+                <div class="card-header"><h2 class="h6 mb-0">Phân ca nhân viên</h2></div>
                 <div class="card-body">
                     <form method="post" action="{{ route('d06.schedules.assign') }}" class="row g-2">
                         @csrf
@@ -186,7 +186,7 @@
         <div class="col-lg-6">
             <div class="card h-100">
                 <div class="card-header d-flex justify-content-between align-items-center">
-                    <h2 class="h6 mb-0">Sao chép lịch sang kỳ mới (D06.07)</h2>
+                    <h2 class="h6 mb-0">Sao chép lịch sang kỳ mới</h2>
                     <form method="post" action="{{ route('d06.schedules.publish') }}">
                         @csrf
                         <input type="hidden" name="start_date" value="{{ $calendar['start_date'] }}">
@@ -227,7 +227,7 @@
     @else
         <div class="col-12">
             <div class="card">
-                <div class="card-header"><h2 class="h6 mb-0">Đăng ký ca làm khả dụng (D06.08)</h2></div>
+                <div class="card-header"><h2 class="h6 mb-0">Đăng ký ca làm khả dụng</h2></div>
                 <div class="card-body">
                     <form method="post" action="{{ route('d06.schedules.register') }}" class="row g-2 align-items-end">
                         @csrf
@@ -262,7 +262,7 @@
 {{-- Bảng lịch làm việc theo kỳ --}}
 <div class="card mb-4">
     <div class="card-header d-flex justify-content-between align-items-center">
-        <h2 class="h6 mb-0">Lịch phân ca ({{ $calendar['start_date'] }} – {{ $calendar['end_date'] }})</h2>
+        <h2 class="h6 mb-0">Lịch phân ca ({{ \App\Support\VnDate::show($calendar['start_date']) }} – {{ \App\Support\VnDate::show($calendar['end_date']) }})</h2>
         <span class="badge text-bg-light border">{{ $calendar['schedules']->count() }} lượt ca</span>
     </div>
     @if($calendar['schedules']->isEmpty())
@@ -283,7 +283,7 @@
                 <tbody>
                     @foreach($calendar['schedules'] as $sch)
                         <tr>
-                            <td class="ps-3 font-monospace">{{ $sch->work_date }}</td>
+                            <td class="ps-3 font-monospace">{{ \App\Support\VnDate::show($sch->work_date) }}</td>
                             <td>
                                 <div class="fw-semibold">{{ $sch->display_name }}</div>
                                 <small class="text-muted">{{ $departments[$sch->department ?? ''] ?? ($sch->department ?: 'Chưa phân bộ phận') }}</small>
@@ -358,13 +358,13 @@
                     @foreach($attendanceRecords as $rec)
                         @php $m = $rec->meta; @endphp
                         <tr>
-                            <td class="ps-3 font-monospace">{{ $rec->work_date }}</td>
+                            <td class="ps-3 font-monospace">{{ \App\Support\VnDate::show($rec->work_date) }}</td>
                             <td>{{ $rec->display_name }}</td>
                             <td>
-                                <div>Vào: <span class="font-monospace">{{ $rec->check_in_at ?? '—' }}</span></div>
-                                <div>Ra: <span class="font-monospace">{{ $rec->check_out_at ?? 'Chưa checkout' }}</span></div>
+                                <div>Vào: <span class="font-monospace">{{ \App\Support\VnDate::show($rec->check_in_at ?? null) }}</span></div>
+                                <div>Ra: <span class="font-monospace">{{ \App\Support\VnDate::show($rec->check_out_at ?? null, 'Chưa checkout') }}</span></div>
                                 @if($rec->approved_adjustment)
-                                    <small class="text-success">Điều chỉnh duyệt: {{ $rec->approved_adjustment->proposed_check_in_at }} → {{ $rec->approved_adjustment->proposed_check_out_at }}</small>
+                                    <small class="text-success">Điều chỉnh duyệt: {{ \App\Support\VnDate::show($rec->approved_adjustment->proposed_check_in_at) }} → {{ \App\Support\VnDate::show($rec->approved_adjustment->proposed_check_out_at) }}</small>
                                 @endif
                             </td>
                             <td>

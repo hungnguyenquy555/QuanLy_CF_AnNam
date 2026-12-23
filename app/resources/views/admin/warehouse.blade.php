@@ -32,7 +32,7 @@
         <details class="small mt-1"><summary>Chi tiết phiếu</summary>
             @foreach($documentLines[$document->id] ?? [] as $line)
                 <p class="mb-1">{{ $line->ingredient_name }} · {{ \App\Support\Stock::format($line->quantity_milli) }} {{ $line->unit }} · {{ number_format($line->total_cost,0,',','.') }} ₫
-                    @if($line->lot_code) · Lô {{ $line->lot_code }}@endif @if($line->expires_on) · HSD {{ $line->expires_on }}@endif
+                    @if($line->lot_code) · Lô {{ $line->lot_code }}@endif @if($line->expires_on) · HSD {{ \App\Support\VnDate::show($line->expires_on) }}@endif
                 </p>
             @endforeach
             @if($document->purchase_order_id && $document->status === 'draft')<p class="text-muted">Giá trị nhập sẽ được tính theo đơn mua đã duyệt khi ghi sổ.</p>@endif
@@ -46,7 +46,7 @@
 <div class="card"><div class="card-header"><h2 class="h5 mb-0">Tồn theo lô và kho</h2></div><div class="table-responsive">
 <table class="table mb-0"><thead><tr><th>Nguyên liệu</th><th>Kho</th><th>Lô</th><th>Còn lại</th><th>Hạn dùng</th></tr></thead><tbody>
 @foreach($lots as $lot)<tr class="{{ $lot->expires_on && $lot->expires_on < now()->toDateString() ? 'table-danger' : ($lot->expires_on && $lot->expires_on <= now()->addDays(7)->toDateString() ? 'table-warning' : '') }}">
-<td>{{ $lot->ingredient_name }}</td><td>{{ $lot->warehouse_name }}</td><td>{{ $lot->code }}</td><td>{{ \App\Support\Stock::format($lot->quantity_milli) }} {{ $lot->unit }}</td><td>{{ $lot->expires_on ?: 'Chưa khai báo' }}</td>
+<td>{{ $lot->ingredient_name }}</td><td>{{ $lot->warehouse_name }}</td><td>{{ $lot->code }}</td><td>{{ \App\Support\Stock::format($lot->quantity_milli) }} {{ $lot->unit }}</td><td>{{ \App\Support\VnDate::show($lot->expires_on, 'Chưa khai báo') }}</td>
 </tr>@endforeach
 </tbody></table></div></div>
 @endsection

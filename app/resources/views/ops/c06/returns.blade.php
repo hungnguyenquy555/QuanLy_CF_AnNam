@@ -9,7 +9,7 @@
     $qty = fn (int $milli): string => InventoryService::format($milli);
 @endphp
 
-<x-page-header title="Trả hàng nhà cung cấp (C06.13)" subtitle="Xuất trả theo đúng lô của phiếu nhập gốc, giảm tồn kho và giảm công nợ nhà cung cấp.">
+<x-page-header title="Trả hàng nhà cung cấp" subtitle="Xuất trả theo đúng lô của phiếu nhập gốc, giảm tồn kho và giảm công nợ nhà cung cấp.">
     <a class="btn btn-outline-secondary" href="{{ route('c06.index') }}">Về đơn mua hàng</a>
 </x-page-header>
 

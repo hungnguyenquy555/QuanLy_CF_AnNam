@@ -1,13 +1,13 @@
 @extends('layouts.metis')
 @section('title', 'Chuyển quỹ · '.$shop['shop_name'])
-@section('topbar', 'Sổ quỹ & dòng tiền (D09)')
+@section('topbar', 'Sổ quỹ & dòng tiền')
 
 @section('content')
 @php
     $vnd = fn (int $amount): string => \App\Domains\Shared\MoneyService::formatVnd($amount);
 @endphp
 
-<x-page-header title="Chuyển tiền giữa các quỹ (D09.06)" subtitle="Mỗi lệnh tạo hai vế cân bằng, không tính vào thu/chi toàn quán. Phí chuyển ghi riêng thành khoản chi." />
+<x-page-header title="Chuyển tiền giữa các quỹ" subtitle="Mỗi lệnh tạo hai vế cân bằng, không tính vào thu/chi toàn quán. Phí chuyển ghi riêng thành khoản chi." />
 
 @include('admin.d09._nav')
 
@@ -45,9 +45,9 @@
                     @foreach($rows as $row)
                         <tr>
                             <td>{{ $row->id }}</td>
-                            <td class="small">{{ $row->occurred_at }}</td>
+                            <td class="small">{{ \App\Support\VnDate::show($row->occurred_at) }}</td>
                             <td>{!! $row->kind === 'reversal' ? '<span class="badge text-bg-secondary">Đảo</span>' : '<span class="badge text-bg-primary">Chuyển</span>' !!} @if($row->reversed)<span class="badge text-bg-warning">Đã đảo</span>@endif</td>
-                            <td><code>{{ $row->from_account }}</code> → <code>{{ $row->to_account }}</code></td>
+                            <td>{{ $accountNames[$row->from_account] ?? $row->from_account }} → {{ $accountNames[$row->to_account] ?? $row->to_account }}</td>
                             <td class="text-end">{{ $vnd((int) $row->amount) }}</td>
                             <td class="text-end">{{ $row->fee > 0 ? $vnd($row->fee) : '—' }}</td>
                             <td class="small">{{ $row->note }}</td>

@@ -64,7 +64,7 @@
     <div class="col-lg-7">
         <div class="card mb-4">
             <div class="card-header d-flex justify-content-between align-items-center">
-                <h2 class="h6 mb-0"><i class="bi bi-receipt me-2"></i>Phiên & hóa đơn hiện tại (B02.16, B02.21)</h2>
+                <h2 class="h6 mb-0"><i class="bi bi-receipt me-2"></i>Phiên & hóa đơn hiện tại</h2>
                 @if($session)
                     <span class="badge bg-warning-subtle text-warning-emphasis">
                         <i class="bi bi-clock me-1"></i>Đã dùng {{ $usingDurationLabel }}
@@ -132,7 +132,7 @@
                                             <td>{{ $item->name_snapshot }}@if($item->size_name_snapshot) ({{ $item->size_name_snapshot }})@endif</td>
                                             <td class="text-center">{{ $item->quantity }}</td>
                                             <td class="text-end">{{ \App\Domains\Shared\MoneyService::formatVnd((int) $item->line_total) }}</td>
-                                            <td><span class="badge bg-light text-dark border">{{ $item->status }}</span></td>
+                                            <td><span class="badge bg-light text-dark border">{{ ['pending' => 'Chờ pha', 'preparing' => 'Đang pha', 'ready' => 'Pha xong', 'served' => 'Đã giao', 'cancelled' => 'Đã hủy'][$item->status] ?? $item->status }}</span></td>
                                         </tr>
                                     @endforeach
                                 </tbody>
@@ -173,7 +173,7 @@
         {{-- Lịch sử gần đây (B02.22) --}}
         <div class="card">
             <div class="card-header d-flex justify-content-between align-items-center">
-                <h2 class="h6 mb-0"><i class="bi bi-clock-history me-2"></i>Lịch sử phục vụ gần đây (B02.22)</h2>
+                <h2 class="h6 mb-0"><i class="bi bi-clock-history me-2"></i>Lịch sử phục vụ gần đây</h2>
                 <a class="small text-decoration-none" href="{{ route('b02.tables.history', $table->id) }}">Xem tất cả</a>
             </div>
             <div class="card-body">
@@ -189,7 +189,7 @@
                                         <td>#{{ $rs->id }} ({{ $rs->order_code ?: '—' }})</td>
                                         <td>{{ \Carbon\Carbon::parse($rs->created_at)->format('d/m H:i') }} · {{ $rs->duration_label }}</td>
                                         <td>{{ $rs->money ? \App\Domains\Shared\MoneyService::formatVnd($rs->money['payable']) : '0 ₫' }}</td>
-                                        <td><span class="badge bg-light text-dark border">{{ $rs->status }}</span></td>
+                                        <td><span class="badge bg-light text-dark border">{{ ['open' => 'Đang ngồi', 'closed' => 'Đã đóng'][$rs->status] ?? $rs->status }}</span></td>
                                     </tr>
                                 @endforeach
                             </tbody>
@@ -205,7 +205,7 @@
         @if($session && $canOperate)
             {{-- B02.12 Chuyển bàn --}}
             <div class="card mb-3">
-                <div class="card-header"><h3 class="h6 mb-0"><i class="bi bi-arrow-right-square me-2"></i>Chuyển bàn (B02.12)</h3></div>
+                <div class="card-header"><h3 class="h6 mb-0"><i class="bi bi-arrow-right-square me-2"></i>Chuyển bàn</h3></div>
                 <div class="card-body">
                     @if($freeTables->isEmpty())
                         <p class="text-muted small mb-0">Chưa có dữ liệu bàn trống phù hợp.</p>
@@ -226,7 +226,7 @@
 
             {{-- B02.13 Ghép bàn trống & Gộp bàn đang phục vụ --}}
             <div class="card mb-3">
-                <div class="card-header"><h3 class="h6 mb-0"><i class="bi bi-link-45deg me-2"></i>Ghép / gộp bàn (B02.13)</h3></div>
+                <div class="card-header"><h3 class="h6 mb-0"><i class="bi bi-link-45deg me-2"></i>Ghép / gộp bàn</h3></div>
                 <div class="card-body">
                     @if($freeTables->isNotEmpty())
                         <form method="post" action="{{ route('b02.tables.join', $table->id) }}" class="mb-3">
@@ -269,7 +269,7 @@
             {{-- B02.14 Tách món sang bàn trống --}}
             @if($canCashier && $splittableItems->isNotEmpty() && $freeTables->isNotEmpty())
                 <div class="card mb-3">
-                    <div class="card-header"><h3 class="h6 mb-0"><i class="bi bi-scissors me-2"></i>Tách món sang bàn mới (B02.14)</h3></div>
+                    <div class="card-header"><h3 class="h6 mb-0"><i class="bi bi-scissors me-2"></i>Tách món sang bàn mới</h3></div>
                     <div class="card-body">
                         <form method="post" action="{{ route('b02.tables.split', $table->id) }}">
                             @csrf
@@ -303,7 +303,7 @@
         {{-- B02.15 Khóa bàn tạm thời --}}
         @if(! $session && ! $joinedToHost && $table->locked_at === null && $canCashier)
             <div class="card mb-3">
-                <div class="card-header"><h3 class="h6 mb-0"><i class="bi bi-lock me-2"></i>Khóa bàn tạm thời (B02.15)</h3></div>
+                <div class="card-header"><h3 class="h6 mb-0"><i class="bi bi-lock me-2"></i>Khóa bàn tạm thời</h3></div>
                 <div class="card-body">
                     <form method="post" action="{{ route('b02.tables.lock', $table->id) }}" class="d-flex gap-2">
                         @csrf
@@ -316,7 +316,7 @@
 
         {{-- B02.20 Đặt bàn gắn với bàn --}}
         <div class="card">
-            <div class="card-header"><h3 class="h6 mb-0"><i class="bi bi-calendar-check me-2"></i>Đặt trước của bàn (B02.20)</h3></div>
+            <div class="card-header"><h3 class="h6 mb-0"><i class="bi bi-calendar-check me-2"></i>Đặt trước của bàn</h3></div>
             <div class="card-body">
                 @if($tableReservations->isEmpty())
                     <p class="text-muted small mb-0">Chưa có dữ liệu</p>

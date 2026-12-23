@@ -41,7 +41,7 @@
                                 <td>{{ $s->opened_by_name ?: '—' }} / {{ $s->closed_by_name ?: '—' }}</td>
                                 <td class="text-end">{{ $s->money ? \App\Domains\Shared\MoneyService::formatVnd($s->money['payable']) : '0 ₫' }}</td>
                                 <td class="text-end">{{ $s->money ? \App\Domains\Shared\MoneyService::formatVnd($s->money['outstanding']) : '0 ₫' }}</td>
-                                <td><span class="badge bg-light text-dark border">{{ $s->status }}</span></td>
+                                <td><span class="badge bg-light text-dark border">{{ ['open' => 'Đang ngồi', 'closed' => 'Đã đóng'][$s->status] ?? $s->status }}</span></td>
                             </tr>
                         @endforeach
                     </tbody>

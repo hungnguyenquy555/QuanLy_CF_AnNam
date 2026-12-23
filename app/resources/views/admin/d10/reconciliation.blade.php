@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Đối chiếu công nợ · '.$shop['shop_name'])
-@section('topbar', 'Quản lý công nợ (D10)')
+@section('topbar', 'Quản lý công nợ')
 
 @section('content')
 @php($money = fn (int $v) => \App\Domains\Shared\MoneyService::formatVnd($v))
@@ -36,14 +36,14 @@
     @if($result === null)
         <div class="card-body text-center text-muted py-5"><strong>Chưa có dữ liệu</strong><div class="small mt-1">Chọn đối tác và kỳ để lập bảng đối chiếu.</div></div>
     @else
-        <div class="card-header"><h2 class="h6 mb-0">{{ $partyTypes[$result['party_type']] }}: {{ $result['party_label'] }} · {{ $result['from'] }} → {{ $result['to'] }}</h2></div>
+        <div class="card-header"><h2 class="h6 mb-0">{{ $partyTypes[$result['party_type']] }}: {{ $result['party_label'] }} · {{ \App\Support\VnDate::show($result['from']) }} → {{ \App\Support\VnDate::show($result['to']) }}</h2></div>
         <div class="table-responsive"><table class="table table-sm mb-0">
             <thead><tr><th class="ps-3">Ngày</th><th>Chứng từ</th><th class="text-end">Phát sinh tăng</th><th class="text-end">Thanh toán / giảm</th><th class="text-end pe-3">Số dư</th></tr></thead>
             <tbody>
                 <tr class="table-light"><td class="ps-3" colspan="4">Số dư đầu kỳ</td><td class="text-end pe-3 fw-semibold">{{ $money($result['opening']) }}</td></tr>
                 @forelse($result['lines'] as $line)
                     <tr>
-                        <td class="ps-3">{{ $line['date'] }}</td>
+                        <td class="ps-3">{{ \App\Support\VnDate::show($line['date']) }}</td>
                         <td>{{ $line['document'] }}</td>
                         <td class="text-end">{{ $line['increase'] ? $money($line['increase']) : '' }}</td>
                         <td class="text-end">{{ $line['decrease'] ? $money($line['decrease']) : '' }}</td>

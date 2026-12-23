@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Quản lý tiền lương · '.$shop['shop_name'])
-@section('topbar', 'Quản lý tiền lương (D07)')
+@section('topbar', 'Quản lý tiền lương')
 @section('content')
 @php
     $mode = $viewMode ?? 'runs';
@@ -22,8 +22,8 @@
 @endphp
 
 <x-page-header
-    title="Quản lý tiền lương (D07)"
-    subtitle="Tổng hợp công từ D06, tính lương số nguyên VND, duyệt, chốt cứng bảng lương và hạch toán chi trả qua sổ quỹ."
+    title="Quản lý tiền lương"
+    subtitle="Lấy giờ công từ chấm công, tính lương, duyệt, chốt bảng lương và ghi khoản đã trả vào sổ quỹ."
 >
     <a class="btn {{ $mode === 'runs' ? 'btn-primary' : 'btn-outline-secondary' }}" href="{{ route('d07.index') }}">
         <i class="bi bi-journal-check me-1"></i>Bảng lương
@@ -59,7 +59,7 @@
                 </div>
                 @endif
                 <div class="col-md-2 d-grid">
-                    <button class="btn btn-sm btn-outline-primary" type="submit">Đối chiếu công D06</button>
+                    <button class="btn btn-sm btn-outline-primary" type="submit">Đối chiếu công</button>
                 </div>
             </form>
         </div>
@@ -78,7 +78,7 @@
 
     <div class="card mb-4">
         <div class="card-header d-flex justify-content-between align-items-center">
-            <h2 class="h6 mb-0">Tổng hợp công D06 kỳ {{ $basePeriod }} ({{ $preview['period_info']['from_date'] }} – {{ $preview['period_info']['to_date'] }})</h2>
+            <h2 class="h6 mb-0">Tổng hợp công kỳ {{ $basePeriod }} ({{ \App\Support\VnDate::show($preview['period_info']['from_date']) }} – {{ \App\Support\VnDate::show($preview['period_info']['to_date']) }})</h2>
             <span class="badge text-bg-light border">{{ $preview['attendance_summary']['rows']->count() }} nhân sự có dữ liệu công</span>
         </div>
         @if(! $preview['attendance_summary']['has_data'])
@@ -129,7 +129,7 @@
     </div>
 
     <div class="card">
-        <div class="card-header"><h2 class="h6 mb-0">Khởi tạo bảng lương nháp (D07.11–D07.12)</h2></div>
+        <div class="card-header"><h2 class="h6 mb-0">Khởi tạo bảng lương nháp</h2></div>
         <div class="card-body">
             <form method="post" action="{{ route('d07.runs.store') }}" class="row g-3 align-items-end">
                 @csrf
@@ -292,7 +292,7 @@
                     <tbody>
                         @foreach($history['payments'] as $pm)
                             <tr>
-                                <td class="ps-3 font-monospace">{{ $pm->paid_at }}</td>
+                                <td class="ps-3 font-monospace">{{ \App\Support\VnDate::show($pm->paid_at) }}</td>
                                 <td class="font-monospace">{{ $pm->period }}</td>
                                 <td>{{ $pm->display_name }}</td>
                                 <td>{{ $paymentMethods[$pm->method] ?? $pm->method }}</td>

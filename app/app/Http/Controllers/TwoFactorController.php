@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
-use App\Support\StaffRoles;
+use App\Support\StaffMenu;
 use App\Support\Totp;
 use App\Support\TwoFactorEmail;
 use Endroid\QrCode\QrCode;
@@ -240,7 +240,7 @@ class TwoFactorController extends Controller
         $request->session()->regenerate();
         $this->recordSignIn($request, $user->id, ['two_factor' => true]);
 
-        return redirect()->intended(StaffRoles::home($user->role));
+        return redirect()->intended(StaffMenu::home($user));
     }
 
     /**

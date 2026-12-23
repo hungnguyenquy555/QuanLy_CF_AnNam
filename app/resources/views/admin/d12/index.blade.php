@@ -1,6 +1,6 @@
 @extends('layouts.metis')
-@section('title', 'Dashboard tổng quan · '.$shop['shop_name'])
-@section('topbar', 'Dashboard tổng quan (D12)')
+@section('title', 'Tổng quan · '.$shop['shop_name'])
+@section('topbar', 'Tổng quan')
 
 @use('App\Domains\Management\Services\D12_Dashboard\DashboardScope')
 @use('App\Domains\Shared\MoneyService')
@@ -15,12 +15,12 @@
 
 @section('content')
 <x-page-header
-    title="Dashboard tổng quan"
-    subtitle="Số liệu kinh doanh theo ngày kinh doanh (múi giờ {{ config('app.timezone') }}). Doanh thu ghi nhận khi đơn hoàn tất, đã trừ giảm giá và hoàn tiền; đơn demo, góp vốn, chuyển quỹ, cọc đặt bàn không tính vào doanh thu."
+    title="Tổng quan"
+    subtitle="Doanh thu tính khi đơn hoàn tất, đã trừ giảm giá và hoàn tiền. Đơn thử, góp vốn, chuyển quỹ và cọc đặt bàn không tính là doanh thu."
 />
 
 <div class="d-flex flex-wrap align-items-center gap-2 mb-3 small">
-    <span class="text-muted">Cập nhật lúc <strong data-live-generated>{{ $data['generated_at'] }}</strong></span>
+    <span class="text-muted">Cập nhật lúc <strong data-live-generated>{{ \App\Support\VnDate::show($data['generated_at']) }}</strong></span>
     @if($data['provisional'])
         <span class="badge bg-warning-subtle text-warning-emphasis" title="Kỳ xem gồm hôm nay: đơn đang mở, phiếu chưa ghi sổ chưa được tính.">Số liệu tạm tính · chưa chốt</span>
     @endif
@@ -68,9 +68,6 @@
         </div>
         <div class="col-12 col-md-auto"><button class="btn btn-sm btn-primary w-100" type="submit">Xem</button></div>
     </div>
-    @if($errors->any())
-        <div class="alert alert-danger py-2 small mt-2 mb-0">@foreach($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>
-    @endif
     <div class="small text-muted mt-2">Kỳ đang xem: {{ \Carbon\Carbon::parse($f['from'])->format('d/m/Y') }} – {{ \Carbon\Carbon::parse($f['to'])->format('d/m/Y') }}{{ $f['channel'] ? ' · '.$channels[$f['channel']] : '' }}</div>
 </form>
 
@@ -91,7 +88,7 @@
         <div class="h5 mb-0">{{ $vnd($k['net_revenue']) }}</div>
         <div class="small">
             @if($data['comparison']['change_bp'] === null)
-                <span class="text-muted">Kỳ trước ({{ $data['comparison']['previous_from'] }} → {{ $data['comparison']['previous_to'] }}) không có doanh thu để so sánh</span>
+                <span class="text-muted">Kỳ trước ({{ \App\Support\VnDate::show($data['comparison']['previous_from']) }} → {{ \App\Support\VnDate::show($data['comparison']['previous_to']) }}) không có doanh thu để so sánh</span>
             @else
                 <span class="{{ $data['comparison']['change_bp'] >= 0 ? 'text-success' : 'text-danger' }}">{{ DashboardScope::formatBp($data['comparison']['change_bp'], true) }}</span>
                 <span class="text-muted">so với kỳ trước ({{ $vnd($data['comparison']['previous_net_revenue']) }})</span>
@@ -210,7 +207,7 @@
                                             @endif
                                             <div class="text-muted">{{ \Illuminate\Support\Str::limit($voucher['description'], 50) }}</div>
                                         </td>
-                                        <td>{{ $voucher['date'] }}</td>
+                                        <td>{{ \App\Support\VnDate::show($voucher['date']) }}</td>
                                         <td>{{ $voucher['category'] }}</td>
                                         <td class="text-end">{{ $vnd($voucher['amount']) }}</td>
                                     </tr>
@@ -371,7 +368,7 @@
                     <div class="d-flex justify-content-between gap-2"><span>{{ $person['name'] }}</span><span class="text-muted">{{ implode(', ', $person['sources']) }}</span></div>
                 @endforeach
             @endif
-            <div class="text-muted mt-2">Nguồn: chấm công (D06) và ca bán / két (B06).</div>
+            <div class="text-muted mt-2">Nguồn: chấm công và ca bán / két.</div>
         </div>
     </div></div>
     {{-- D12.25 --}}
@@ -385,10 +382,10 @@
                     <div class="text-danger">Dưới ngưỡng: {{ $row['ingredient'] }} ({{ $row['scope'] }}) còn {{ $row['quantity'] }} / ngưỡng {{ $row['threshold'] }}</div>
                 @endforeach
                 @foreach($live['stock_alerts']['expired'] as $row)
-                    <div class="text-danger">Đã hết hạn: {{ $row['ingredient'] }} {{ $row['lot_code'] }} ({{ $row['quantity'] }}, {{ $row['expires_on'] }}){{ isset($row['value']) ? ' · '.$vnd($row['value']) : '' }}</div>
+                    <div class="text-danger">Đã hết hạn: {{ $row['ingredient'] }} {{ $row['lot_code'] }} ({{ $row['quantity'] }}, {{ \App\Support\VnDate::show($row['expires_on']) }}){{ isset($row['value']) ? ' · '.$vnd($row['value']) : '' }}</div>
                 @endforeach
                 @foreach($live['stock_alerts']['expiring'] as $row)
-                    <div class="text-warning">Sắp hết hạn ≤ {{ $live['stock_alerts']['expiry_days'] }} ngày: {{ $row['ingredient'] }} {{ $row['lot_code'] }} ({{ $row['quantity'] }}, {{ $row['expires_on'] }}){{ isset($row['value']) ? ' · '.$vnd($row['value']) : '' }}</div>
+                    <div class="text-warning">Sắp hết hạn ≤ {{ $live['stock_alerts']['expiry_days'] }} ngày: {{ $row['ingredient'] }} {{ $row['lot_code'] }} ({{ $row['quantity'] }}, {{ \App\Support\VnDate::show($row['expires_on']) }}){{ isset($row['value']) ? ' · '.$vnd($row['value']) : '' }}</div>
                 @endforeach
             @endif
         </div>
@@ -416,7 +413,7 @@
 @if($fin)
     <div class="row g-3 mb-4">
         <div class="col-md-6"><div class="card h-100">
-            <div class="card-header"><h2 class="h6 mb-0">Số dư quỹ hiện tại (sổ quỹ D09)</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0">Số dư quỹ hiện tại</h2></div>
             @if(empty($fin['balances']['funds']))
                 <div class="card-body text-center text-muted"><strong>Chưa có dữ liệu</strong></div>
             @else
@@ -429,7 +426,7 @@
             @endif
         </div></div>
         <div class="col-md-6"><div class="card h-100">
-            <div class="card-header"><h2 class="h6 mb-0">Công nợ (D10)</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0">Công nợ</h2></div>
             <ul class="list-group list-group-flush small">
                 <li class="list-group-item d-flex justify-content-between"><span>Phải thu</span><strong>{{ $vnd($fin['debts']['receivable_total']) }}</strong></li>
                 <li class="list-group-item d-flex justify-content-between"><span>Phải trả (gồm NCC)</span><strong>{{ $vnd($fin['debts']['payable_total']) }}</strong></li>

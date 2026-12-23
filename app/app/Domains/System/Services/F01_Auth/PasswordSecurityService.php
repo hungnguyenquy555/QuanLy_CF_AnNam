@@ -4,12 +4,13 @@ namespace App\Domains\System\Services\F01_Auth;
 
 use App\Domains\Shared\AuditService;
 use App\Models\User;
+use App\Support\ShopMailbox;
+use App\Support\ShopNetwork;
+use App\Support\ShopSettings;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
-use Throwable;
 
 /**
  * Staff "forgot password": non-enumerating, throttled, one-time expiring reset tokens (F01.04).
@@ -66,22 +67,16 @@ class PasswordSecurityService
             ]
         );
 
+        // The shop's own address, never the one in the request: anyone can ask for a reset under a made-up host name.
         // The email address is deliberately kept out of the URL; the user types it again on the form.
-        $resetUrl = route('f01.password.reset', ['token' => $plainToken]);
-
-        try {
-            $shopName = (string) config('app.name', 'An Nam Cafe');
-            Mail::raw(
-                "Xin chào {$user->name},\n\n"
-                ."Bạn (hoặc ai đó) đã yêu cầu đặt lại mật khẩu tài khoản nhân viên tại {$shopName}.\n"
-                ."Liên kết đặt lại mật khẩu (chỉ dùng 1 lần, hiệu lực ".self::RESET_EXPIRE_MINUTES." phút):\n{$resetUrl}\n\n"
-                ."Nếu bạn không yêu cầu, hãy bỏ qua email này.",
-                fn ($message) => $message->to($normalizedEmail)->subject("Đặt lại mật khẩu tài khoản · {$shopName}")
-            );
-        } catch (Throwable $exception) {
-            // Never expose mail transport status or account existence to callers.
-            report($exception);
-        }
+        $resetUrl = ShopNetwork::url(route('f01.password.reset', ['token' => $plainToken], false));
+        $shop = ShopSettings::get('shop_name');
+        $text = "Chào {$user->name},\n\n"
+            ."Bạn (hoặc ai đó) vừa yêu cầu đặt lại mật khẩu tài khoản nhân viên {$shop}.\n"
+            .'Bấm vào liên kết dưới đây để đặt mật khẩu mới. Liên kết chỉ dùng được một lần, trong '.self::RESET_EXPIRE_MINUTES." phút:\n{$resetUrl}\n\n"
+            .'Nếu bạn không yêu cầu, hãy bỏ qua thư này. Mật khẩu của bạn vẫn như cũ.';
+        // Sent after the answer, so that a slower answer does not tell which emails have an account.
+        defer(fn () => ShopMailbox::sendText($normalizedEmail, "Đặt lại mật khẩu tài khoản · {$shop}", $text));
 
         AuditService::record(
             'f01.password_reset_requested',

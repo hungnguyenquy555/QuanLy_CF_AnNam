@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Lịch sử ca · '.$shop['shop_name'])
-@section('topbar', 'Lịch sử ca (B06)')
+@section('topbar', 'Lịch sử ca')
 
 @php($money = fn ($v) => $v === null ? '—' : number_format((int) $v, 0, ',', '.').' ₫')
 
@@ -44,9 +44,9 @@
     @forelse($rows as $row)
         <tr>
             <td><a href="{{ route('b06.show', $row->id) }}">{{ $row->register_name }} #{{ $row->id }}</a></td>
-            <td>{{ $row->opened_at }}</td>
+            <td>{{ \App\Support\VnDate::show($row->opened_at) }}</td>
             <td>{{ $row->opened_by_name }}</td>
-            <td>{{ $row->closed_at ?? 'Đang mở' }}</td>
+            <td>{{ \App\Support\VnDate::show($row->closed_at ?? null, 'Đang mở') }}</td>
             <td class="text-end">{{ $money($row->expected_cash) }}</td>
             <td class="text-end">{{ $money($row->counted_cash) }}</td>
             <td class="text-end">{{ $money($row->difference) }}</td>

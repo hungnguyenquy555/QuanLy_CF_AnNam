@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Công nợ NCC '.$detail['supplier']->name.' · '.$shop['shop_name'])
-@section('topbar', 'Quản lý công nợ (D10)')
+@section('topbar', 'Quản lý công nợ')
 
 @section('content')
 @php($money = fn (int $v) => \App\Domains\Shared\MoneyService::formatVnd($v))
@@ -47,8 +47,8 @@
             @foreach($detail['schedules'] as $s)
                 <tr>
                     <td class="ps-3">#{{ $s['stock_document_id'] }}@if($s['purchase_order_id']) · PO #{{ $s['purchase_order_id'] }}@endif</td>
-                    <td>{{ substr($s['posted_at'], 0, 10) }}</td>
-                    <td>{{ $s['due_on'] }}</td>
+                    <td>{{ \App\Support\VnDate::show(substr($s['posted_at'], 0, 10)) }}</td>
+                    <td>{{ \App\Support\VnDate::show($s['due_on']) }}</td>
                     <td class="text-end">{{ $money($s['total_cost']) }}</td>
                     <td class="text-end">{{ $money($s['remaining']) }}</td>
                     <td class="pe-3">{{ ['overdue' => 'Quá hạn', 'due_soon' => 'Sắp đến hạn', 'upcoming' => 'Chưa đến hạn', 'settled' => 'Đã tất toán'][$s['status']] ?? $s['status'] }}</td>
@@ -70,7 +70,7 @@
             @foreach($detail['payments'] as $p)
                 <tr>
                     <td class="ps-3">{{ $p->id }}</td>
-                    <td class="small">{{ $p->created_at }}</td>
+                    <td class="small">{{ \App\Support\VnDate::show($p->created_at) }}</td>
                     <td>{{ $p->direction === 'out' ? 'Trả NCC' : 'NCC hoàn tiền' }}</td>
                     <td>{{ $methods[$p->method] ?? $p->method }}</td>
                     <td class="text-end">{{ $money((int) $p->amount) }}</td>

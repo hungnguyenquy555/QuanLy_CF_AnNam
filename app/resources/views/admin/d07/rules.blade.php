@@ -1,9 +1,9 @@
 @extends('layouts.metis')
 @section('title', 'Quy tắc lương & Phụ cấp · '.$shop['shop_name'])
-@section('topbar', 'Quy tắc lương, Phụ cấp, Thưởng & Tip (D07)')
+@section('topbar', 'Quy tắc lương, Phụ cấp, Thưởng & Tip')
 @section('content')
 <x-page-header
-    title="Thiết lập quy tắc lương & Khoản cộng/trừ (D07.01–D07.09)"
+    title="Thiết lập quy tắc lương & Khoản cộng/trừ"
     subtitle="Quản lý mức lương theo giờ/ca/tháng kèm ngày hiệu lực, hệ số tăng ca, phụ cấp, thưởng, khấu trừ hợp lệ, tạm ứng và chia tiền tip."
     :back="['url' => route('d07.index'), 'label' => 'Về danh sách bảng lương']"
 >
@@ -41,7 +41,7 @@
 <div class="row g-3 mb-4">
     <div class="col-lg-5">
         <div class="card h-100">
-            <div class="card-header"><h2 class="h6 mb-0">Chính sách tăng ca & Chuẩn kỳ công (D07.03–D07.04)</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0">Chính sách tăng ca & Chuẩn kỳ công</h2></div>
             <div class="card-body">
                 <form method="post" action="{{ route('d07.rules.overtime.store') }}" class="row g-2">
                     @csrf
@@ -77,7 +77,7 @@
 
     <div class="col-lg-7">
         <div class="card h-100">
-            <div class="card-header"><h2 class="h6 mb-0">Thiết lập mức lương nhân viên (D07.01–D07.04)</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0">Thiết lập mức lương nhân viên</h2></div>
             <div class="card-body">
                 <form method="post" action="{{ route('d07.rules.rates.store') }}" class="row g-2">
                     @csrf
@@ -178,7 +178,7 @@
                             <td class="text-end">{{ \App\Domains\Shared\MoneyService::formatVnd($er['monthly_salary']) }}</td>
                             <td class="text-end">{{ $er['overtime_multiplier_pct'] }}%</td>
                             <td class="text-end">{{ \App\Domains\Shared\MoneyService::formatVnd($st->advance_balance['remaining_advance']) }}</td>
-                            <td class="pe-3 font-monospace">{{ $er['effective_date'] }}</td>
+                            <td class="pe-3 font-monospace">{{ \App\Support\VnDate::show($er['effective_date']) }}</td>
                         </tr>
                     @endforeach
                 </tbody>
@@ -191,7 +191,7 @@
 <div class="row g-3 mb-4">
     <div class="col-lg-4">
         <div class="card h-100">
-            <div class="card-header"><h2 class="h6 mb-0">Thêm phụ cấp (D07.05)</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0">Thêm phụ cấp</h2></div>
             <div class="card-body">
                 <form method="post" action="{{ route('d07.rules.allowances.store') }}" class="row g-2">
                     @csrf
@@ -237,7 +237,7 @@
 
     <div class="col-lg-4">
         <div class="card h-100">
-            <div class="card-header"><h2 class="h6 mb-0">Thêm tiền thưởng (D07.06)</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0">Thêm tiền thưởng</h2></div>
             <div class="card-body">
                 <form method="post" action="{{ route('d07.rules.bonuses.store') }}" class="row g-2">
                     @csrf
@@ -271,7 +271,7 @@
 
     <div class="col-lg-4">
         <div class="card h-100">
-            <div class="card-header"><h2 class="h6 mb-0">Khấu trừ hợp lệ (D07.07)</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0">Khấu trừ hợp lệ</h2></div>
             <div class="card-body">
                 <form method="post" action="{{ route('d07.rules.deductions.store') }}" class="row g-2">
                     @csrf
@@ -311,7 +311,7 @@
 <div class="row g-3 mb-4">
     <div class="col-lg-6">
         <div class="card h-100">
-            <div class="card-header"><h2 class="h6 mb-0">Ghi nhận tạm ứng lương (D07.08)</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0">Ghi nhận tạm ứng lương</h2></div>
             <div class="card-body">
                 <form method="post" action="{{ route('d07.rules.advances.store') }}" class="row g-2 align-items-end">
                     @csrf
@@ -345,7 +345,7 @@
 
     <div class="col-lg-6">
         <div class="card h-100">
-            <div class="card-header"><h2 class="h6 mb-0">Quỹ tiền tip & Phân bổ (D07.09)</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0">Quỹ tiền tip & Phân bổ</h2></div>
             <div class="card-body">
                 <form method="post" action="{{ route('d07.rules.tips.store') }}" class="row g-2 align-items-end">
                     @csrf

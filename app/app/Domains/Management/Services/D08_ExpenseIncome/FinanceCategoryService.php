@@ -26,7 +26,7 @@ final class FinanceCategoryService
      * @var array<string, string>
      */
     public const IN_NATURES = [
-        'other_income' => 'Thu nhập khác (Tính vào P&L)',
+        'other_income' => 'Thu nhập khác (tính vào lãi lỗ)',
         'capital_in' => 'Góp vốn chủ sở hữu (Chỉ tăng quỹ, không tính doanh thu)',
     ];
 
@@ -44,7 +44,7 @@ final class FinanceCategoryService
         'shipping_ops' => 'Chi phí vận chuyển vận hành / Giao khách',
         'other_expense' => 'Chi phí phát sinh khác',
         'cogs_material' => 'Chi phí nguyên liệu tiêu hao (Tham chiếu kho)',
-        'inventory_purchase' => 'Chi nhập hàng / Trả NCC (Tăng tài sản kho, không vào chi phí P&L)',
+        'inventory_purchase' => 'Chi nhập hàng, trả nhà cung cấp (tăng hàng tồn kho, không tính vào chi phí)',
         'asset' => 'Mua sắm tài sản cố định (Không tính thẳng vào chi phí kỳ)',
         'debt_payment' => 'Thanh toán công nợ (Không tính chi phí lần 2)',
         'capital_out' => 'Rút vốn chủ sở hữu (Chỉ giảm quỹ, không tính chi phí)',

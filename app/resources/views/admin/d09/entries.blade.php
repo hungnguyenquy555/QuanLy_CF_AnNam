@@ -1,14 +1,16 @@
 @extends('layouts.metis')
 @section('title', ($direction === 'in' ? 'Tiền vào' : 'Tiền ra').' · '.$shop['shop_name'])
-@section('topbar', 'Sổ quỹ & dòng tiền (D09)')
+@section('topbar', 'Sổ quỹ & dòng tiền')
 
 @section('content')
 @php
     $vnd = fn (int $amount): string => \App\Domains\Shared\MoneyService::formatVnd($amount);
     $sources = \App\Domains\Management\Services\D09_Cashbook\CashbookLedgerService::SOURCE_LABELS;
+    $papers = ['payment' => 'Lần thu', 'refund' => 'Phiếu hoàn', 'cash_movement' => 'Phiếu két'];
+    $reference = fn (string $key): string => preg_match('/^(payment|refund|cash_movement):(\d+)$/', $key, $found) === 1 ? $papers[$found[1]].' #'.$found[2] : $key;
 @endphp
 
-<x-page-header :title="$direction === 'in' ? 'Theo dõi tiền vào (D09.04)' : 'Theo dõi tiền ra & hoàn tiền (D09.05)'" subtitle="Chỉ gồm giao dịch đã xác nhận/ghi sổ. Chuyển quỹ nội bộ được đánh dấu riêng." />
+<x-page-header :title="$direction === 'in' ? 'Theo dõi tiền vào' : 'Theo dõi tiền ra & hoàn tiền'" subtitle="Chỉ gồm giao dịch đã xác nhận/ghi sổ. Chuyển quỹ nội bộ được đánh dấu riêng." />
 
 @include('admin.d09._nav')
 @include('admin.d09._filters')
@@ -28,12 +30,12 @@
                     <tbody>
                     @foreach($rows as $row)
                         <tr>
-                            <td class="small">{{ $row['occurred_at'] }}</td>
-                            <td><code>{{ $row['fund'] }}</code></td>
+                            <td class="small">{{ \App\Support\VnDate::show($row['occurred_at']) }}</td>
+                            <td>{{ $funds[$row['fund']] ?? $row['fund'] }}</td>
                             <td>{{ $ledger->categoryLabel($row['category']) }} @if($row['is_internal'])<span class="badge text-bg-info">Nội bộ</span>@endif</td>
                             <td class="small">{{ $row['description'] }}</td>
                             <td class="small">{{ $sources[$row['source']] ?? $row['source'] }}</td>
-                            <td class="small"><code>{{ $row['reference'] }}</code></td>
+                            <td class="small">{{ $reference((string) $row['reference']) }}</td>
                             <td class="text-end fw-semibold">{{ $vnd($row['amount']) }}</td>
                         </tr>
                     @endforeach

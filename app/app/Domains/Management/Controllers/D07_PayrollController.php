@@ -4,8 +4,10 @@ namespace App\Domains\Management\Controllers;
 
 use App\Domains\Management\Services\D07_Payroll\PayrollRuleService;
 use App\Domains\Management\Services\D07_Payroll\PayrollService;
+use App\Domains\Management\Services\D13_Report\ReportScope;
 use App\Domains\Shared\DomainController;
 use App\Domains\Shared\RbacService;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -673,7 +675,7 @@ class D07_PayrollController extends DomainController
     {
         $users = DB::table('users as u')
             ->leftJoin('employees as e', 'e.user_id', '=', 'u.id')
-            ->where('u.branch_id', $branchId)
+            ->where(fn (Builder $staff): Builder => ReportScope::applyBranchScope($staff, $branchId, 'u.branch_id'))
             ->where('u.active', true)
             ->where(function ($q): void {
                 $q->whereNull('e.status')->orWhere('e.status', '!=', 'resigned');

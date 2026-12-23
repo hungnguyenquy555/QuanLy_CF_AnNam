@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Mã QR chấm công · '.$shop['shop_name'])
-@section('topbar', 'Chấm công bằng mã QR (D06)')
+@section('topbar', 'Chấm công bằng mã QR')
 
 @push('head')
     <meta http-equiv="refresh" content="{{ max(5, $qr['expires_in']) }}">

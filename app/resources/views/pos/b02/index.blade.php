@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Quản lý bàn & khu vực · '.$shop['shop_name'])
-@section('topbar', 'Bàn & Khu vực (B02)')
+@section('topbar', 'Bàn & Khu vực')
 
 @section('content')
 @php

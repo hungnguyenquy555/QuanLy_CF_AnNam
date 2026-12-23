@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Lịch sử pha chế · '.$shop['shop_name'])
-@section('topbar', 'Lịch sử pha chế (C01)')
+@section('topbar', 'Lịch sử pha chế')
 
 @section('content')
 <x-page-header title="Lịch sử pha chế" subtitle="Tra món, thời gian, nhân viên và sự cố" :back="['url' => route('c01.index'), 'label' => 'Màn hình pha chế']">
@@ -35,7 +35,7 @@
     <tbody>
     @forelse($rows as $row)
         <tr>
-            <td>{{ $row->created_at }}</td>
+            <td>{{ \App\Support\VnDate::show($row->created_at) }}</td>
             <td>{{ $row->quantity }} × {{ $row->name_snapshot }}@if($row->size_name_snapshot) ({{ $row->size_name_snapshot }})@endif</td>
             <td>#{{ $row->order_id }}</td>
             <td>{{ $row->event_label }}</td>

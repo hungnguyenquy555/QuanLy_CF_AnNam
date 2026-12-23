@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Quản lý công nợ · '.$shop['shop_name'])
-@section('topbar', 'Quản lý công nợ (D10)')
+@section('topbar', 'Quản lý công nợ')
 
 @section('content')
 <x-page-header
@@ -66,7 +66,7 @@
                         </td>
                         <td>{{ $item['kind_label'] }}</td>
                         <td class="small">{{ $item['document'] }}</td>
-                        <td>{{ $item['due_on'] }}</td>
+                        <td>{{ \App\Support\VnDate::show($item['due_on']) }}</td>
                         <td class="text-end fw-semibold">{{ \App\Domains\Shared\MoneyService::formatVnd($item['remaining']) }}</td>
                         <td class="pe-3 small">{{ $buckets[$item['bucket']] }}</td>
                     </tr>
@@ -166,7 +166,7 @@
                         <td class="text-end">{{ $debt->paid_formatted }}</td>
                         <td class="text-end fw-semibold">{{ $debt->remaining_formatted }}</td>
                         <td>
-                            {{ $debt->due_on ?? '—' }}
+                            {{ \App\Support\VnDate::show($debt->due_on ?? null) }}
                             @if($debt->overdue_days > 0)<span class="badge bg-danger-subtle text-danger-emphasis">Quá {{ $debt->overdue_days }} ngày</span>@endif
                         </td>
                         <td class="pe-3"><span class="badge bg-secondary-subtle text-secondary-emphasis">{{ $debt->status_label }}</span></td>

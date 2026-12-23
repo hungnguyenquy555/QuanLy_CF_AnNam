@@ -113,7 +113,6 @@ final class IngredientService
         $openingExists = $ingredientIds === []
             ? []
             : DB::table('stock_movements')
-                ->whereIn('ingredient_id', $ingredientIds)
                 ->where('type', 'opening')
                 ->distinct()
                 ->pluck('ingredient_id')

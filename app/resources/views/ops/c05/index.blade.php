@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Quản lý nhà cung cấp · '.$shop['shop_name'])
-@section('topbar', 'Quản lý nhà cung cấp (C05)')
+@section('topbar', 'Quản lý nhà cung cấp')
 @section('content')
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <div>
@@ -172,11 +172,11 @@
                             </td>
                             <td>
                                 @if($s['alert_status'] === 'overdue')
-                                    <span class="badge bg-danger">Quá hạn ({{ $s['nearest_due_on'] }})</span>
+                                    <span class="badge bg-danger">Quá hạn ({{ \App\Support\VnDate::show($s['nearest_due_on']) }})</span>
                                 @elseif($s['alert_status'] === 'due_soon')
-                                    <span class="badge bg-warning text-dark">Sắp đến hạn ({{ $s['nearest_due_on'] }})</span>
+                                    <span class="badge bg-warning text-dark">Sắp đến hạn ({{ \App\Support\VnDate::show($s['nearest_due_on']) }})</span>
                                 @elseif($s['nearest_due_on'])
-                                    <span class="small text-muted">{{ $s['nearest_due_on'] }}</span>
+                                    <span class="small text-muted">{{ \App\Support\VnDate::show($s['nearest_due_on']) }}</span>
                                 @else
                                     <span class="text-muted small">Không có</span>
                                 @endif

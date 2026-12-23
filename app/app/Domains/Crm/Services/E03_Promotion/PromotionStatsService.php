@@ -82,7 +82,7 @@ final class PromotionStatsService
         $promoLogs = DB::table('audit_logs')
             ->where('action', 'e03.promotion.applied')
             ->where('subject_type', 'order')
-            ->whereIn('subject_id', $orderIds)
+            ->whereIntegerInRaw('subject_id', $orderIds)
             ->orderBy('id')
             ->get(['subject_id', 'details']);
 
@@ -151,7 +151,7 @@ final class PromotionStatsService
 
         $itemsByOrder = DB::table('order_items as i')
             ->join('order_batches as b', 'b.id', '=', 'i.order_batch_id')
-            ->whereIn('b.order_id', $matchedOrderIds)
+            ->whereIntegerInRaw('b.order_id', $matchedOrderIds)
             ->where('b.status', 'confirmed')
             ->where('i.status', '!=', 'cancelled')
             ->get([
@@ -166,7 +166,7 @@ final class PromotionStatsService
             ->groupBy('order_id');
 
         $refundsByOrder = DB::table('refunds')
-            ->whereIn('order_id', $matchedOrderIds)
+            ->whereIntegerInRaw('order_id', $matchedOrderIds)
             ->selectRaw('order_id, COALESCE(SUM(revenue_adjustment), 0) as rev_adj')
             ->groupBy('order_id')
             ->pluck('rev_adj', 'order_id');

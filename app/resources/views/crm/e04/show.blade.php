@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Voucher '.$voucher->code.' · '.$shop['shop_name'])
-@section('topbar', 'Chi tiết voucher (E04)')
+@section('topbar', 'Chi tiết voucher')
 
 @section('content')
 <x-page-header
@@ -108,7 +108,7 @@
 
     <div class="col-lg-4">
         <div class="card h-100">
-            <div class="card-header"><h2 class="h6 mb-0">Thu hồi voucher (E04.13)</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0">Thu hồi voucher</h2></div>
             <div class="card-body">
                 @if($voucher->active)
                     <form method="post" action="{{ route('e04.revoke', $voucher->id) }}" class="row g-2">
@@ -145,7 +145,7 @@
                         <td class="ps-3">#{{ $hold->order_id }} {{ $hold->order_code ? '('.$hold->order_code.')' : '' }}</td>
                         <td>{{ $hold->customer_name ?? 'Khách lẻ' }}</td>
                         <td class="text-end">{{ \App\Domains\Shared\MoneyService::formatVnd((int) $hold->voucher_discount) }}</td>
-                        <td class="pe-3 small">{{ $hold->created_at }}</td>
+                        <td class="pe-3 small">{{ \App\Support\VnDate::show($hold->created_at) }}</td>
                     </tr>
                 @endforeach
                 </tbody>
@@ -155,7 +155,7 @@
 </div>
 
 <div class="card">
-    <div class="card-header"><h2 class="h6 mb-0">Lịch sử sử dụng voucher (E04.15)</h2></div>
+    <div class="card-header"><h2 class="h6 mb-0">Lịch sử sử dụng voucher</h2></div>
     @if($redemptions->isEmpty())
         <div class="card-body text-center text-muted py-4"><strong>Chưa có dữ liệu</strong></div>
     @else
@@ -165,7 +165,7 @@
                 <tbody>
                 @foreach($redemptions as $item)
                     <tr>
-                        <td class="ps-3 small">{{ $item->created_at }}</td>
+                        <td class="ps-3 small">{{ \App\Support\VnDate::show($item->created_at) }}</td>
                         <td>#{{ $item->order_id }} {{ $item->order_code ? '('.$item->order_code.')' : '' }}</td>
                         <td>{{ $item->customer_name ?? 'Khách lẻ' }}</td>
                         <td class="text-end">{{ \App\Domains\Shared\MoneyService::formatVnd((int) $item->discount_amount) }}</td>

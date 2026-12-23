@@ -1,11 +1,11 @@
 @extends('layouts.metis')
-@section('title', 'Đơn vị vận chuyển (C08) · '.$shop['shop_name'])
-@section('topbar', 'Tích hợp ĐVVC (C08.11)')
+@section('title', 'Đơn vị vận chuyển · '.$shop['shop_name'])
+@section('topbar', 'Tích hợp ĐVVC')
 
 @section('content')
 <x-page-header
-    title="Tích hợp đơn vị vận chuyển (C08.11)"
-    subtitle="Cấu hình API đối tác giao hàng (secret được mã hóa và che kín), ánh xạ trạng thái và xử lý hàng đợi retry."
+    title="Tích hợp đơn vị vận chuyển"
+    subtitle="Kết nối với đối tác giao hàng (khóa bí mật được mã hóa và che kín), quy đổi trạng thái và gửi lại các lượt bị lỗi."
     :back="['url' => route('c08.index'), 'label' => 'Quản lý giao hàng']" />
 
 <div class="card mb-4">
@@ -98,7 +98,7 @@
 </div>
 
 <div class="card">
-    <div class="card-header fw-semibold">Hàng đợi sự kiện & retry Outbox</div>
+    <div class="card-header fw-semibold">Lượt gửi sang đối tác đang chờ hoặc bị lỗi</div>
     <div class="card-body p-0">
         @if($retryQueue->isEmpty())
             <div class="p-4 text-center text-muted">Chưa có dữ liệu sự kiện vận đơn.</div>

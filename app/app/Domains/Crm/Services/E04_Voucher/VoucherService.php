@@ -787,7 +787,7 @@ final class VoucherService
         return (int) DB::table('audit_logs')
             ->where('action', 'e04.voucher.restored')
             ->where('subject_type', 'order')
-            ->whereIn('subject_id', $restoredOrderIds->all())
+            ->whereIntegerInRaw('subject_id', $restoredOrderIds->all())
             ->count();
     }
 

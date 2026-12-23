@@ -1,10 +1,10 @@
 @extends('layouts.metis')
 @section('title', 'Tạo & Phát hành voucher · '.$shop['shop_name'])
-@section('topbar', 'Quản lý voucher (E04)')
+@section('topbar', 'Quản lý voucher')
 
 @section('content')
 <x-page-header
-    title="Tạo &amp; Phát hành voucher"
+    title="Tạo & phát hành voucher"
     subtitle="Tạo mã đơn lẻ, tạo hàng loạt theo tiền tố (tối đa 200 mã) hoặc phát hành tự động cho khách hàng đủ điều kiện."
     :back="['url' => route('e04.index'), 'label' => 'Về danh sách voucher']"
 />
@@ -19,7 +19,7 @@
 <div class="row g-4">
     <div class="col-lg-6">
         <div class="card h-100">
-            <div class="card-header"><h2 class="h6 mb-0">Tạo 1 mã voucher (E04.01, E04.03–E04.10)</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0">Tạo 1 mã voucher</h2></div>
             <div class="card-body">
                 <form method="post" action="{{ route('e04.store') }}" class="row g-3">
                     @csrf
@@ -60,11 +60,11 @@
                         <input class="form-control form-control-sm" id="v-per-cust" type="number" name="per_customer_limit" min="1" step="1" value="{{ old('per_customer_limit', 1) }}">
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label small" for="v-starts">Bắt đầu (Asia/Ho_Chi_Minh)</label>
+                        <label class="form-label small" for="v-starts">Bắt đầu</label>
                         <input class="form-control form-control-sm" id="v-starts" type="datetime-local" name="starts_at" value="{{ old('starts_at') }}">
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label small" for="v-expires">Hết hạn (Asia/Ho_Chi_Minh)</label>
+                        <label class="form-label small" for="v-expires">Hết hạn</label>
                         <input class="form-control form-control-sm" id="v-expires" type="datetime-local" name="expires_at" value="{{ old('expires_at') }}">
                     </div>
                     <div class="col-md-6">
@@ -101,7 +101,7 @@
 
     <div class="col-lg-6">
         <div class="card mb-4">
-            <div class="card-header"><h2 class="h6 mb-0">Tạo hàng loạt voucher (E04.02)</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0">Tạo hàng loạt voucher</h2></div>
             <div class="card-body">
                 <form method="post" action="{{ route('e04.batch.store') }}" class="row g-3">
                     @csrf
@@ -153,13 +153,13 @@
         </div>
 
         <div class="card">
-            <div class="card-header"><h2 class="h6 mb-0">Phát hành voucher tự động (E04.11)</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0">Phát hành voucher tự động</h2></div>
             <div class="card-body">
                 <form method="post" action="{{ route('e04.auto-issue') }}" class="row g-3">
                     @csrf
                     <input type="hidden" name="request_key" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
                     <div class="col-md-6">
-                        <label class="form-label small" for="a-trigger">Trigger kích hoạt</label>
+                        <label class="form-label small" for="a-trigger">Phát hành khi</label>
                         <select class="form-select form-select-sm" id="a-trigger" name="trigger">
                             @foreach($triggers as $key => $label)
                                 <option value="{{ $key }}">{{ $label }}</option>

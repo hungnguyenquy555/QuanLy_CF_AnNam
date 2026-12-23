@@ -6,6 +6,7 @@ use App\Domains\Management\Services\D05_Employee\EmployeeProfileService;
 use App\Domains\Management\Services\D06_Attendance\AttendanceQrService;
 use App\Domains\Management\Services\D06_Attendance\AttendanceService;
 use App\Domains\Management\Services\D06_Attendance\WorkScheduleService;
+use App\Domains\Management\Services\D13_Report\ReportScope;
 use App\Domains\Shared\DomainController;
 use App\Domains\Shared\RbacService;
 use Illuminate\Http\JsonResponse;
@@ -1009,7 +1010,7 @@ class D06_AttendanceController extends DomainController
             ]);
 
         if ($branchId !== null) {
-            $query->where('u.branch_id', $branchId);
+            ReportScope::applyBranchScope($query, $branchId, 'u.branch_id');
         }
 
         return $query->orderBy('u.name')->get()->map(function (object $u): object {

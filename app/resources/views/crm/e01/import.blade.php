@@ -1,6 +1,6 @@
 @extends('layouts.metis')
 @section('title', 'Nhập khách hàng · '.$shop['shop_name'])
-@section('topbar', 'Nhập danh sách khách (E01)')
+@section('topbar', 'Nhập danh sách khách')
 
 @section('content')
 <x-page-header
@@ -39,7 +39,7 @@
                         <td>{{ $row['name'] }}</td>
                         <td class="small">{{ $row['email'] }}</td>
                         <td class="small">{{ $row['phone'] ?? '—' }}</td>
-                        <td class="small">{{ $row['birthday'] ?? '—' }}</td>
+                        <td class="small">{{ \App\Support\VnDate::show($row['birthday'] ?? null) }}</td>
                         <td class="small">
                             @if($row['status'] === 'ok')<span class="badge bg-success-subtle text-success-emphasis">Hợp lệ</span>
                             @elseif($row['status'] === 'duplicate')<span class="badge bg-warning-subtle text-warning-emphasis">Trùng</span>

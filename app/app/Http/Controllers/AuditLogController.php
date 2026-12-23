@@ -2,14 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Domains\System\Services\F04_Audit\AuditCatalog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class AuditLogController extends Controller
 {
     /**
-     * Readable names for the most common audit actions; anything else shows its raw code.
+     * Names of the actions recorded by the older screens. AuditNames adds the others.
      *
      * @var array<string, string>
      */
@@ -89,21 +91,23 @@ class AuditLogController extends Controller
         $this->permission('audit.view');
         $filters = $request->validate([
             'user_id' => 'nullable|integer',
+            'group' => ['nullable', Rule::in(array_keys(AuditCatalog::CATEGORIES))],
             'action' => 'nullable|string|max:80',
             'from' => 'nullable|date_format:Y-m-d',
             'to' => 'nullable|date_format:Y-m-d',
         ]);
         $logs = DB::table('audit_logs as a')->leftJoin('users as u', 'u.id', '=', 'a.user_id')
             ->when($filters['user_id'] ?? null, fn ($query, $userId) => $query->where('a.user_id', $userId))
+            ->when($filters['group'] ?? null, fn ($query, $group) => AuditCatalog::whereMatchesAny($query, 'a.action', AuditCatalog::CATEGORIES[$group]['patterns']))
             ->when($filters['action'] ?? null, fn ($query, $action) => $query->where('a.action', 'like', str_replace(['%', '_'], ['\%', '\_'], $action).'%'))
             ->when($filters['from'] ?? null, fn ($query, $from) => $query->where('a.created_at', '>=', $from.' 00:00:00'))
             ->when($filters['to'] ?? null, fn ($query, $to) => $query->where('a.created_at', '<=', $to.' 23:59:59'))
             ->select('a.*', 'u.name as user_name', 'u.role as user_role')
             ->orderByDesc('a.id')->paginate(50)->withQueryString();
         $users = DB::table('users')->orderBy('name')->get(['id', 'name']);
-        $actionGroups = DB::table('audit_logs')->distinct()->orderBy('action')->pluck('action')
-            ->map(fn (string $action) => explode('.', $action)[0])->unique()->values();
+        $groups = array_column(AuditCatalog::CATEGORIES, 'label');
+        $groups = array_combine(array_keys(AuditCatalog::CATEGORIES), $groups);
 
-        return view('admin.audit-logs', compact('logs', 'users', 'actionGroups', 'filters'));
+        return view('admin.audit-logs', compact('logs', 'users', 'groups', 'filters'));
     }
 }

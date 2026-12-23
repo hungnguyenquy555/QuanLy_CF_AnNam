@@ -39,7 +39,7 @@ class EmployeePerformanceAuditTest extends TestCase
             ->get("/mgmt/d05/employees/{$employeeId}")
             ->assertOk()
             ->assertSee('Chưa có dữ liệu bán hàng phát sinh cho nhân viên này.')
-            ->assertSee('Chưa có dữ liệu pha chế KDS cho nhân viên này.')
+            ->assertSee('Nhân viên này chưa pha món nào.')
             ->assertSee('Chưa có dữ liệu nhật ký hoạt động.');
     }
 
@@ -150,7 +150,7 @@ class EmployeePerformanceAuditTest extends TestCase
 
         $response = $this->actingAs($owner)->get("/mgmt/d05/employees/{$employeeId}");
         $response->assertOk()
-            ->assertSee('d05.employee_updated')
+            ->assertSee('Sửa nhân viên')
             ->assertSee('Thăng chức pha chế trưởng')
             ->assertSee('85.000 ₫')
             ->assertSee('180 giây');
@@ -200,6 +200,6 @@ class EmployeePerformanceAuditTest extends TestCase
             ->assertSee('Điều chuyển quầy pha chế')
             ->assertDontSee('Tạo hồ sơ ban đầu')
             ->assertSee('Chưa có dữ liệu bán hàng phát sinh cho nhân viên này.')
-            ->assertSee('Chưa có dữ liệu pha chế KDS cho nhân viên này.');
+            ->assertSee('Nhân viên này chưa pha món nào.');
     }
 }

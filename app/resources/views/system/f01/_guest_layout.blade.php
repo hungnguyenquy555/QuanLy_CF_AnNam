@@ -9,7 +9,7 @@
     <link rel="icon" type="image/svg+xml" href="{{ asset('an-nam-logo.svg') }}">
     <script>try{var t=localStorage.getItem('theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-bs-theme',t)}catch(e){}</script>
     <link rel="stylesheet" href="{{ asset('vendor/metis/metis-cafe.css') }}">
-    <link rel="stylesheet" href="{{ asset('cafe-metis.css') }}">
+    <link rel="stylesheet" href="{{ asset('cafe-metis.css') }}?v={{ filemtime(public_path('cafe-metis.css')) }}">
     <script type="module" src="{{ asset('vendor/metis/metis-cafe.js') }}"></script>
 </head>
 <body>
@@ -44,16 +44,16 @@
             @yield('content')
         </div>
 
-        <p class="auth-legal">Hệ thống vận hành nội bộ · Bảo mật phiên & xác thực hai lớp.</p>
+        <p class="auth-legal">Trang dành cho nhân viên quán.</p>
     </main>
 
     <aside class="auth-aside">
         <div class="auth-aside-inner">
-            <p class="auth-quote">Xác thực an toàn, kiểm soát phiên đăng nhập và nhật ký truy cập theo thời gian thực.</p>
+            <p class="auth-quote">Mật khẩu là của riêng bạn, không ai ở quán cần hỏi đến.</p>
             <ul class="auth-points">
-                <li><i class="bi bi-check"></i><span>Tách biệt tài khoản nhân viên và tài khoản khách hàng website.</span></li>
-                <li><i class="bi bi-check"></i><span>Giới hạn số lần thử sai và khóa tạm thời tự động khi có dấu hiệu bất thường.</span></li>
-                <li><i class="bi bi-check"></i><span>Hỗ trợ xác thực hai lớp TOTP và đăng xuất từ xa trên từng thiết bị.</span></li>
+                <li><i class="bi bi-check"></i><span>Liên kết trong email chỉ dùng được một lần, trong 60 phút.</span></li>
+                <li><i class="bi bi-check"></i><span>Đặt mật khẩu mới xong, mọi thiết bị đang đăng nhập đều bị đăng xuất.</span></li>
+                <li><i class="bi bi-check"></i><span>Không mở được email? Nhờ chủ quán cấp mật khẩu mới.</span></li>
             </ul>
         </div>
     </aside>

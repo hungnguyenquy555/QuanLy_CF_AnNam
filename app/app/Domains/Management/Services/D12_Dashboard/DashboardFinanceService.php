@@ -48,7 +48,7 @@ final class DashboardFinanceService
         $byLine = [];
         foreach ($lines->pluck('id')->chunk(500) as $ids) {
             $movements = DB::table('stock_movements')
-                ->whereIn('order_item_id', $ids->all())
+                ->whereIntegerInRaw('order_item_id', $ids->all())
                 ->whereIn('type', self::COGS_MOVEMENT_TYPES)
                 ->get(['order_item_id', 'change_milli', 'unit_cost']);
             foreach ($movements as $movement) {

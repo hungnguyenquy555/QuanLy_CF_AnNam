@@ -5,7 +5,7 @@
 @section('content')
 <x-page-header
     title="Chỉnh sửa danh mục: {{ $category->name }}"
-    subtitle="Mã: {{ $category->code ?? '—' }} · Slug: /{{ $category->slug ?? '—' }} · Đang có {{ $category->product_count }} sản phẩm."
+    subtitle="Mã: {{ $category->code ?? '—' }} · Đường dẫn: /{{ $category->slug ?? '—' }} · Đang có {{ $category->product_count }} sản phẩm."
     :back="['url' => route('d01.index'), 'label' => 'Danh sách danh mục']"
 />
 
@@ -30,7 +30,7 @@
                         <input class="form-control" id="edit-code" name="code" maxlength="40" value="{{ old('code', $category->code) }}">
                     </div>
                     <div class="col-md-3">
-                        <label class="form-label" for="edit-slug">Slug URL</label>
+                        <label class="form-label" for="edit-slug">Đường dẫn web</label>
                         <input class="form-control" id="edit-slug" name="slug" maxlength="120" value="{{ old('slug', $category->slug) }}">
                     </div>
 

@@ -1,5 +1,5 @@
 @extends('layouts.metis')
-@section('title', 'Tạo đơn giao hàng (C08) · '.$shop['shop_name'])
+@section('title', 'Tạo đơn giao hàng · '.$shop['shop_name'])
 @section('topbar', 'Tạo đơn giao hàng')
 
 @php
@@ -7,7 +7,7 @@
 @endphp
 
 @section('content')
-<x-page-header title="Tạo đơn giao hàng mới" subtitle="Kiểm tra vùng phục vụ, tính phí giao hàng bằng số nguyên VND và chuyển món tới KDS." :back="['url' => route('c08.index'), 'label' => 'Quản lý giao hàng']" />
+<x-page-header title="Tạo đơn giao hàng mới" subtitle="Kiểm tra vùng phục vụ, tính phí giao hàng bằng số nguyên VND và chuyển món sang màn pha chế." :back="['url' => route('c08.index'), 'label' => 'Quản lý giao hàng']" />
 
 @if($zones->isEmpty())
     <div class="alert alert-warning">
@@ -27,7 +27,7 @@
 
     <div class="col-lg-6">
         <div class="card h-100">
-            <div class="card-header fw-semibold">Thông tin người nhận & khu vực giao (C08.02)</div>
+            <div class="card-header fw-semibold">Thông tin người nhận & khu vực giao</div>
             <div class="card-body row g-3">
                 <div class="col-md-6">
                     <label class="form-label" for="recipient">Tên người nhận</label>
@@ -63,7 +63,7 @@
                     <select class="form-select" id="assigned_to" name="assigned_to">
                         <option value="">Chưa phân công</option>
                         @foreach($couriers as $courier)
-                            <option value="{{ $courier->id }}" @selected((string) old('assigned_to') === (string) $courier->id)>{{ $courier->name }} ({{ $courier->role }})</option>
+                            <option value="{{ $courier->id }}" @selected((string) old('assigned_to') === (string) $courier->id)>{{ $courier->name }} ({{ \App\Support\StaffRoles::label($courier->role) }})</option>
                         @endforeach
                     </select>
                 </div>
@@ -83,7 +83,7 @@
 
     <div class="col-lg-6">
         <div class="card h-100">
-            <div class="card-header fw-semibold">Chọn món (giá tính trên server)</div>
+            <div class="card-header fw-semibold">Chọn món</div>
             <div class="card-body">
                 @if($catalog->isNotEmpty())
                     <div class="mb-3">

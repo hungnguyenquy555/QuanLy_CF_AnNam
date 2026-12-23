@@ -113,6 +113,31 @@ final class RbacService
         return false;
     }
 
+    /**
+     * Every permission a staff member holds, read with two queries: the same answers as allowed(), for pages that need
+     * many at once (the menu). The owner may do everything, so check for that role first.
+     *
+     * @return list<string>
+     */
+    public static function permissionsOf(?object $user = null): array
+    {
+        $user ??= Auth::guard('web')->user();
+        if (! $user || (isset($user->active) && ! $user->active)) {
+            return [];
+        }
+
+        $roles = self::rolesOf($user);
+        $stored = DB::table('role_permissions')->whereIn('role', $roles)->get(['role', 'permission', 'allowed'])->groupBy('role');
+        $held = [];
+        foreach ($roles as $role) {
+            $byDefault = array_fill_keys(self::DEFAULT_PERMISSIONS[$role] ?? [], true);
+            $chosen = ($stored[$role] ?? collect())->pluck('allowed', 'permission')->all();
+            $held += array_filter([...$byDefault, ...$chosen]);
+        }
+
+        return array_keys($held);
+    }
+
     public static function requireRoles(array $allowedRoles): void
     {
         $user = Auth::guard('web')->user();

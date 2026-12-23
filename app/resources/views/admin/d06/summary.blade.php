@@ -1,9 +1,9 @@
 @extends('layouts.metis')
 @section('title', 'Tổng hợp chấm công · '.$shop['shop_name'])
-@section('topbar', 'Tổng hợp giờ làm việc & Bảng chấm công (D06)')
+@section('topbar', 'Tổng hợp giờ làm việc & Bảng chấm công')
 @section('content')
 <x-page-header
-    title="Tổng hợp giờ làm việc & Xuất bảng chấm công (D06.22–D06.23)"
+    title="Tổng hợp giờ làm việc & Xuất bảng chấm công"
     subtitle="Tổng hợp giờ công chuẩn, tăng ca đã xác nhận, đi muộn/về sớm, vắng mặt và nghỉ phép theo kỳ (ưu tiên giờ điều chỉnh đã duyệt)."
     :back="['url' => route('d06.index'), 'label' => 'Về lịch làm việc']"
 >
@@ -62,7 +62,7 @@
 @if(! $summary['has_data'])
     <div class="card">
         <div class="card-body text-center text-muted py-5">
-            Chưa có dữ liệu chấm công trong kỳ {{ $summary['from_date'] }} – {{ $summary['to_date'] }}.
+            Chưa có dữ liệu chấm công trong kỳ {{ \App\Support\VnDate::show($summary['from_date']) }} – {{ \App\Support\VnDate::show($summary['to_date']) }}.
         </div>
     </div>
 @else
@@ -91,7 +91,7 @@
 
     <div class="card">
         <div class="card-header d-flex justify-content-between align-items-center">
-            <h2 class="h6 mb-0">Bảng tổng hợp công kỳ {{ $summary['from_date'] }} – {{ $summary['to_date'] }}</h2>
+            <h2 class="h6 mb-0">Bảng tổng hợp công kỳ {{ \App\Support\VnDate::show($summary['from_date']) }} – {{ \App\Support\VnDate::show($summary['to_date']) }}</h2>
             <span class="badge text-bg-light border">{{ $summary['rows']->count() }} nhân sự</span>
         </div>
         <div class="table-responsive">

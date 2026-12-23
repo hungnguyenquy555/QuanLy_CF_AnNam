@@ -4,14 +4,6 @@
 @section('content')
 <x-page-header :title="'Hướng dẫn pha chế: '.$guide['product']['name']" :subtitle="$guide['version'] ? 'Theo công thức v'.$guide['version'] : 'Chưa có công thức được duyệt'" />
 
-@if($errors->any())
-    <div class="alert alert-danger">
-        @foreach($errors->all() as $error)
-            <div>{{ $error }}</div>
-        @endforeach
-    </div>
-@endif
-
 @if($sizes->isNotEmpty())
     <ul class="nav page-tabs mb-3">
         <li class="nav-item"><a class="nav-link {{ $guide['product_size_id'] === null ? 'active' : '' }}" href="{{ route('c03.instructions', $guide['product']['id']) }}">Công thức chung</a></li>

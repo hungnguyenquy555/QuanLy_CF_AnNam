@@ -1,3 +1,4 @@
+@use('App\Domains\Management\Services\D11_Asset\AssetService')
 @extends('layouts.metis')
 @section('title', 'Quản trị kinh doanh · '.$shop['shop_name'])
 @section('topbar', 'Quản trị kinh doanh')
@@ -94,7 +95,7 @@
                 </form></div></div>
             </div>
             <div class="col-lg-7">
-                <div class="card mb-3"><div class="card-header"><h2 class="h6 mb-0">Tài sản</h2></div><div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th class="ps-3">Tên</th><th>Nhóm</th><th>SL</th><th>Nguyên giá</th><th>Trạng thái</th></tr></thead><tbody>@foreach($assets as $row)<tr><td class="ps-3">{{ $row->name }}</td><td>{{ $row->category }}</td><td>{{ $row->quantity }}</td><td>{{ $money($row->cost) }}</td><td>{{ $row->status }}</td></tr>@endforeach</tbody></table></div></div>
+                <div class="card mb-3"><div class="card-header"><h2 class="h6 mb-0">Tài sản</h2></div><div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th class="ps-3">Tên</th><th>Nhóm</th><th>SL</th><th>Nguyên giá</th><th>Trạng thái</th></tr></thead><tbody>@foreach($assets as $row)<tr><td class="ps-3">{{ $row->name }}</td><td>{{ AssetService::CATEGORIES[$row->category]['label'] ?? $row->category }}</td><td>{{ $row->quantity }}</td><td>{{ $money($row->cost) }}</td><td>{{ AssetService::STATUSES[$row->status] ?? $row->status }}</td></tr>@endforeach</tbody></table></div></div>
                 <div class="card"><div class="card-header"><h2 class="h6 mb-0">Công nợ</h2></div><div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th class="ps-3">Đối tác</th><th>Loại</th><th>Tổng nợ</th><th>Đã thanh toán</th><th>Đến hạn</th></tr></thead><tbody>@foreach($debts as $row)<tr><td class="ps-3">{{ $row->party_name }}</td><td>{{ $row->kind === 'receivable' ? 'Phải thu' : 'Phải trả' }}</td><td>{{ $money($row->amount) }}</td><td>{{ $money($row->paid_amount) }}</td><td>{{ $row->due_on ? \Carbon\Carbon::parse($row->due_on)->format('d/m/Y') : '—' }}</td></tr>@endforeach</tbody></table></div></div>
             </div>
         </div>

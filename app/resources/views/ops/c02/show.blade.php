@@ -181,7 +181,7 @@
     <div class="row g-3 mb-3">
         <div class="col-lg-6">
             <div class="card h-100">
-                <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-flag me-2"></i>Thiết lập tồn kho ban đầu (C02.09)</h2></div>
+                <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-flag me-2"></i>Thiết lập tồn kho ban đầu</h2></div>
                 <div class="card-body">
                     @if($hasOpening)
                         <div class="alert alert-secondary mb-0">
@@ -226,7 +226,7 @@
 
         <div class="col-lg-6">
             <div class="card h-100">
-                <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-truck me-2"></i>{{ $canViewCost ? 'Nhập hàng & cập nhật giá vốn bình quân' : 'Nhập hàng theo lô' }} (C02.12–C02.15)</h2></div>
+                <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-truck me-2"></i>{{ $canViewCost ? 'Nhập hàng & cập nhật giá vốn bình quân' : 'Nhập hàng theo lô' }}</h2></div>
                 <div class="card-body">
                     <form method="post" action="{{ route('c02.ingredients.purchase', $ingredient->id) }}" class="row g-2">
                         @csrf
@@ -284,7 +284,7 @@
 <div class="row g-3 mb-3">
     <div class="col-lg-5">
         <div class="card h-100">
-            <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-building me-2"></i>Tồn & ngưỡng theo từng kho (C02.10, C02.11, C02.16)</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-building me-2"></i>Tồn & ngưỡng theo từng kho</h2></div>
             <div class="table-responsive">
                 <table class="table align-middle mb-0">
                     <thead>
@@ -326,7 +326,7 @@
 
     <div class="col-lg-7">
         <div class="card h-100">
-            <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-boxes me-2"></i>Danh sách lô & hạn sử dụng (C02.14, C02.15)</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-boxes me-2"></i>Danh sách lô & hạn sử dụng</h2></div>
             @if($lots->isEmpty())
                 <div class="card-body text-muted">Chưa có dữ liệu lô hàng.</div>
             @else
@@ -351,11 +351,11 @@
                                         @if($lot->expires_on === null)
                                             <span class="text-muted">Không có hạn</span>
                                         @elseif($lot->expires_on < $today)
-                                            <span class="badge bg-danger">Hết hạn ({{ $lot->expires_on }})</span>
+                                            <span class="badge bg-danger">Hết hạn ({{ \App\Support\VnDate::show($lot->expires_on) }})</span>
                                         @elseif($lot->expires_on <= $soonDate)
-                                            <span class="badge bg-warning text-dark">Sắp hết ({{ $lot->expires_on }})</span>
+                                            <span class="badge bg-warning text-dark">Sắp hết ({{ \App\Support\VnDate::show($lot->expires_on) }})</span>
                                         @else
-                                            <span class="badge bg-success-subtle text-success-emphasis">{{ $lot->expires_on }}</span>
+                                            <span class="badge bg-success-subtle text-success-emphasis">{{ \App\Support\VnDate::show($lot->expires_on) }}</span>
                                         @endif
                                     </td>
                                     <td class="pe-3 small text-muted">
@@ -373,7 +373,7 @@
 
 @if($ingredient->is_semi_finished)
     <div class="card mb-3">
-        <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-beaker me-2"></i>Công thức sản xuất bán thành phẩm (C02.19)</h2></div>
+        <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-beaker me-2"></i>Công thức sản xuất bán thành phẩm</h2></div>
         <div class="card-body">
             @if($semiFinishedRecipe)
                 <div class="mb-3">
@@ -425,7 +425,7 @@
 @endif
 
 <div class="card">
-    <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-clock-history me-2"></i>Lịch sử giá nhập & biến động kho (C02.12, C02.13)</h2></div>
+    <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-clock-history me-2"></i>Lịch sử giá nhập & biến động kho</h2></div>
     @if($movements->isEmpty())
         <div class="card-body text-muted">Chưa có dữ liệu biến động kho.</div>
     @else
@@ -447,8 +447,8 @@
                 <tbody>
                     @foreach($movements as $mv)
                         <tr>
-                            <td class="ps-3 small text-muted text-nowrap">{{ $mv->created_at }}</td>
-                            <td><span class="badge bg-body-secondary text-body">{{ $mv->type }}</span></td>
+                            <td class="ps-3 small text-muted text-nowrap">{{ \App\Support\VnDate::show($mv->created_at) }}</td>
+                            <td><span class="badge bg-body-secondary text-body">{{ \App\Domains\Operations\Services\C04_Inventory\StockQueryService::MOVEMENT_LABELS[$mv->type] ?? $mv->type }}</span></td>
                             <td>{{ $mv->warehouse_name ?: '—' }}</td>
                             <td class="text-end text-nowrap {{ $mv->change_milli >= 0 ? 'text-success' : 'text-danger' }}">
                                 {{ $mv->change_milli >= 0 ? '+' : '−' }}{{ $qty(abs((int) $mv->change_milli)) }} {{ $ingredient->unit }}

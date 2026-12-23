@@ -1,5 +1,5 @@
 @extends('layouts.metis')
-@section('title', $product->name.' · Sản phẩm (D02) · '.$shop['shop_name'])
+@section('title', $product->name.' · Sản phẩm · '.$shop['shop_name'])
 @section('topbar', 'Chi tiết sản phẩm')
 @section('content')
 @php
@@ -176,8 +176,8 @@
                         </div>
 
                         <div class="col-12">
-                            <label class="form-label" for="sale_exceptions">Ngày ngoại lệ ngừng bán (YYYY-MM-DD, cách nhau dấu phẩy)</label>
-                            <input class="form-control" id="sale_exceptions" name="sale_hours[exceptions]" value="{{ implode(', ', $saleHours['exceptions'] ?? []) }}" placeholder="2026-01-01, 2026-02-17">
+                            <label class="form-label" for="sale_exceptions">Những ngày không bán (ngày/tháng/năm, cách nhau bằng dấu phẩy)</label>
+                            <input class="form-control" id="sale_exceptions" name="sale_hours[exceptions]" value="{{ implode(', ', array_map(\App\Support\VnDate::show(...), $saleHours['exceptions'] ?? [])) }}" placeholder="01/01/2027, 06/02/2027">
                         </div>
 
                         <div class="col-12">
@@ -228,7 +228,7 @@
                 <div class="card-body">
                     <div class="row text-center g-2">
                         <div class="col-4 border-end">
-                            <div class="small text-muted">Giá vốn BOM</div>
+                            <div class="small text-muted">Giá vốn</div>
                             <div class="fw-semibold">{{ $costAnalysis['estimated_cost'] !== null ? \App\Domains\Shared\MoneyService::formatVnd($costAnalysis['estimated_cost']) : 'chưa có dữ liệu' }}</div>
                         </div>
                         <div class="col-4 border-end">
@@ -247,7 +247,7 @@
 
     <div class="col-xl-6">
         <div class="card mb-4">
-            <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-arrows-angle-expand me-2"></i>Giá bán theo Size (D02.14)</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-arrows-angle-expand me-2"></i>Giá bán theo Size</h2></div>
             <div class="card-body">
                 @if($sizes->isNotEmpty())
                     <form method="post" action="{{ route('d02.sizes.save', $product->id) }}" class="mb-3">
@@ -302,7 +302,7 @@
         </div>
 
         <div class="card mb-4">
-            <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-shop me-2"></i>Giá theo kênh bán hàng (D02.15)</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-shop me-2"></i>Giá theo kênh bán hàng</h2></div>
             <div class="card-body">
                 <form method="post" action="{{ route('d02.channel_prices.save', $product->id) }}" class="row g-2 align-items-end">
                     @csrf
@@ -316,12 +316,12 @@
                         <div class="col-12 mt-2"><button class="btn btn-sm btn-outline-primary">Lưu giá theo kênh</button></div>
                     @endif
                 </form>
-                <div class="form-text mt-2">Giá theo cơ sở (D02.16) được hoãn sang giai đoạn đa chi nhánh theo SRS mục 4; hiện dùng fallback về giá kênh/giá gốc.</div>
+                <div class="form-text mt-2">Chưa có giá riêng cho từng chi nhánh. Kênh nào để trống thì dùng giá gốc.</div>
             </div>
         </div>
 
         <div class="card mb-4">
-            <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-images me-2"></i>Bộ ảnh sản phẩm (D02.10)</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-images me-2"></i>Bộ ảnh sản phẩm</h2></div>
             <div class="card-body">
                 @if($images->isNotEmpty())
                     <div class="row g-2 mb-3">
@@ -383,7 +383,7 @@
         </div>
 
         <div class="card mb-4">
-            <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-cup-hot me-2"></i>Quầy pha chế & Công thức BOM (D02.26, D02.27)</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-cup-hot me-2"></i>Quầy pha chế & công thức</h2></div>
             <div class="card-body">
                 @if($canEdit)
                     <form method="post" action="{{ route('d02.recipe_link.update', $product->id) }}" class="row g-2 align-items-end mb-3">
@@ -411,7 +411,7 @@
                 @endif
 
                 @if($recipes->isEmpty())
-                    <p class="text-muted small mb-0">Chưa gắn công thức pha chế (BOM).</p>
+                    <p class="text-muted small mb-0">Chưa gắn công thức pha chế.</p>
                 @else
                     <ul class="list-group list-group-flush">
                         @foreach($recipes as $recipe)
@@ -426,7 +426,7 @@
         </div>
 
         <div class="card">
-            <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-clock-history me-2"></i>Lịch sử thay đổi giá (D02.28)</h2></div>
+            <div class="card-header"><h2 class="h6 mb-0"><i class="bi bi-clock-history me-2"></i>Lịch sử thay đổi giá</h2></div>
             @if($priceHistories->isEmpty())
                 <div class="card-body text-muted small">Chưa có lịch sử thay đổi giá.</div>
             @else
@@ -436,7 +436,7 @@
                         <tbody>
                         @foreach($priceHistories as $h)
                             <tr>
-                                <td class="ps-3 small">{{ $h->effective_at ?? $h->created_at }}</td>
+                                <td class="ps-3 small">{{ \App\Support\VnDate::show($h->effective_at ?? $h->created_at) }}</td>
                                 <td>{{ $h->size_name ?: 'Giá cơ sở' }}</td>
                                 <td class="text-end">{{ \App\Domains\Shared\MoneyService::formatVnd((int) $h->old_price) }}</td>
                                 <td class="text-end fw-semibold">{{ \App\Domains\Shared\MoneyService::formatVnd((int) $h->new_price) }}</td>

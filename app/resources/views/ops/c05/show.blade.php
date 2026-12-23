@@ -288,7 +288,7 @@
                                 @endif
                             </td>
                             <td class="small">{{ $q['effective_from'] }} → {{ $q['effective_to'] ?: 'Không giới hạn' }}</td>
-                            <td class="small">{{ $q['quoted_at'] }} · {{ $q['quoted_by_name'] }}</td>
+                            <td class="small">{{ \App\Support\VnDate::show($q['quoted_at']) }} · {{ $q['quoted_by_name'] }}</td>
                         </tr>
                     @empty
                         <tr><td colspan="6" class="text-center text-muted py-3">Chưa có dữ liệu</td></tr>
@@ -319,13 +319,13 @@
                         @forelse($purchase_orders as $po)
                             <tr>
                                 <td>#{{ $po['id'] }}</td>
-                                <td><span class="badge bg-secondary-subtle text-secondary-emphasis">{{ $po['status'] }}</span></td>
+                                <td><span class="badge bg-secondary-subtle text-secondary-emphasis">{{ \App\Domains\Operations\Services\C06_Purchase\PurchaseOrderService::STATUS_LABELS[$po['status']] ?? $po['status'] }}</span></td>
                                 <td>{{ $po['line_count'] }}</td>
                                 @if($access['finance'])
                                     <td class="text-end">{{ \App\Domains\Shared\MoneyService::formatVnd((int) $po['total_cost']) }}</td>
-                                    <td>{{ $po['due_on'] ?: '—' }}</td>
+                                    <td>{{ \App\Support\VnDate::show($po['due_on']) }}</td>
                                 @endif
-                                <td class="small">{{ $po['created_at'] }}</td>
+                                <td class="small">{{ \App\Support\VnDate::show($po['created_at']) }}</td>
                             </tr>
                         @empty
                             <tr><td colspan="{{ $access['finance'] ? 6 : 4 }}" class="text-center text-muted py-3">Chưa có dữ liệu</td></tr>
@@ -357,11 +357,11 @@
                                 <td>#{{ $sd['id'] }}</td>
                                 <td>{{ $sd['kind'] === 'receipt' ? 'Nhập kho' : 'Trả hàng NCC' }}</td>
                                 <td>{{ $sd['warehouse_name'] }}</td>
-                                <td><span class="badge bg-secondary-subtle text-secondary-emphasis">{{ $sd['status'] }}</span></td>
+                                <td><span class="badge bg-secondary-subtle text-secondary-emphasis">{{ ['draft' => 'Nháp', 'posted' => 'Đã ghi sổ', 'reversed' => 'Đã đảo', 'cancelled' => 'Đã hủy'][$sd['status']] ?? $sd['status'] }}</span></td>
                                 @if($access['finance'])
                                     <td class="text-end">{{ \App\Domains\Shared\MoneyService::formatVnd((int) $sd['total_cost']) }}</td>
                                 @endif
-                                <td class="small">{{ $sd['posted_at'] ?: $sd['created_at'] }}</td>
+                                <td class="small">{{ \App\Support\VnDate::show($sd['posted_at'] ?: $sd['created_at']) }}</td>
                             </tr>
                         @empty
                             <tr><td colspan="{{ $access['finance'] ? 6 : 5 }}" class="text-center text-muted py-3">Chưa có dữ liệu</td></tr>
@@ -415,7 +415,7 @@
                 <tbody>
                     @forelse($payments as $p)
                         <tr>
-                            <td class="small">{{ $p->created_at }}</td>
+                            <td class="small">{{ \App\Support\VnDate::show($p->created_at) }}</td>
                             <td>{{ $p->direction === 'out' ? 'Thanh toán nợ' : 'Nhận hoàn tiền' }}</td>
                             <td>{{ $p->method === 'cash' ? 'Tiền mặt' : 'Chuyển khoản' }}</td>
                             <td class="text-end fw-semibold">{{ \App\Domains\Shared\MoneyService::formatVnd((int) $p->amount) }}</td>
@@ -459,7 +459,7 @@
                     <div class="border rounded p-2 mb-2 d-flex justify-content-between align-items-center gap-2">
                         <div class="small">
                             <div class="fw-semibold">{{ $doc['title'] }}</div>
-                            <div class="text-muted">{{ $doc['kind_label'] }} @if(! empty($doc['meta']['document_number']))· Số {{ $doc['meta']['document_number'] }}@endif · {{ $doc['created_at'] }}</div>
+                            <div class="text-muted">{{ $doc['kind_label'] }} @if(! empty($doc['meta']['document_number']))· Số {{ $doc['meta']['document_number'] }}@endif · {{ \App\Support\VnDate::show($doc['created_at']) }}</div>
                         </div>
                         <a href="{{ route('c05.documents.download', $doc['id']) }}" class="btn btn-sm btn-outline-secondary">Tải xuống</a>
                     </div>
@@ -501,7 +501,7 @@
                     <div class="border rounded p-2 mb-2 small">
                         <div class="d-flex justify-content-between">
                             <strong>{{ $ev['score'] }}/5 sao</strong>
-                            <span class="text-muted">{{ $ev['evaluated_at'] }} · {{ $ev['evaluator_name'] }}</span>
+                            <span class="text-muted">{{ \App\Support\VnDate::show($ev['evaluated_at']) }} · {{ $ev['evaluator_name'] }}</span>
                         </div>
                         <div class="text-muted">Giao trễ: {{ $ev['late_deliveries'] }} · Lỗi hàng: {{ $ev['defect_count'] }}</div>
                         @if($ev['comment'])<div class="mt-1">{{ $ev['comment'] }}</div>@endif

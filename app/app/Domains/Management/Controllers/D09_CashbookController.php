@@ -42,8 +42,8 @@ class D09_CashbookController extends DomainController
     public function index(Request $request): View|JsonResponse
     {
         $this->requireFinance();
-        $accounts = $this->ledger->accounts();
         $balances = $this->ledger->balances();
+        $accounts = $this->ledger->accounts(false, $balances);
         $declared = $accounts->pluck('code')->all();
         $undeclared = collect($balances)->reject(fn (int $balance, string $fund): bool => in_array($fund, $declared, true))->all();
         $data = [
@@ -205,7 +205,7 @@ class D09_CashbookController extends DomainController
             return response()->json(['data' => $rows]);
         }
 
-        return view('admin.d09.transfers', ['rows' => $rows, 'accounts' => $this->ledger->accounts(true)]);
+        return view('admin.d09.transfers', ['rows' => $rows, 'accounts' => $this->ledger->accounts(true), 'accountNames' => DB::table('finance_accounts')->pluck('name', 'code')->all()]);
     }
 
     public function storeTransfer(Request $request): RedirectResponse|JsonResponse
@@ -456,7 +456,7 @@ class D09_CashbookController extends DomainController
     private function filterData(Carbon $from, Carbon $to, ?string $fund): array
     {
         $funds = DB::table('finance_accounts')->orderBy('name')->pluck('name', 'code')->all();
-        $funds += [CashbookLedgerService::POS_CASH_FUND => 'Tiền mặt (cash)', CashbookLedgerService::POS_NONCASH_FUND => 'Ngân hàng (bank)'];
+        $funds += [CashbookLedgerService::POS_CASH_FUND => 'Tiền mặt', CashbookLedgerService::POS_NONCASH_FUND => 'Ngân hàng'];
 
         return ['fromDate' => $from->toDateString(), 'toDate' => $to->toDateString(), 'fund' => $fund, 'funds' => $funds];
     }

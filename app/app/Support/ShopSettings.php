@@ -39,6 +39,10 @@ class ShopSettings
         // 1 = thu ngân và pha chế phải xác thực email trước khi đăng nhập (chỉ áp dụng khi đã có hộp thư gửi mã).
         'require_staff_email_verification' => '0',
         'kds_warn_minutes' => '10',
+        // Thông báo (F03): vai trò nhận từng loại (JSON, trống = mặc định); số ngày báo trước nợ đến hạn (D10) và bảo trì (D11).
+        'notification_roles' => '',
+        'debt_due_warning_days' => '3',
+        'asset_maintenance_warning_days' => '7',
         'qr_base_mode' => 'auto',
         'qr_base_url' => '',
         // Public website content (SRS A01, A02, A09, E07). Empty text hides its section.

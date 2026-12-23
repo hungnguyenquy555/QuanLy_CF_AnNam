@@ -51,7 +51,12 @@ class PosScreenTest extends TestCase
         $this->makeProduct('Cà phê sữa đá', 29000);
         $this->makeTable('Bàn 01');
 
-        $this->actingAs($cashier)->get('/pos/b01')->assertOk()->assertSee('Bàn 01')->assertSee('Gửi pha chế');
+        $this->actingAs($cashier)->get('/pos/b01')->assertOk()->assertSee('Bàn 01')->assertSee('Gửi pha chế')
+            ->assertSee(json_encode(route('b01.send')), false)
+            ->assertSee(json_encode(url('/staff/orders')), false);
+        $this->actingAs($this->makeStaff('waiter'))->get('/pos/b01')->assertOk()
+            ->assertSee(json_encode(url('/pos/b04/orders')), false)
+            ->assertDontSee(route('staff.orders').'"', false);
 
         $this->actingAs($cashier)->getJson('/pos/b01')
             ->assertOk()

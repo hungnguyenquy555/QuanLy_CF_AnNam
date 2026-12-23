@@ -33,7 +33,7 @@
 <div class="col-md-2"><label class="form-label w-100">Tổng tiền (₫)<input name="total_cost" type="number" min="0" class="form-control" required></label></div>
 <div class="col-md-2 d-flex align-items-end mb-2"><button class="btn btn-outline-primary">Lưu báo giá</button></div>
 </form></div><div class="table-responsive"><table class="table mb-0"><thead><tr><th>Nhà cung cấp</th><th>Nguyên liệu</th><th>Giá / đơn vị gốc</th><th>Ngày báo</th></tr></thead><tbody>
-@foreach($quotes as $quote)<tr><td>{{ $quote->supplier_name }}</td><td>{{ $quote->ingredient_name }}</td><td>{{ number_format($quote->total_cost * 1000 / $quote->quantity_milli,0,',','.') }} ₫/{{ $quote->unit }}</td><td>{{ $quote->created_at }}</td></tr>@endforeach
+@foreach($quotes as $quote)<tr><td>{{ $quote->supplier_name }}</td><td>{{ $quote->ingredient_name }}</td><td>{{ number_format($quote->total_cost * 1000 / $quote->quantity_milli,0,',','.') }} ₫/{{ $quote->unit }}</td><td>{{ \App\Support\VnDate::show($quote->created_at) }}</td></tr>@endforeach
 </tbody></table></div></div>
 <details class="card mb-4"><summary class="card-header fw-semibold">Thanh toán hoặc nhận hoàn tiền từ nhà cung cấp</summary><form method="post" class="card-body row g-3" action="{{ route('admin.suppliers.payment') }}">@csrf
 <input type="hidden" name="request_key" value="{{ \Illuminate\Support\Str::uuid() }}">
@@ -45,6 +45,6 @@
 <div class="col-12"><button class="btn btn-primary">Ghi nhận tiền đã thanh toán / đã nhận</button></div>
 </form></details>
 <div class="card"><div class="card-header"><h2 class="h5 mb-0">Lịch sử thanh toán</h2></div><div class="table-responsive"><table class="table mb-0"><thead><tr><th>Ngày</th><th>Nhà cung cấp</th><th>Chi / nhận</th><th>Số tiền</th><th>Tham chiếu</th></tr></thead><tbody>
-@foreach($payments as $payment)<tr><td>{{ $payment->created_at }}</td><td>{{ $payment->supplier_name }}</td><td>{{ $payment->direction === 'out' ? 'Thanh toán' : 'Nhận hoàn' }}</td><td>{{ number_format($payment->amount,0,',','.') }} ₫</td><td>{{ $payment->reference }}</td></tr>@endforeach
+@foreach($payments as $payment)<tr><td>{{ \App\Support\VnDate::show($payment->created_at) }}</td><td>{{ $payment->supplier_name }}</td><td>{{ $payment->direction === 'out' ? 'Thanh toán' : 'Nhận hoàn' }}</td><td>{{ number_format($payment->amount,0,',','.') }} ₫</td><td>{{ $payment->reference }}</td></tr>@endforeach
 </tbody></table></div></div>
 @endsection

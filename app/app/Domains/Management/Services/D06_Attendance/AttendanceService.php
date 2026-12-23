@@ -2,6 +2,7 @@
 
 namespace App\Domains\Management\Services\D06_Attendance;
 
+use App\Domains\Management\Services\D13_Report\ReportScope;
 use App\Domains\Shared\AuditService;
 use App\Domains\Shared\IdempotencyService;
 use App\Domains\Shared\RbacService;
@@ -754,7 +755,7 @@ class AttendanceService
             $query->where('ar.user_id', (int) $filters['user_id']);
         }
         if (! empty($filters['branch_id'])) {
-            $query->where('u.branch_id', (int) $filters['branch_id']);
+            ReportScope::applyBranchScope($query, (int) $filters['branch_id'], 'u.branch_id');
         }
         if (! empty($filters['department'])) {
             $query->where('e.department', (string) $filters['department']);
@@ -828,7 +829,7 @@ class AttendanceService
             $query->where('ar.user_id', (int) $filters['user_id']);
         }
         if (! empty($filters['branch_id'])) {
-            $query->where('u.branch_id', (int) $filters['branch_id']);
+            ReportScope::applyBranchScope($query, (int) $filters['branch_id'], 'u.branch_id');
         }
         if (! empty($filters['status'])) {
             $query->where('aa.status', (string) $filters['status']);
@@ -894,7 +895,7 @@ class AttendanceService
             $leaveQuery->where('lr.user_id', (int) $filters['user_id']);
         }
         if (! empty($filters['branch_id'])) {
-            $leaveQuery->where('u.branch_id', (int) $filters['branch_id']);
+            ReportScope::applyBranchScope($leaveQuery, (int) $filters['branch_id'], 'u.branch_id');
         }
         if (! empty($filters['department'])) {
             $leaveQuery->where('e.department', (string) $filters['department']);

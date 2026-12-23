@@ -26,8 +26,7 @@ final class B01_PosScreenController extends DomainController
         private readonly PosCatalogService $catalog,
         private readonly PosDraftService $drafts,
         private readonly PosSendService $sender
-    ) {
-    }
+    ) {}
 
     /**
      * B01.01..B01.08 — Màn POS: nhóm món, món, bán chạy, hình thức bán, bàn, ca đang mở.
@@ -53,7 +52,10 @@ final class B01_PosScreenController extends DomainController
             return response()->json($data);
         }
 
-        return view('pos.b01.index', $data);
+        return view('pos.b01.index', $data + [
+            // The full order page takes these two roles only; the others open the payment page.
+            'usesOrderPage' => in_array(Auth::guard('web')->user()?->role, ['owner', 'cashier'], true),
+        ]);
     }
 
     /**

@@ -14,6 +14,24 @@ class SampleBusinessSeederTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_seeding_the_menu_again_neither_doubles_a_dish_nor_brings_back_a_removed_one(): void
+    {
+        $this->seed(DemoCafeSeeder::class);
+        $this->seed(SampleShopSeeder::class);
+        $dishes = DB::table('products')->count();
+        DB::table('products')->where('name', 'Trà chanh')->update(['price' => 33000]);
+        DB::table('products')->where('name', 'Americano')->update(['available' => false, 'discontinued_at' => now()]);
+
+        $this->seed(DemoCafeSeeder::class);
+        $this->seed(SampleShopSeeder::class);
+
+        $this->assertSame($dishes, DB::table('products')->count());
+        $this->assertSame($dishes, DB::table('products')->distinct()->count('name'));
+        $this->assertSame(33000, (int) DB::table('products')->where('name', 'Trà chanh')->value('price'));
+        $this->assertNotNull(DB::table('products')->where('name', 'Americano')->value('discontinued_at'));
+        $this->assertFalse((bool) DB::table('products')->where('name', 'Americano')->value('available'));
+    }
+
     public function test_sample_business_data_fills_the_empty_modules_once_and_the_pages_show_it(): void
     {
         $owner = User::factory()->create(['role' => 'owner']);

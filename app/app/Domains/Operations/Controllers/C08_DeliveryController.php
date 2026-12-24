@@ -75,15 +75,16 @@ final class C08_DeliveryController extends DomainController
     }
 
     /**
-     * C08.01, C08.02 — Trang tạo đơn giao hàng mới.
+     * C08.01, C08.02 — Trang tạo đơn giao hàng mới, dùng chung trang gọi món của quầy (nhiều món, size, topping).
      */
     public function create(): View
     {
         $this->requireRoles(['owner', 'manager', 'cashier']);
 
-        return view('ops.c08.create', [
-            'catalog' => OrderItems::catalog(false),
-            'zones' => $this->zones->listZones(true),
+        return view('staff.order', [
+            'table' => null, 'catalog' => OrderItems::catalog(false), 'formAction' => route('c08.orders.store'),
+            'backUrl' => route('c08.index'), 'heading' => 'Tạo đơn giao hàng', 'cartKey' => 'delivery',
+            'deliveryZones' => $this->zones->listZones(true),
             'couriers' => DB::table('users')
                 ->where('active', true)
                 ->whereIn('role', ['waiter', 'cashier', 'manager', 'owner'])

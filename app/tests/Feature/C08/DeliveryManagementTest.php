@@ -246,6 +246,51 @@ class DeliveryManagementTest extends TestCase
         $this->assertGreaterThan(0, $deliveryId);
     }
 
+    public function test_c08_01_the_new_order_page_takes_several_dishes_with_toppings_and_says_what_comes_next(): void
+    {
+        $this->seedCatalog();
+        $cashier = $this->makeStaff('cashier');
+        $this->ensureOpenShift($cashier);
+        $toppingId = (int) DB::table('product_toppings')->insertGetId(['product_id' => $this->productId, 'name' => 'Kem muối', 'price' => 8000, 'available' => true, 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->actingAs($cashier)->get('/ops/c08/create')->assertOk()->assertSee('Chưa có khu vực giao hàng nào đang bật');
+        $zoneId = $this->createZone($this->makeStaff('manager'));
+        foreach (['owner', 'manager', 'cashier'] as $role) {
+            $this->actingAs($this->makeStaff($role))->get('/ops/c08/create')->assertOk()
+                ->assertSee('action="'.route('c08.orders.store').'"', false)
+                ->assertSee('Quận 1 Trung tâm')->assertSee('miễn phí từ 100.000 ₫')->assertSee('Cộng phụ phí khu vực')
+                ->assertSee('Khách trả')->assertDontSee('Chưa có khu vực giao hàng nào đang bật');
+            $this->postJson('/staff/pos/draft', ['cart_key' => 'delivery', 'request_key' => (string) Str::uuid(), 'lines' => []])->assertOk();
+        }
+
+        $sent = $this->actingAs($cashier)->post('/ops/c08/orders', [
+            'request_key' => (string) Str::uuid(), 'delivery_zone_id' => $zoneId, 'recipient' => 'Chị Hoa', 'phone' => '0901234567',
+            'address' => '12 Nguyễn Huệ, Quận 1', 'address_verified' => 1, 'assigned_to' => '', 'note' => 'Gọi trước khi tới',
+            'items' => [
+                ['product_id' => $this->productId, 'quantity' => 1],
+                ['product_id' => $this->productId, 'quantity' => 1, 'topping_ids' => [$toppingId], 'note' => 'Ít đá'],
+            ],
+        ]);
+        $delivery = DB::table('deliveries')->sole();
+        $sent->assertRedirect('/ops/c08/'.$delivery->id);
+        $this->assertSame([35000, 43000], DB::table('order_items')->orderBy('id')->pluck('line_total')->map(fn ($total): int => (int) $total)->all());
+        $this->assertSame(15000, (int) DB::table('orders')->where('id', $delivery->order_id)->value('delivery_fee'));
+
+        $page = '/ops/c08/'.$delivery->id;
+        $this->get($page)->assertOk()->assertSee('Việc tiếp theo')->assertSee('Chờ pha chế làm xong món')->assertSee('Chờ pha')->assertDontSee('pending');
+        DB::table('order_items')->update(['status' => 'ready']);
+        $this->get($page)->assertSee('Chọn người giao rồi bấm Lưu phân công');
+        $this->post($page.'/assign', ['assigned_to' => $cashier->id])->assertRedirect();
+        $this->get($page)->assertSee('bấm Bắt đầu xuất giao');
+        $this->post($page.'/status', ['status' => 'dispatched', 'request_key' => (string) Str::uuid()])->assertRedirect();
+        $this->get($page)->assertSee('bấm Xác nhận đã giao');
+        $this->post($page.'/status', ['status' => 'delivered', 'cod_received' => 93000, 'request_key' => (string) Str::uuid()])->assertRedirect();
+        $this->get($page)->assertSee('Nhận tiền vào ca đang mở');
+        $this->post($page.'/reconcile', ['amount' => 93000, 'received' => 1, 'request_key' => (string) Str::uuid()])->assertRedirect();
+        $this->get($page)->assertSee('Đơn giao này đã xong');
+        $this->assertSame('completed', DB::table('orders')->where('id', $delivery->order_id)->value('status'));
+    }
+
     public function test_c08_05_06_07_10_full_success_lifecycle_cod_and_idempotent_reconcile(): void
     {
         $this->seedCatalog();

@@ -112,7 +112,7 @@
                 <h3 class="h6 mb-1"><i class="bi bi-plus-circle me-1"></i><span data-recipe-form-title>Thêm nguyên liệu</span></h3>
                 <p class="small text-muted mb-3">Chọn nguyên liệu đã có trong cùng ô để sửa lượng. Nhập <strong>0</strong> để bỏ nguyên liệu.</p>
                 @if($recipe['ingredients']->isEmpty())
-                    <p class="small mb-0">Chưa có nguyên liệu nào. <a href="{{ route('admin.inventory') }}">Thêm nguyên liệu trong Kho</a> trước.</p>
+                    <p class="small mb-0">Chưa có nguyên liệu nào. <a href="{{ route('c02.index') }}">Thêm nguyên liệu trong Kho</a> trước.</p>
                 @else
                     <form method="post" action="{{ route('admin.recipes.set') }}" class="row g-2 align-items-end" data-recipe-form>@csrf
                         <input type="hidden" name="return_to" value="recipe">

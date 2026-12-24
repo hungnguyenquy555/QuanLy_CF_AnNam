@@ -12,22 +12,24 @@
     $visibleTakeaways = $canHandle ? $takeaways : collect();
     $visibleOnline = $canHandle ? $onlineBatches : collect();
     $todoCount = $visibleRequests->count() + $batches->count() + $visibleOnline->count() + $ready->count();
+    $opensKitchen = \App\Support\StaffMenu::offers(auth()->user(), 'c01.index');
+    $opensShift = \App\Support\StaffMenu::offers(auth()->user(), 'b06.index');
 @endphp
 @section('content')
 <x-page-header title="Vận hành" subtitle="Tình trạng bàn và việc cần làm ngay, tự cập nhật.">
     @if($canHandle)<a class="btn btn-primary d-sm-none" href="{{ route('staff.takeaway.new') }}"><i class="bi bi-bag-plus me-1"></i> Đơn mang đi</a>@endif
-    @if(\App\Support\StaffRoles::can(auth()->user()->role, 'kitchen'))<a class="btn btn-outline-secondary" href="{{ route('staff.kitchen') }}"><i class="bi bi-fire me-1"></i> Màn pha chế</a>@endif
+    @if($opensKitchen)<a class="btn btn-outline-secondary" href="{{ route('c01.index') }}"><i class="bi bi-fire me-1"></i> Màn pha chế</a>@endif
     <button class="btn btn-outline-secondary" type="button" id="sound-toggle"><i class="bi bi-volume-mute me-1"></i> Bật âm báo</button>
 </x-page-header>
 
 <div id="live-region">
 @if($canHandle && $shift && \Carbon\Carbon::parse($shift->opened_at)->lt(now()->subHours(12)))
-<div class="alert alert-warning">Ca #{{ $shift->id }} đã mở hơn 12 giờ. <a href="{{ route('staff.shift') }}">Kiểm đếm và chốt ca</a></div>
+<div class="alert alert-warning">Ca #{{ $shift->id }} đã mở hơn 12 giờ. @if($opensShift)<a href="{{ route('b06.index') }}">Kiểm đếm và chốt ca</a>@endif</div>
 @endif
 @if($canHandle && ! $shift)
 <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
     <span><i class="bi bi-exclamation-triangle me-1"></i><strong>Chưa mở ca bán hàng.</strong> Mở ca và nhập tiền đầu ca trước khi thu tiền.</span>
-    <a class="btn btn-sm btn-warning" href="{{ route('staff.shift') }}">Mở ca</a>
+    @if($opensShift)<a class="btn btn-sm btn-warning" href="{{ route('b06.index') }}">Mở ca</a>@endif
 </div>
 @endif
 
@@ -140,7 +142,7 @@
             @endif
 
             @if($canHandle && $pendingBookings > 0)
-            <a class="alert alert-info d-block py-2 small" href="{{ route('staff.reservations') }}"><i class="bi bi-calendar-check me-1"></i>{{ $pendingBookings }} yêu cầu đặt bàn đang chờ xác nhận</a>
+            <a class="alert alert-info d-block py-2 small" href="{{ route('c07.index') }}"><i class="bi bi-calendar-check me-1"></i>{{ $pendingBookings }} yêu cầu đặt bàn đang chờ xác nhận</a>
             @endif
 
             @if($ready->isNotEmpty())
@@ -165,7 +167,7 @@
 
             @if($preparing->isNotEmpty())
             <section class="queue-group" style="--col-color: var(--status-prep)">
-                <h3 class="queue-group-head"><span class="dot"></span>Đang pha<span class="count">{{ $preparing->count() }}</span>@if(\App\Support\StaffRoles::can(auth()->user()->role, 'kitchen'))<a class="queue-link" href="{{ route('staff.kitchen') }}">Màn pha chế</a>@endif</h3>
+                <h3 class="queue-group-head"><span class="dot"></span>Đang pha<span class="count">{{ $preparing->count() }}</span>@if($opensKitchen)<a class="queue-link" href="{{ route('c01.index') }}">Màn pha chế</a>@endif</h3>
                 @foreach($preparing as $batchId => $lines)
                 @php $first = $lines->first(); @endphp
                 <article class="ops-card is-quiet">

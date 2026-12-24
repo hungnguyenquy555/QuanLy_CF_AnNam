@@ -11,12 +11,16 @@
     }
 @endphp
 <div class="pos-head">
-    <a class="page-back" href="{{ $backUrl }}"><i class="bi bi-arrow-left"></i>{{ $table ? $table->name : 'Vận hành' }}</a>
+    <a class="page-back" href="{{ $backUrl }}"><i class="bi bi-arrow-left"></i>{{ $table ? $table->name : (isset($deliveryZones) ? 'Giao hàng' : 'Vận hành') }}</a>
     <div class="pos-head-main">
         <h1 class="page-title mb-0">{{ $heading }}</h1>
         <span class="pos-mode"><i class="bi {{ $table ? 'bi-grid-3x3-gap' : 'bi-bag' }}"></i> {{ isset($deliveryZones) ? 'Giao hàng · xác minh địa chỉ và phí trước khi gửi pha chế' : ($table ? 'Tại bàn · xác nhận ngay, chuyển thẳng pha chế' : 'Mang đi · cấp số thứ tự, thu tiền ở bước sau') }}</span>
     </div>
 </div>
+
+@if(isset($deliveryZones) && $deliveryZones->isEmpty())
+    <div class="alert alert-warning">Chưa có khu vực giao hàng nào đang bật nên chưa tạo đơn giao được. @if(in_array(auth()->user()->role, ['owner', 'manager'], true))<a href="{{ route('c08.zones') }}">Thêm khu vực và phí giao</a> trước nhé.@else Nhờ chủ quán hoặc quản lý thêm ở Giao hàng › Khu vực & phí.@endif</div>
+@endif
 
 @if($catalog->isEmpty())
     <div class="empty-state"><i class="bi bi-journal-x"></i><strong>Chưa có món đang bán</strong><span>Thêm món hoặc bật lại món trong mục Thực đơn.</span></div>
@@ -74,9 +78,25 @@
                 <label class="form-label w-100">Điện thoại<input class="form-control" type="tel" name="phone" value="{{ old('phone') }}" maxlength="25" required></label>
                 <label class="form-label w-100">Địa chỉ<input class="form-control" name="address" value="{{ old('address') }}" maxlength="255" required></label>
                 <label class="form-label w-100">Khu vực và phí giao<select class="form-select" name="delivery_zone_id" required>
-                    @foreach($deliveryZones as $zone)<option value="{{ $zone->id }}">{{ $zone->name }} · {{ number_format($zone->fee,0,',','.') }} ₫ · {{ $zone->description }}</option>@endforeach
+                    @foreach($deliveryZones as $zone)<option value="{{ $zone->id }}" data-fee="{{ $zone->fee }}" data-free-from="{{ $zone->free_shipping_threshold ?? 0 }}" data-surcharge="{{ $zone->surcharge_amount ?? 0 }}" @selected((int) old('delivery_zone_id') === (int) $zone->id)>{{ $zone->name }} · {{ number_format($zone->fee,0,',','.') }} ₫ · {{ $zone->description }}@if(($zone->free_shipping_threshold ?? 0) > 0) · miễn phí từ {{ number_format($zone->free_shipping_threshold,0,',','.') }} ₫ @endif</option>@endforeach
                 </select></label>
                 <label class="small"><input type="checkbox" name="address_verified" value="1" required> Đã kiểm tra địa chỉ thuộc vùng giao và báo phí cho khách</label>
+                @isset($couriers)
+                <details class="mt-2" @if(old('assigned_to') || old('distance_km') || old('apply_surcharge') || old('note')) open @endif>
+                    <summary class="small">Thêm người giao, phụ phí, ghi chú</summary>
+                    <label class="form-label w-100 mt-2">Người giao (chọn sau cũng được)<select class="form-select" name="assigned_to">
+                        <option value="">Chưa chọn</option>
+                        @foreach($couriers as $courier)<option value="{{ $courier->id }}" @selected((int) old('assigned_to') === (int) $courier->id)>{{ $courier->name }} · {{ \App\Support\StaffRoles::label($courier->role) }}</option>@endforeach
+                    </select></label>
+                    @if($deliveryZones->contains(fn ($zone) => $zone->max_distance_km !== null))
+                    <label class="form-label w-100">Khoảng cách (km)<input class="form-control" type="number" name="distance_km" step="0.1" min="0" max="200" value="{{ old('distance_km') }}"></label>
+                    @endif
+                    @if($deliveryZones->contains(fn ($zone) => $zone->surcharge_amount > 0))
+                    <label class="small d-block mb-2"><input type="checkbox" name="apply_surcharge" value="1" @checked(old('apply_surcharge'))> Cộng phụ phí khu vực (giờ cao điểm, thời tiết)</label>
+                    @endif
+                    <label class="form-label w-100 mb-0">Ghi chú cho người giao<input class="form-control" name="note" value="{{ old('note') }}" maxlength="255"></label>
+                </details>
+                @endisset
             </div>
             @endisset
             <input type="hidden" name="request_key" value="{{ $savedDraft?->request_key ?? \Illuminate\Support\Str::uuid() }}">
@@ -92,7 +112,13 @@
             </div>
             <footer class="pos-ticket-foot">
                 <div class="pos-total-row"><span>Số món</span><span id="cart-count">0 món</span></div>
+                @isset($deliveryZones)
+                <div class="pos-total-row"><span>Tiền món</span><span id="cart-total">0 ₫</span></div>
+                <div class="pos-total-row"><span>Phí giao hàng</span><span id="delivery-fee">0 ₫</span></div>
+                <div class="pos-total-row is-total"><span>Khách trả</span><strong id="delivery-total">0 ₫</strong></div>
+                @else
                 <div class="pos-total-row is-total"><span>Tạm tính</span><strong id="cart-total">0 ₫</strong></div>
+                @endisset
                 <div id="cart-hidden-inputs"></div>
                 <button class="btn btn-outline-secondary w-100 mb-2" type="button" id="save-draft">Lưu đơn nháp</button>
                 <p class="small text-muted" id="draft-status" role="status"></p>
@@ -139,6 +165,8 @@
     const linesBox = document.getElementById('cart-lines');
     const emptyText = document.getElementById('cart-empty');
     const submitButton = document.getElementById('cart-submit');
+    const zoneSelect = document.querySelector('[name=delivery_zone_id]');
+    const surchargeBox = document.querySelector('[name=apply_surcharge]');
     const dialog = document.getElementById('pick-dialog');
     const el = (tag, className, text) => { const node = document.createElement(tag); if (className) { node.className = className; } if (text !== undefined) { node.textContent = text; } return node; };
     let lines = savedLines.filter((line) => catalog.has(line.productId)).map((line) => ({...line, note: line.note || ''}));
@@ -276,11 +304,19 @@
             linesBox.append(row);
         });
         const count = lines.reduce((sum, line) => sum + line.quantity, 0);
-        const total = formatMoney(lines.reduce((sum, line) => sum + unitPrice(line) * line.quantity, 0));
+        const subtotal = lines.reduce((sum, line) => sum + unitPrice(line) * line.quantity, 0);
+        const total = formatMoney(subtotal);
         document.getElementById('cart-count').textContent = count + ' món';
         document.getElementById('cart-total').textContent = total;
         document.getElementById('mobile-count').textContent = count + ' món';
         document.getElementById('mobile-total').textContent = total;
+        if (zoneSelect) {
+            const zone = zoneSelect.selectedOptions[0]?.dataset || {};
+            const isFree = Number(zone.freeFrom || 0) > 0 && subtotal >= Number(zone.freeFrom);
+            const fee = isFree ? 0 : Number(zone.fee || 0) + (surchargeBox?.checked ? Number(zone.surcharge || 0) : 0);
+            document.getElementById('delivery-fee').textContent = isFree ? 'Miễn phí' : formatMoney(fee);
+            document.getElementById('delivery-total').textContent = formatMoney(subtotal + fee);
+        }
         document.getElementById('pos-mobile-bar').hidden = count === 0;
         document.getElementById('cart-clear').hidden = count === 0;
         submitButton.disabled = lines.length === 0;
@@ -316,6 +352,9 @@
     document.addEventListener('keydown', (event) => {
         if (event.key === '/' && ! ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName) && ! dialog.open) { event.preventDefault(); document.getElementById('product-search').focus(); }
     });
+
+    zoneSelect?.addEventListener('change', render);
+    surchargeBox?.addEventListener('change', render);
 
     let activeCategory = '';
     const applyFilter = () => {

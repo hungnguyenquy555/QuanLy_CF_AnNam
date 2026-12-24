@@ -438,8 +438,8 @@ class CafeFlowTest extends TestCase
         $this->assertDatabaseHas('table_sessions', ['cafe_table_id' => $tableId, 'status' => 'active']);
         $this->assertDatabaseHas('audit_logs', ['action' => 'batch.created_at_counter', 'subject_id' => 1]);
         $barista = User::factory()->create(['role' => 'barista']);
-        $this->actingAs($barista)->get('/staff')->assertRedirect('/staff/kitchen');
-        $this->actingAs($barista)->get('/staff/kitchen')->assertOk()->assertSee('Cà phê thử');
+        $this->actingAs($barista)->get('/staff')->assertRedirect('/ops/c01');
+        $this->actingAs($barista)->get('/ops/c01')->assertOk()->assertSee('Cà phê thử')->assertSee('/staff/batches/1/print', false);
         $this->actingAs($barista)->get('/staff/tables/'.$tableId.'/order')->assertForbidden();
         $this->actingAs($barista)->post('/staff/tables/'.$tableId.'/order', ['request_key' => (string) Str::uuid(), 'items' => [['product_id' => $productId, 'quantity' => 1]]])->assertForbidden();
 
@@ -1375,12 +1375,12 @@ class CafeFlowTest extends TestCase
             ->assertSee('/login/demo/cashier', false)->assertSee('/login/demo/barista', false);
         $this->post('/login/demo/manager')->assertNotFound();
 
-        $this->post('/login/demo/barista')->assertRedirect('/staff/kitchen');
+        $this->post('/login/demo/barista')->assertRedirect('/ops/c01');
         $this->assertAuthenticated();
         $this->assertDatabaseHas('users', ['email' => 'demo.phache@annam.test', 'role' => 'barista', 'active' => true]);
         $this->assertDatabaseHas('audit_logs', ['action' => 'auth.login']);
-        $this->get('/staff')->assertRedirect('/staff/kitchen');
-        $this->get('/staff/kitchen')->assertOk()->assertSee('Pha chế')
+        $this->get('/staff')->assertRedirect('/ops/c01');
+        $this->get('/ops/c01')->assertOk()->assertSee('Pha chế')
             ->assertDontSee('/staff/floor', false)->assertDontSee('/staff/orders', false)->assertDontSee('/admin/settings', false);
         foreach (['/staff/floor', '/staff/orders', '/staff/shift', '/staff/takeaway/new', '/admin'] as $page) {
             $this->get($page)->assertForbidden();
@@ -1389,7 +1389,7 @@ class CafeFlowTest extends TestCase
 
         $this->post('/login/demo/cashier')->assertRedirect('/staff');
         $this->get('/staff')->assertOk()->assertSee('/staff/floor', false)->assertSee('/staff/orders', false)
-            ->assertSee('/staff/kitchen', false)->assertDontSee('/admin/settings', false);
+            ->assertSee('/ops/c01', false)->assertDontSee('/admin/settings', false);
         $this->get('/staff/kitchen')->assertOk();
         $this->get('/admin')->assertForbidden();
         $this->post('/logout');
@@ -1418,7 +1418,7 @@ class CafeFlowTest extends TestCase
         $this->get('/login')->assertSee('/login/demo/owner', false);
         $this->assertDatabaseMissing('users', ['email' => 'demo.chuquan@annam.test']);
 
-        $this->post('/login/demo/barista')->assertRedirect('/staff/kitchen');
+        $this->post('/login/demo/barista')->assertRedirect('/ops/c01');
         $this->assertSame(1, DB::table('users')->where('email', 'demo.phache@annam.test')->count());
         $this->post('/logout');
         DB::table('users')->where('email', 'demo.phache@annam.test')->update(['active' => false]);

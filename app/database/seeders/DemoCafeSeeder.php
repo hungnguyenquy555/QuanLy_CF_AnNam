@@ -103,7 +103,11 @@ class DemoCafeSeeder extends Seeder
                     'description' => in_array($name, $hotOnly, true) ? 'Phục vụ nóng' : null,
                     'available' => true, 'sort_order' => $position, 'updated_at' => now(),
                 ];
-                $existing = DB::table('products')->where('name', $name)->where('is_demo', true)->first();
+                $existing = DB::table('products')->where('name', $name)->orderBy('is_demo')->orderBy('id')->first();
+                // Món quán đã nhận làm của mình (SampleShopSeeder bỏ nhãn is_demo) hoặc đã xóa khỏi thực đơn thì giữ nguyên, không thêm bản thứ hai.
+                if ($existing && (! $existing->is_demo || $existing->discontinued_at !== null)) {
+                    continue;
+                }
                 if ($existing) {
                     DB::table('products')->where('id', $existing->id)->update($values + ['image_path' => $existing->image_path ?? ProductImage::bundledFor($name)]);
                 } else {

@@ -18,7 +18,7 @@ class PosController extends Controller
 
     public function saveDraft(Request $request): JsonResponse
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
         $data = $request->validate([
             'cart_key' => ['required', 'string', 'max:100', 'regex:/^(takeaway|delivery|table-[0-9]+)$/'],
             'request_key' => 'required|uuid',

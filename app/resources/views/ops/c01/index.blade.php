@@ -141,12 +141,15 @@
                 @endforeach
             </ul>
             @if($canOperate)
-                <div class="card-footer d-flex gap-2">
+                <div class="card-footer d-flex flex-wrap gap-2">
                     @if($ticket->items->contains('status', 'pending'))
                         <form method="post" action="{{ route('c01.batches.start', $ticket->batch_id) }}">@csrf<input type="hidden" name="request_key" value="{{ \Illuminate\Support\Str::uuid() }}"><button class="btn btn-sm btn-outline-primary">Bắt đầu cả lượt</button></form>
                     @endif
                     @if($ticket->items->contains('status', 'preparing'))
                         <form method="post" action="{{ route('c01.batches.ready', $ticket->batch_id) }}">@csrf<input type="hidden" name="request_key" value="{{ \Illuminate\Support\Str::uuid() }}"><button class="btn btn-sm btn-outline-success">Xong cả lượt</button></form>
+                    @endif
+                    @if(\App\Support\StaffRoles::can(auth()->user()->role, 'kitchen'))
+                        <a class="btn btn-sm btn-outline-secondary ms-auto" href="{{ route('staff.print-ticket', $ticket->batch_id) }}" target="_blank" title="In phiếu pha chế" aria-label="In phiếu pha chế"><i class="bi bi-printer"></i></a>
                     @endif
                 </div>
             @endif

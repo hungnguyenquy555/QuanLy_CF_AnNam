@@ -604,7 +604,7 @@ final class DeliveryOrderService
                 abort_unless(
                     $codReceived === $due,
                     422,
-                    'Số tiền COD thực thu phải bằng số tiền còn phải trả ('.MoneyService::formatVnd($due).').'
+                    'Số tiền người giao đã thu phải bằng số tiền còn phải trả ('.MoneyService::formatVnd($due).').'
                 );
 
                 $changes['cod_received'] = $codReceived;
@@ -1028,12 +1028,12 @@ final class DeliveryOrderService
                 $order = DB::table('orders')->where('id', $delivery->order_id)->lockForUpdate()->first();
                 abort_unless($order !== null, 404, 'Không tìm thấy đơn hàng.');
 
-                abort_unless($delivery->status === 'delivered', 409, 'Chỉ đối soát COD sau khi đơn đã giao thành công.');
-                abort_if($delivery->reconciled_at !== null, 409, 'Đơn giao hàng này đã được đối soát COD trước đó.');
+                abort_unless($delivery->status === 'delivered', 409, 'Đơn giao thành công rồi mới nhận tiền về quầy được.');
+                abort_if($delivery->reconciled_at !== null, 409, 'Tiền của đơn giao này đã nhận về quầy trước đó.');
                 abort_unless(
                     (int) $delivery->cod_received > 0 && $amount === (int) $delivery->cod_received,
                     422,
-                    'Số tiền bàn giao không khớp COD thực thu.'
+                    'Số tiền người giao nộp không khớp số tiền đã thu của khách.'
                 );
 
                 $paymentResult = PaymentService::recordPayment((int) $order->id, [
@@ -1077,7 +1077,7 @@ final class DeliveryOrderService
                     'payment_id' => $paymentResult['payment_id'],
                     'amount' => $amount,
                     'completed' => $paymentResult['completed'],
-                    'message' => 'Đã đối soát COD '.MoneyService::formatVnd($amount).' vào ca bán hàng đang mở.',
+                    'message' => 'Đã nhận '.MoneyService::formatVnd($amount).' người giao nộp vào ca đang mở.',
                 ];
             }
         );

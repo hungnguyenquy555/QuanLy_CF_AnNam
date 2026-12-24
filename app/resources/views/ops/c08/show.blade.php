@@ -4,6 +4,19 @@
 
 @php
     $money = fn (int $amount): string => \App\Domains\Shared\MoneyService::formatVnd($amount);
+    $itemLabels = ['pending' => 'Chờ pha', 'preparing' => 'Đang pha', 'ready' => 'Pha xong', 'served' => 'Đã giao', 'cancelled' => 'Đã hủy'];
+    $isPrepared = $delivery->items->whereNotIn('status', ['ready', 'served', 'cancelled'])->isEmpty();
+    $hasCourier = $delivery->assigned_to || ! empty($delivery->meta['provider_name']);
+    $nextStep = match (true) {
+        $delivery->status === 'waiting' && ! $isPrepared => 'Chờ pha chế làm xong món. Trong lúc chờ có thể chọn người giao trước.',
+        $delivery->status === 'waiting' && ! $hasCourier => 'Món đã pha xong. Chọn người giao rồi bấm Lưu phân công.',
+        $delivery->status === 'waiting' => 'Người giao lấy món rời quán thì bấm Bắt đầu xuất giao.',
+        $delivery->status === 'dispatched' => 'Khách nhận hàng thì nhập số tiền đã thu và bấm Xác nhận đã giao. Không giao được thì ghi lý do rồi bấm Báo giao thất bại.',
+        $delivery->status === 'failed' => 'Liên hệ lại khách rồi bấm Giao lại, hoặc bấm Xử lý đơn trả lại để đưa đơn về quán.',
+        $delivery->status === 'delivered' && $delivery->cod_received > 0 && ! $delivery->reconciled_at => 'Người giao nộp tiền về quầy: đếm đủ rồi bấm Nhận tiền vào ca đang mở.',
+        $delivery->status === 'delivered' => 'Đơn giao này đã xong, không còn việc gì.',
+        default => null,
+    };
 @endphp
 
 @section('content')
@@ -13,10 +26,14 @@
     :back="['url' => route('c08.index'), 'label' => 'Danh sách giao hàng']">
 </x-page-header>
 
+@if($nextStep)
+    <div class="alert alert-info" role="status"><strong>Việc tiếp theo:</strong> {{ $nextStep }}</div>
+@endif
+
 <div class="row g-4 mb-4">
     <div class="col-lg-6">
         <div class="card h-100">
-            <div class="card-header fw-semibold">Thông tin giao nhận & bảo mật khách hàng</div>
+            <div class="card-header fw-semibold">Người nhận và người giao</div>
             <div class="card-body">
                 <dl class="row mb-0 small">
                     <dt class="col-sm-4">Người nhận</dt>
@@ -25,11 +42,11 @@
                     <dd class="col-sm-8">{{ $delivery->phone }}</dd>
                     <dt class="col-sm-4">Địa chỉ</dt>
                     <dd class="col-sm-8">{{ $delivery->address }}</dd>
-                    <dt class="col-sm-4">Người giao nội bộ</dt>
+                    <dt class="col-sm-4">Người giao của quán</dt>
                     <dd class="col-sm-8">{{ $delivery->courier_name ?: 'Chưa phân công' }}</dd>
-                    <dt class="col-sm-4">ĐVVC ngoài</dt>
+                    <dt class="col-sm-4">Đơn vị giao ngoài</dt>
                     <dd class="col-sm-8">
-                        {{ $delivery->meta['provider_name'] ?? 'Chưa dùng ĐVVC' }}
+                        {{ $delivery->meta['provider_name'] ?? 'Không dùng' }}
                         @if(!empty($delivery->meta['tracking_code']))
                             · Mã vận đơn: <code>{{ $delivery->meta['tracking_code'] }}</code>
                         @endif
@@ -49,7 +66,7 @@
 
     <div class="col-lg-6">
         <div class="card h-100">
-            <div class="card-header fw-semibold">Tách biệt Pha chế & Thanh toán</div>
+            <div class="card-header fw-semibold">Món và tiền</div>
             <div class="card-body small">
                 <div class="d-flex flex-wrap gap-2 mb-3">
                     <span class="badge bg-info-subtle text-info-emphasis">Pha chế: {{ $delivery->prep_status['label'] }}</span>
@@ -64,7 +81,7 @@
                             <td>{{ $item->name_snapshot }} @if($item->size_name_snapshot)({{ $item->size_name_snapshot }})@endif</td>
                             <td class="text-end">{{ $item->quantity }}</td>
                             <td class="text-end">{{ $money((int) $item->line_total) }}</td>
-                            <td><span class="badge bg-light text-dark border">{{ $item->status }}</span></td>
+                            <td><span class="badge bg-light text-dark border">{{ $itemLabels[$item->status] ?? $item->status }}</span></td>
                         </tr>
                     @empty
                         <tr><td colspan="4" class="text-muted">Chưa có dữ liệu món.</td></tr>
@@ -74,8 +91,8 @@
                 <div class="d-flex justify-content-between"><span>Tiền món:</span><strong>{{ $money($delivery->payment_summary['subtotal']) }}</strong></div>
                 <div class="d-flex justify-content-between"><span>Phí giao hàng:</span><strong>{{ $money($delivery->delivery_fee) }}</strong></div>
                 <div class="d-flex justify-content-between"><span>Tổng phải trả:</span><strong>{{ $money($delivery->payment_summary['payable']) }}</strong></div>
-                <div class="d-flex justify-content-between"><span>Đã thanh toán ròng:</span><strong>{{ $money($delivery->payment_summary['net_paid']) }}</strong></div>
-                <div class="d-flex justify-content-between text-primary"><span>Còn phải thu (COD):</span><strong>{{ $money($delivery->payment_summary['outstanding']) }}</strong></div>
+                <div class="d-flex justify-content-between"><span>Đã trả:</span><strong>{{ $money($delivery->payment_summary['net_paid']) }}</strong></div>
+                <div class="d-flex justify-content-between text-primary"><span>Người giao còn phải thu:</span><strong>{{ $money($delivery->payment_summary['outstanding']) }}</strong></div>
             </div>
         </div>
     </div>
@@ -85,14 +102,14 @@
     @if($isCoordinator && in_array($delivery->status, ['waiting', 'failed'], true))
         <div class="col-md-6">
             <div class="card">
-                <div class="card-header fw-semibold">Phân công người giao / ĐVVC</div>
+                <div class="card-header fw-semibold">Chọn người giao</div>
                 <div class="card-body">
                     <form method="post" action="{{ route('c08.assign', $delivery->id) }}" class="row g-2">
                         @csrf
                         <div class="col-12">
-                            <label class="form-label small" for="assign-user">Nhân viên giao hàng nội bộ</label>
+                            <label class="form-label small" for="assign-user">Nhân viên của quán</label>
                             <select class="form-select form-select-sm" id="assign-user" name="assigned_to">
-                                <option value="">-- Không chọn shipper nội bộ --</option>
+                                <option value="">Chưa chọn</option>
                                 @foreach($couriers as $c)
                                     <option value="{{ $c->id }}" @selected($delivery->assigned_to === $c->id)>{{ $c->name }} ({{ \App\Support\StaffRoles::label($c->role) }})</option>
                                 @endforeach
@@ -101,7 +118,7 @@
                         <div class="col-12">
                             <label class="form-label small" for="assign-provider">Hoặc đơn vị vận chuyển</label>
                             <select class="form-select form-select-sm" id="assign-provider" name="provider_integration_id">
-                                <option value="">-- Không chọn ĐVVC --</option>
+                                <option value="">Không dùng</option>
                                 @foreach($providers as $p)
                                     <option value="{{ $p->id }}" @selected(($delivery->meta['provider_integration_id'] ?? null) === $p->id)>{{ $p->name }}</option>
                                 @endforeach
@@ -133,7 +150,7 @@
                             @csrf
                             <input type="hidden" name="request_key" value="{{ \Illuminate\Support\Str::uuid() }}">
                             <input type="hidden" name="status" value="delivered">
-                            <label class="form-label small">COD thực thu khi giao thành công (₫)</label>
+                            <label class="form-label small">Số tiền người giao đã thu của khách (₫)</label>
                             <div class="input-group input-group-sm">
                                 <input class="form-control" type="number" min="0" name="cod_received" value="{{ $delivery->payment_summary['outstanding'] }}" required>
                                 <button class="btn btn-success" type="submit">Xác nhận đã giao</button>
@@ -194,25 +211,25 @@
     @if($isCoordinator && $delivery->status === 'delivered' && $delivery->cod_received > 0)
         <div class="col-md-6">
             <div class="card">
-                <div class="card-header fw-semibold">Đối soát tiền COD vào ca bán hàng</div>
+                <div class="card-header fw-semibold">Nhận tiền người giao nộp về quầy</div>
                 <div class="card-body">
                     @if($delivery->reconciled_at)
                         <div class="alert alert-success mb-0">
-                            Đã đối soát COD <strong>{{ $money($delivery->cod_received) }}</strong> lúc {{ \App\Support\VnDate::show($delivery->reconciled_at) }}.
+                            Đã nhận về quầy <strong>{{ $money($delivery->cod_received) }}</strong> lúc {{ \App\Support\VnDate::show($delivery->reconciled_at) }}.
                         </div>
                     @else
                         <form method="post" action="{{ route('c08.reconcile', $delivery->id) }}">
                             @csrf
                             <input type="hidden" name="request_key" value="{{ \Illuminate\Support\Str::uuid() }}">
                             <div class="mb-2">
-                                <label class="form-label small">Tiền bàn giao thực tế (₫)</label>
+                                <label class="form-label small">Số tiền người giao nộp (₫)</label>
                                 <input class="form-control form-control-sm" type="number" name="amount" min="1" value="{{ $delivery->cod_received }}" required>
                             </div>
                             <label class="form-check small mb-3">
                                 <input class="form-check-input" type="checkbox" name="received" value="1" required>
-                                <span class="form-check-label">Đã nhận đủ tiền COD từ người giao và đối chiếu với đơn</span>
+                                <span class="form-check-label">Đã đếm và nhận đủ tiền của đơn này</span>
                             </label>
-                            <button class="btn btn-primary btn-sm" type="submit">Đối soát COD vào ca đang mở</button>
+                            <button class="btn btn-primary btn-sm" type="submit">Nhận tiền vào ca đang mở</button>
                         </form>
                     @endif
                 </div>

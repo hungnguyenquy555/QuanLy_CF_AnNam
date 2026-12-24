@@ -161,7 +161,7 @@
                 @if(! $shift)
                     <div class="alert alert-warning d-flex justify-content-between align-items-center gap-2 py-2 small">
                         <span><i class="bi bi-exclamation-triangle me-1"></i>Chưa mở ca nên chưa thu tiền được.</span>
-                        <a class="btn btn-sm btn-warning text-nowrap" href="{{ route('staff.shift') }}">Mở ca</a>
+                        @if(\App\Support\StaffMenu::offers(auth()->user(), 'b06.index'))<a class="btn btn-sm btn-warning text-nowrap" href="{{ route('b06.index') }}">Mở ca</a>@endif
                     </div>
                 @endif
                 <form method="post" action="{{ route('staff.orders.pay', $order->id) }}" data-payment-form>

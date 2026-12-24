@@ -16,7 +16,7 @@
 @section('content')
 <x-page-header
     title="Điều phối giao hàng"
-    subtitle="{{ $isCoordinator ? 'Tiếp nhận đơn giao hàng, phân công shipper/ĐVVC, theo dõi trạng thái pha chế, thanh toán và đối soát COD.' : 'Danh sách các đơn giao hàng được phân công cho bạn.' }}">
+    subtitle="{{ $isCoordinator ? 'Mỗi đơn đi qua: Chờ lấy món → Đang giao → Đã giao → Nhận tiền về quầy.' : 'Danh sách các đơn giao hàng được phân công cho bạn.' }}">
     @if($isCoordinator)
         <a class="btn btn-primary btn-sm" href="{{ route('c08.create') }}"><i class="bi bi-plus-lg me-1"></i>Tạo đơn giao hàng</a>
         <a class="btn btn-outline-secondary btn-sm" href="{{ route('c08.stats') }}"><i class="bi bi-bar-chart me-1"></i>Thống kê</a>
@@ -42,7 +42,7 @@
     </div>
     @if($isCoordinator)
         <div class="stat">
-            <span class="stat-label">COD chờ đối soát</span>
+            <span class="stat-label">Tiền chưa nộp về quầy</span>
             <span class="stat-value">{{ $money((int) $deliveries->where('status', 'delivered')->whereNull('reconciled_at')->sum('cod_received')) }}</span>
         </div>
     @endif
@@ -155,11 +155,11 @@
                     <div>Phí giao: <strong>{{ $money($delivery->delivery_fee) }}</strong></div>
                     <div>Tổng phải trả: <strong>{{ $money($delivery->payment_summary['payable']) }}</strong> · Còn thu: <strong>{{ $money($delivery->payment_summary['outstanding']) }}</strong></div>
                     @if($delivery->status === 'delivered')
-                        <div>COD thực thu: <strong>{{ $money($delivery->cod_received) }}</strong>
+                        <div>Đã thu của khách: <strong>{{ $money($delivery->cod_received) }}</strong>
                             @if($delivery->reconciled_at)
-                                <span class="badge bg-success-subtle text-success-emphasis ms-1">Đã đối soát</span>
+                                <span class="badge bg-success-subtle text-success-emphasis ms-1">Đã nộp về quầy</span>
                             @elseif($delivery->cod_received > 0)
-                                <span class="badge bg-warning-subtle text-warning-emphasis ms-1">Chờ đối soát</span>
+                                <span class="badge bg-warning-subtle text-warning-emphasis ms-1">Chưa nộp về quầy</span>
                             @endif
                         </div>
                     @endif

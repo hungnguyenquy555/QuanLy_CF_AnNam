@@ -4,7 +4,7 @@
 
 @section('content')
 <x-page-header title="Màn hình bán hàng" subtitle="Chọn món, tùy chỉnh, gửi đến quầy pha chế. Giá luôn do máy chủ tính.">
-    <a class="btn btn-outline-secondary" href="{{ route('b02.index') }}"><i class="bi bi-grid-3x3-gap me-1"></i> Sơ đồ bàn</a>
+    <a class="btn btn-outline-secondary" href="{{ route($usesOrderPage ? 'staff.floor' : 'b02.index') }}"><i class="bi bi-grid-3x3-gap me-1"></i> Sơ đồ bàn</a>
     @if($usesOrderPage)<a class="btn btn-outline-secondary" href="{{ route('staff.orders') }}"><i class="bi bi-receipt me-1"></i> Đơn &amp; thanh toán</a>@endif
 </x-page-header>
 

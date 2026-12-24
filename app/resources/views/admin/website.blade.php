@@ -231,7 +231,7 @@
                         @error('booking_days_ahead')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
                 </div>
-                <div class="form-text">Tổng số khách đặt trước trong cùng một khung giờ không vượt quá "Số khách tối đa"; hai lượt cách nhau ít hơn "Mỗi lượt ngồi" được tính là cùng khung giờ. Đặt 0 ngày để chỉ nhận đặt trong ngày. Yêu cầu đặt bàn xem ở <a href="{{ route('staff.reservations') }}">Đặt bàn</a>.</div>
+                <div class="form-text">Tổng số khách đặt trước trong cùng một khung giờ không vượt quá "Số khách tối đa"; hai lượt cách nhau ít hơn "Mỗi lượt ngồi" được tính là cùng khung giờ. Đặt 0 ngày để chỉ nhận đặt trong ngày. Yêu cầu đặt bàn xem ở <a href="{{ route('c07.index') }}">Đặt bàn</a>.</div>
             </div>
         </div>
     </div>

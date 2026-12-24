@@ -55,7 +55,7 @@ final class CustomerDirectoryService
             $segment = $this->groups->find((int) $filters['group_id']);
             $memberIds = $this->groups->staticMemberIds($segment);
             if ($memberIds !== null) {
-                $query->whereIn('c.id', $memberIds === [] ? [0] : $memberIds);
+                $query->whereIntegerInRaw('c.id', $memberIds);
             } else {
                 $groupRules = $this->groups->rules($segment);
             }

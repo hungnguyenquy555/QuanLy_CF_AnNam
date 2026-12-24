@@ -30,18 +30,22 @@ final class UpkeepNotices
     ) {}
 
     /**
-     * @return list<Notice>
+     * Everything still waiting for someone, source by source: the kinds a source lists completely, and its list. The
+     * scanner reads each one on its own, so a source that fails does not silence the others.
+     *
+     * @return array<string, array{0: list<string>, 1: Closure(): list<Notice>}>
      */
     public function open(): array
     {
-        $stock = $this->stock->alerts();
+        return [
+            'kho' => [['stock.low', 'stock.expiry'], function (): array {
+                $stock = $this->stock->alerts();
 
-        return array_values(array_filter([
-            $this->lowStock($stock['low']->all()),
-            $this->expiringLots($stock['expired']->all(), $stock['expiring']->all()),
-            $this->dueDebts(),
-            $this->dueMaintenance(),
-        ]));
+                return array_values(array_filter([$this->lowStock($stock['low']->all()), $this->expiringLots($stock['expired']->all(), $stock['expiring']->all())]));
+            }],
+            'công nợ' => [['debt.due'], fn (): array => array_values(array_filter([$this->dueDebts()]))],
+            'bảo trì thiết bị' => [['asset.maintenance'], fn (): array => array_values(array_filter([$this->dueMaintenance()]))],
+        ];
     }
 
     /**

@@ -12,6 +12,8 @@ use App\Models\User;
 use App\Support\ShopSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -91,6 +93,37 @@ class NotificationScanTest extends TestCase
 
         $this->assertSame([], $this->told('order.new'));
         $this->assertSame(0, DB::table('system_notifications')->where('event', 'order.new')->whereNull('resolved_at')->count());
+    }
+
+    public function test_a_source_that_cannot_be_read_neither_silences_the_others_nor_closes_what_it_told(): void
+    {
+        $booking = $this->add('reservations', ['code' => 'DB0001', 'name' => 'Chị Mai', 'phone' => '0900000001', 'reserved_at' => now()->addHours(3), 'guests' => 4, 'status' => 'pending']);
+        $this->scan();
+        $told = $this->told('booking.new');
+        $this->assertNotSame([], $told);
+
+        $this->guestOrders();
+        Schema::rename('reservations', 'reservations_hong');
+        Log::spy();
+        $this->scan();
+        $this->scan();
+
+        $this->assertSame(['owner', 'cashier'], $this->told('order.new'));
+        $this->assertSame($told, $this->told('booking.new'));
+        $this->assertSame(0, DB::table('system_notifications')->where('event', 'booking.new')->whereNotNull('resolved_at')->count());
+        Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $context): bool => $context['source'] === 'đặt bàn')->once();
+
+        Schema::rename('reservations_hong', 'reservations');
+        DB::table('reservations')->where('id', $booking)->update(['status' => 'confirmed']);
+        $this->scan();
+        $this->assertSame([], $this->told('booking.new'));
+    }
+
+    public function test_every_kind_that_stays_open_belongs_to_exactly_one_source(): void
+    {
+        foreach ([ServiceNotices::class, OfficeNotices::class, UpkeepNotices::class] as $class) {
+            $this->assertSame($class::OPEN_EVENTS, array_merge(...array_column(app($class)->open(), 0)));
+        }
     }
 
     public function test_serving_staff_hear_when_drinks_are_ready_until_they_are_served(): void

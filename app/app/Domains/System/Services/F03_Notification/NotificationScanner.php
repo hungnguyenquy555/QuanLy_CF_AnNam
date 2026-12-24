@@ -2,8 +2,11 @@
 
 namespace App\Domains\System\Services\F03_Notification;
 
+use App\Support\DailyWarning;
+use Closure;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 /**
  * Turns what is going on in the shop into notifications (SRS F03).
@@ -46,8 +49,10 @@ final class NotificationScanner
     public function scanLive(): void
     {
         $audience = NotificationAudience::current();
-        $this->tell([...$this->service->happened(), ...$this->office->happened()], $audience);
-        $this->keepOpen([...ServiceNotices::OPEN_EVENTS, ...OfficeNotices::OPEN_EVENTS], [...$this->service->open(), ...$this->office->open()], $audience);
+        foreach ([...$this->service->happened(), ...$this->office->happened()] as $source => $list) {
+            $this->onItsOwn($source, fn () => $this->tell($list(), $audience));
+        }
+        $this->keepSourcesOpen([...$this->service->open(), ...$this->office->open()], $audience);
     }
 
     /**
@@ -55,8 +60,31 @@ final class NotificationScanner
      */
     public function scanUpkeep(): void
     {
-        $this->keepOpen(UpkeepNotices::OPEN_EVENTS, $this->upkeep->open(), NotificationAudience::current());
+        $this->keepSourcesOpen($this->upkeep->open(), NotificationAudience::current());
         DB::table('system_notifications')->whereNotNull('event')->whereNotNull('read_at')->where('created_at', '<', now()->subDays(self::KEEP_DAYS))->delete();
+    }
+
+    /**
+     * @param  array<string, array{0: list<string>, 1: Closure(): list<Notice>}>  $sources
+     */
+    private function keepSourcesOpen(array $sources, NotificationAudience $audience): void
+    {
+        foreach ($sources as $source => [$kinds, $list]) {
+            $this->onItsOwn($source, fn () => $this->keepOpen($kinds, $list(), $audience));
+        }
+    }
+
+    /**
+     * Read and tell one source. If it fails it is skipped whole, so what it told earlier stays open: an empty list
+     * would close that as dealt with.
+     */
+    private function onItsOwn(string $source, Closure $work): void
+    {
+        try {
+            $work();
+        } catch (Throwable $exception) {
+            DailyWarning::write('f03:source:'.$source, 'Không báo được nguồn thông báo "'.$source.'"', $exception, ['source' => $source]);
+        }
     }
 
     /**

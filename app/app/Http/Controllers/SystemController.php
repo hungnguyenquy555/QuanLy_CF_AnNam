@@ -195,7 +195,7 @@ class SystemController extends Controller
             'uploaded_by' => Auth::id(), 'created_at' => now(), 'updated_at' => now(),
         ]);
         if (str_starts_with((string) $request->file('file')->getMimeType(), 'image/')) {
-            $binary = env('TESSERACT_BINARY');
+            $binary = config('cafe.tesseract');
             if (! $binary && is_file('C:/Program Files/Tesseract-OCR/tesseract.exe')) {
                 $binary = 'C:/Program Files/Tesseract-OCR/tesseract.exe';
             }

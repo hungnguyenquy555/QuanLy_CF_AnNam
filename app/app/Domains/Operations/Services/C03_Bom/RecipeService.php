@@ -7,12 +7,14 @@ use App\Domains\Shared\AuditService;
 use App\Domains\Shared\IdempotencyService;
 use App\Domains\Shared\InventoryService;
 use App\Domains\Shared\RbacService;
+use App\Support\DailyWarning;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Throwable;
 
 /**
  * C03.01..C03.10, C03.13..C03.15: versioned product recipes (BOM).
@@ -342,24 +344,54 @@ class RecipeService
      */
     public function applyDueVersions(): int
     {
-        $due = DB::table('recipe_versions')->get()
-            ->map(fn ($row) => $this->decodeVersion($row))
-            ->filter(fn (array $v) => $v['status'] === 'scheduled' && $v['effective_at'] !== null && Carbon::parse($v['effective_at'])->lte(now()))
-            ->sortBy('version');
+        return $this->runDueVersions()['applied'];
+    }
 
-        $applied = 0;
-        foreach ($due as $version) {
-            DB::transaction(function () use ($version, &$applied): void {
-                $row = DB::table('recipe_versions')->where('id', $version['id'])->lockForUpdate()->first();
-                if (! $row || $this->decodeVersion($row)['status'] !== 'scheduled') {
-                    return;
+    /**
+     * Like applyDueVersions(), and also tells how many due versions could not be applied. Each version has its own
+     * transaction: a broken one only leaves a warning and never holds back the others.
+     *
+     * @return array{applied: int, failed: int}
+     */
+    public function runDueVersions(): array
+    {
+        $result = ['applied' => 0, 'failed' => 0];
+        // Status and effective time live in the json payload, so go through the table in small portions. Within one
+        // variant a higher version always has a higher id, so the newest due version is applied last.
+        DB::table('recipe_versions')->orderBy('id')->chunkById(200, function (Collection $rows) use (&$result): void {
+            foreach ($rows as $row) {
+                try {
+                    $version = $this->decodeVersion($row);
+                    if ($version['status'] === 'scheduled' && $version['effective_at'] !== null
+                        && Carbon::parse($version['effective_at'])->lte(now()) && $this->applyDueVersion((int) $row->id)) {
+                        $result['applied']++;
+                    }
+                } catch (Throwable $exception) {
+                    $result['failed']++;
+                    DailyWarning::write('c03:apply-due:'.$row->id, 'Không áp dụng được phiên bản công thức #'.$row->id.' của món #'.$row->product_id, $exception, [
+                        'version_id' => (int) $row->id, 'product_id' => (int) $row->product_id,
+                    ]);
                 }
-                $this->applyVersion($row, $this->decodeVersion($row)['payload']);
-                $applied++;
-            }, 3);
-        }
+            }
+        });
 
-        return $applied;
+        return $result;
+    }
+
+    private function applyDueVersion(int $versionId): bool
+    {
+        return DB::transaction(function () use ($versionId): bool {
+            $row = DB::table('recipe_versions')->where('id', $versionId)->lockForUpdate()->first();
+            $version = $row ? $this->decodeVersion($row) : null;
+            if ($version === null || $version['status'] !== 'scheduled') {
+                return false;
+            }
+            // Approval already requires at least one line: without any, applying would wipe the live recipe.
+            abort_if($version['payload']['lines'] === [], 422, 'Phiên bản không có nguyên liệu nào.');
+            $this->applyVersion($row, $version['payload']);
+
+            return true;
+        }, 3);
     }
 
     /**

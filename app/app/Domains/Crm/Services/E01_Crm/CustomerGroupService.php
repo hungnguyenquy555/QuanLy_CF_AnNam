@@ -80,7 +80,7 @@ final class CustomerGroupService
     {
         $segment = $this->find($segmentId);
         abort_if($segment->kind === 'dynamic', 422, 'Nhóm điều kiện động tự tính thành viên, không thêm tay.');
-        $valid = DB::table('customers')->whereIn('id', $customerIds)->whereNull('merged_into_id')->pluck('id');
+        $valid = DB::table('customers')->whereIntegerInRaw('id', $customerIds)->whereNull('merged_into_id')->pluck('id');
         $added = 0;
         foreach ($valid as $customerId) {
             $added += DB::table('crm_segment_members')->insertOrIgnore([

@@ -273,7 +273,7 @@ final class VoucherStatsService
         $limitedIds = $limitedVouchers->pluck('id')->all();
         $limitedRedeemed = $limitedIds === []
             ? 0
-            : (int) DB::table('voucher_redemptions')->whereIn('voucher_id', $limitedIds)->count();
+            : (int) DB::table('voucher_redemptions')->whereIntegerInRaw('voucher_id', $limitedIds)->count();
 
         $overallRateBps = $limitedSlots > 0 ? intdiv($limitedRedeemed * 10000, $limitedSlots) : null;
 
@@ -374,7 +374,7 @@ final class VoucherStatsService
         }
 
         $rows = DB::table('voucher_redemptions')
-            ->whereIn('voucher_id', $voucherIds)
+            ->whereIntegerInRaw('voucher_id', $voucherIds)
             ->groupBy('voucher_id')
             ->selectRaw('voucher_id, COUNT(*) as cnt, COALESCE(SUM(discount_amount), 0) as discount_sum')
             ->get();
@@ -402,7 +402,7 @@ final class VoucherStatsService
 
         return DB::table('orders as o')
             ->where('o.status', 'open')
-            ->whereIn('o.voucher_id', $voucherIds)
+            ->whereIntegerInRaw('o.voucher_id', $voucherIds)
             ->whereNotExists(function ($sub): void {
                 $sub->selectRaw('1')
                     ->from('voucher_redemptions as vr')

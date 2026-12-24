@@ -49,4 +49,17 @@ return [
         'mysqldump' => env('MYSQLDUMP_BINARY'),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Reading text from photos of documents (OCR)
+    |--------------------------------------------------------------------------
+    |
+    | Full path of the Tesseract program, used on uploaded photos of invoices
+    | and contracts. Only needed when it is not in its usual Windows folder;
+    | without the program the photo is kept for reading by hand.
+    |
+    */
+
+    'tesseract' => env('TESSERACT_BINARY'),
+
 ];

@@ -88,9 +88,9 @@ final class ProductCatalogService
             ->get();
 
         $productIds = $products->pluck('id')->all();
-        $sizeCounts = $productIds === [] ? collect() : DB::table('product_sizes')->whereIn('product_id', $productIds)->selectRaw('product_id, count(*) as total')->groupBy('product_id')->pluck('total', 'product_id');
-        $imageCounts = $productIds === [] ? collect() : DB::table('product_images')->whereIn('product_id', $productIds)->selectRaw('product_id, count(*) as total')->groupBy('product_id')->pluck('total', 'product_id');
-        $orderItemCounts = $productIds === [] ? collect() : DB::table('order_items')->whereIn('product_id', $productIds)->selectRaw('product_id, count(*) as total')->groupBy('product_id')->pluck('total', 'product_id');
+        $sizeCounts = $productIds === [] ? collect() : DB::table('product_sizes')->whereIntegerInRaw('product_id', $productIds)->selectRaw('product_id, count(*) as total')->groupBy('product_id')->pluck('total', 'product_id');
+        $imageCounts = $productIds === [] ? collect() : DB::table('product_images')->whereIntegerInRaw('product_id', $productIds)->selectRaw('product_id, count(*) as total')->groupBy('product_id')->pluck('total', 'product_id');
+        $orderItemCounts = $productIds === [] ? collect() : DB::table('order_items')->whereIntegerInRaw('product_id', $productIds)->selectRaw('product_id, count(*) as total')->groupBy('product_id')->pluck('total', 'product_id');
 
         $soldCosts = $withCost ? $this->soldCosts($productIds) : null;
 
@@ -168,7 +168,7 @@ final class ProductCatalogService
         $relatedProducts = $relatedIds === []
             ? collect()
             : DB::table('products')
-                ->whereIn('id', $relatedIds)
+                ->whereIntegerInRaw('id', $relatedIds)
                 ->whereNull('discontinued_at')
                 ->orderBy('name')
                 ->get(['id', 'sku', 'name', 'price', 'available', 'image_path']);
@@ -898,7 +898,7 @@ final class ProductCatalogService
     private function soldCosts(array $productIds): Collection
     {
         return DB::table('order_items')
-            ->whereIn('product_id', $productIds)
+            ->whereIntegerInRaw('product_id', $productIds)
             ->where('cogs_amount', '>', 0)
             ->selectRaw('product_id, sum(cogs_amount) as total_cogs, sum(quantity) as total_qty')
             ->groupBy('product_id')
@@ -931,7 +931,7 @@ final class ProductCatalogService
         }
 
         $ingredients = DB::table('ingredients')
-            ->whereIn('id', array_keys($reqsPerUnit))
+            ->whereIntegerInRaw('id', array_keys($reqsPerUnit))
             ->get()
             ->keyBy('id');
 
@@ -1139,7 +1139,7 @@ final class ProductCatalogService
         $action = (string) ($input['action'] ?? '');
         $products = $productIds === []
             ? collect()
-            : DB::table('products')->whereIn('id', $productIds)->orderBy('id')->get()->keyBy('id');
+            : DB::table('products')->whereIntegerInRaw('id', $productIds)->orderBy('id')->get()->keyBy('id');
 
         $category = null;
         if ($action === 'change_category' && ! empty($input['category_id'])) {
@@ -1549,7 +1549,7 @@ final class ProductCatalogService
         }
 
         return DB::table('products')
-            ->whereIn('id', $candidateIds)
+            ->whereIntegerInRaw('id', $candidateIds)
             ->whereNull('discontinued_at')
             ->pluck('id')
             ->map(fn ($v): int => (int) $v)

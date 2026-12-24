@@ -73,4 +73,22 @@ class SystemCoreTest extends TestCase
             'source' => 'rules',
         ]);
     }
+
+    public function test_a_document_photo_is_read_with_the_ocr_program_named_in_the_config(): void
+    {
+        Storage::fake('local');
+        // A stand-in for Tesseract that always reads the same text.
+        $windows = PHP_OS_FAMILY === 'Windows';
+        $program = Storage::disk('local')->path($windows ? 'ocr-thu.bat' : 'ocr-thu.sh');
+        Storage::disk('local')->put(basename($program), $windows ? "@echo HOA DON 113000\r\n" : "#!/bin/sh\necho HOA DON 113000\n");
+        chmod($program, 0755);
+        config(['cafe.tesseract' => $program]);
+        $owner = User::factory()->create(['role' => 'owner', 'two_factor_confirmed_at' => now()]);
+
+        $this->actingAs($owner)->post('/admin/system/documents', [
+            'kind' => 'invoice', 'title' => 'Hóa đơn chụp', 'file' => UploadedFile::fake()->createWithContent('hoa-don.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==')),
+        ])->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('document_records', ['title' => 'Hóa đơn chụp', 'status' => 'extracted', 'extracted_text' => 'HOA DON 113000']);
+    }
 }

@@ -62,7 +62,7 @@ abstract class Controller
      */
     protected function recordSignIn(Request $request, int $userId, array $details = []): void
     {
-        DB::table('users')->where('id', $userId)->update(['last_login_at' => now()]);
+        DB::table('users')->where('id', $userId)->update(['last_login_at' => now(), 'failed_login_count' => 0, 'locked_until' => null]);
         $this->audit('auth.login', 'user', $userId, $details + $this->signInSource($request));
     }
 

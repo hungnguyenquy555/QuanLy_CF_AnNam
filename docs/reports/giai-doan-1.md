@@ -4,29 +4,35 @@ Chủ quán duyệt ngày 2026-12-23. Nhánh `feat/domain-e`.
 
 ## Menu theo vai trò
 - `app/Support/StaffMenu.php` là nơi duy nhất khai báo menu, trang mở sau khi đăng nhập (`StaffMenu::home`) và trang chi tiết đơn hợp với từng người (`StaffMenu::orderRoute`). `layouts/metis.blade.php` chỉ vẽ lại.
-- Chủ quán thấy cả màn cũ lẫn màn mới; màn mới có nhãn **Mới**. Nhân viên chỉ thấy một màn cho mỗi việc.
+- Mỗi việc chỉ có một màn trong menu; với chủ quán, màn làm trong tháng 12/2026 có nhãn **Mới**. Menu chủ quán còn 42 mục (trước đó 56).
 - Mục nào người dùng không mở được thì không hiện. `StaffMenuTest` mở thử từng mục của từng vai trò.
 - Trang **Nhân viên** gán được thêm vai trò Quản lý, Phục vụ, Thủ kho, Kế toán, Marketing. Đổi vai trò sẽ gỡ luôn quyền của vai trò cũ trong `user_roles`.
 - **Thêm màn mới:** thêm một dòng vào `StaffMenu`, đừng sửa layout.
 
-## Màn trùng nhau (chờ chủ quán chọn, chưa bỏ màn nào)
-| Việc | Màn cũ | Màn mới | Đề xuất |
+## Màn trùng nhau (chủ quán chọn ngày 2026-12-23)
+Mỗi việc chỉ còn một màn trong menu. Màn còn lại **ẩn khỏi menu, không xóa**: địa chỉ vẫn mở được, dữ liệu dùng chung, và khi mở thì menu đánh dấu màn đã chọn.
+
+| Việc | Trong menu | Đã ẩn | Ghi chú |
 |---|---|---|---|
-| Sơ đồ bàn | `staff/floor` | `pos/b02` | Giữ cũ: có chuyển bàn, ghép, bỏ ghép. Mới có thêm khóa bàn, gộp đơn, tách đơn, lịch sử bàn |
-| Đơn & thu tiền | `staff/orders/{id}` | `pos/b04` | Giữ cũ: có ô nhập thẻ thành viên, màn mới chưa có |
-| Thực đơn | `admin/products` | `mgmt/d02` | Giữ cũ. Mới có thêm giá vốn, sửa nhiều món, nhập xuất file |
-| Bàn & mã QR | `admin/tables` | `pos/b02/manage` | Giữ cũ |
-| Pha chế | `staff/kitchen` | `ops/c01` | Giữ mới: có quầy pha, báo sự cố, đo thời gian pha. Pha chế đăng nhập vẫn vào màn cũ, việc làm ở đó không được tính vào thống kê |
-| Đặt bàn | `staff/reservations` | `ops/c07` | Giữ mới |
-| Giao hàng | `staff/deliveries` | `ops/c08` | Giữ mới |
-| Ca & két | `staff/shift` | `pos/b06` | Giữ mới |
-| Tùy chọn món | `admin/options` | `mgmt/d03` | Giữ mới |
-| Kho | `admin/inventory`, `admin/warehouse` | `ops/c02`, `c03`, `c04` | Giữ mới |
-| Nhà cung cấp, mua hàng | `admin/suppliers`, `admin/purchasing` | `ops/c05`, `c06` | Giữ mới |
-| Tổng quan, báo cáo | `admin`, `admin/reports` | `mgmt/d12`, `d13` | Giữ mới |
-| Combo & tài chính | `admin/business` | `mgmt/d04`, `d06`–`d11` | Giữ mới |
-| Nhân viên | `admin/users` | `mgmt/d05` | Giữ cả hai: tài khoản và hồ sơ |
-| Khách hàng | `admin/crm` | `crm/e01` | Giữ cả hai: chiến dịch chỉ có ở màn cũ |
+| Sơ đồ bàn | `staff/floor` | `pos/b02` | Khóa bàn, gộp đơn, tách món sang bàn khác, lịch sử bàn chỉ có ở màn đã ẩn |
+| Đơn & thu tiền | `staff/orders/{id}` | `pos/b04/orders/{id}` | Ô thẻ thành viên chỉ có ở màn trong menu |
+| Thực đơn | `admin/products` | `mgmt/d02` | Sửa nhiều món một lúc và nhập xuất file chỉ có ở màn đã ẩn |
+| Bàn & mã QR | `admin/tables` | `pos/b02/manage` | |
+| Pha chế | `ops/c01` | `staff/kitchen` | Pha chế đăng nhập vào thẳng `ops/c01`. Đã thêm nút in phiếu. Nút lọc Tại bàn / Mang đi và Toàn màn hình chỉ có ở màn đã ẩn |
+| Đặt bàn | `ops/c07` | `staff/reservations` | |
+| Giao hàng | `ops/c08` | `staff/deliveries` | Màn trong menu không chọn được pha chế làm người giao |
+| Ca & két | `pos/b06` | `staff/shift` | Thu ngân chi quá 1.000.000 ₫ mỗi khoản thì chủ quán hoặc quản lý phải ghi (`shift_expense_approval_limit`) |
+| Tùy chọn món | `mgmt/d03` | `admin/options` | |
+| Kho | `ops/c02`, `c03`, `c04` | `admin/inventory`, `admin/warehouse` | |
+| Nhà cung cấp, mua hàng | `ops/c05`, `c06` | `admin/suppliers`, `admin/purchasing` | |
+| Tổng quan, báo cáo | `mgmt/d12`, `d13` | `admin`, `admin/reports` | |
+| Combo & tài chính | `mgmt/d04`, `d06`–`d11` | `admin/business` | |
+| Nhân viên | `admin/users` và `mgmt/d05` | | Giữ cả hai: tài khoản và hồ sơ |
+| Khách hàng | `admin/crm` và `crm/e01` | | Giữ cả hai: chiến dịch chỉ có ở `admin/crm` |
+
+- Ai không mở được màn đã chọn thì vẫn thấy màn kia: quản lý, phục vụ dùng `pos/b02`; quản lý dùng `pos/b02/manage`; quản lý, kế toán dùng `mgmt/d02`; pha chế dùng `staff/deliveries`.
+- Link trong các trang (Vận hành, thu tiền, công thức món, Website, thông báo đặt bàn) đã trỏ sang màn trong menu. Link tới màn cần quyền riêng thì hỏi `StaffMenu::offers()` trước khi hiện.
+- **Đưa một màn trở lại menu:** sửa dòng của việc đó trong `StaffMenu::groups()` và cặp tương ứng trong `StaffMenuTest::CHOSEN_SCREENS`.
 
 ## Tốc độ (bản sao có dữ liệu một năm, chủ quán, trên máy này)
 | Trang | Trước | Sau |
@@ -59,6 +65,28 @@ Chủ quán duyệt ngày 2026-12-23. Nhánh `feat/domain-e`.
 - Phục vụ nhận thông báo khách gọi nhưng chưa có nút "đã xong". Chỉ chủ quán và thu ngân xác nhận được lượt gọi.
 
 ## Kiểm tra
-- Toàn bộ test: 561/561 xanh.
+- Toàn bộ test: 563/563 xanh.
+- Sau khi ẩn màn trùng: đi theo mọi link bằng cả 8 vai trò không gặp link hỏng, không trang nào dẫn tới màn đã ẩn. Đã chạy trọn một vòng trên bản sao: đặt bàn (`c07`) → sơ đồ bàn (`staff/floor`) → gọi món → pha và giao (`c01`) → thu tiền (`staff/orders`) → chốt ca (`b06`), số tiền khớp.
 - Mở mọi trang bằng cả 8 vai trò trên bản sao dữ liệu: không lỗi. 62 trang trong menu của chủ quán không tràn ngang ở cỡ điện thoại 390 px.
 - Chưa thử với điện thoại thật và máy in thật.
+
+## Cập nhật 24/12/2026: gộp Bán tại quầy vào Sơ đồ bàn
+
+- **Bán tại quầy** (`/pos/b01`) làm cùng việc với **Sơ đồ bàn** và **Đơn mang đi**, nên đã bỏ khỏi menu của chủ quán và thu ngân. Quản lý và phục vụ vẫn thấy, vì hai vai này không mở được trang gọi món cũ. Địa chỉ `/pos/b01` vẫn mở được.
+- **Giao hàng** được giữ: đây là màn theo dõi món đã rời quán. **Tạo đơn giao hàng** nay dùng chung trang gọi món (nhiều món, size, topping, phí giao) thay cho mẫu cũ chỉ nhận một món.
+- **Bản thực hành** từng bước: `chay-thuc-hanh.bat`, xem `docs/thuc-hanh/HUONG-DAN.md`.
+
+### 24/12/2026: dữ liệu mẫu và bản thử
+
+- Bản thử có dữ liệu mẫu nằm ở `docs/ban-thu/`, mở bằng `chay-ban-thu.bat` (http://localhost:8123/login). Cách dùng: `docs/ban-thu/HUONG-DAN.md`.
+- Đã mở toàn bộ 123 màn hình trong menu của chủ quán, thu ngân và pha chế trên bản thử, không màn nào lỗi. 565 bài test đạt.
+- Khi đối chiếu: màn `/admin/reports` hiện lợi nhuận gộp thấp hơn `/mgmt/d12` và `/mgmt/d13` một chút, vì trừ luôn nguyên liệu của đơn đang pha và hao hụt. Đơn hoàn tất thì phần đang pha hết lệch.
+- 53 món lặp trong thực đơn quán thật đã ẩn, xem `docs/reports/D02.md`.
+
+### 24/12/2026 09:46: nạp dữ liệu mẫu vào web thật (chủ quán yêu cầu)
+
+- **Đã thêm vào quán thật:** 275 đơn đã thu tiền (05/12 đến 09:25 ngày 24/12), 10 đơn mua hàng, 5 phiếu chi, 20 ca, 101 lượt chấm công, bảng lương nháp tháng 12, 5 nhân viên mẫu. Tháng 12 trên web thật: 326 đơn, doanh thu thuần 30.827.100 ₫, đúng bằng `BaoCao_BanHang_Thang12_SoLieuMau.pdf`.
+- **Không nạp** 7 đơn đang làm dở (có 2 đơn giao), 2 lượt đặt bàn, 2 thư khách: nhân viên sẽ tưởng là khách thật. Các mục này chỉ có ở bản thử.
+- **Nhận ra dữ liệu mẫu:** tên nhân viên có chữ "mẫu" (tài khoản khóa, không đăng nhập được); đơn, đơn mua, ca và phiếu chi có ghi chú "dữ liệu mẫu". Mã các dòng đã thêm nằm ở bảng `settings`, khóa `du_lieu_mau.20261224`; nhật ký có dòng `system.sample_data_loaded`.
+- **Dữ liệu cũ của quán không bị sửa**, trừ số tồn kho và giá vốn nguyên liệu (cộng thêm phần nhập, xuất mẫu). Ca #15 mở từ 16/12 vẫn mở.
+- **Trước khi bán thật cần gỡ**, vì tồn kho, công nợ nhà cung cấp, sổ quỹ, lương nháp đang có số mẫu. Trong thư mục `app` chạy: `php artisan cafe:restore storage/app/private/backups/giu-lai/an-nam-20261224-094537-309318.zip.enc`. Lệnh này đưa mọi thứ về 09:45 ngày 24/12, việc làm sau đó trên web cũng mất, nên gỡ càng sớm càng tốt. Bản này được cất riêng ở `giu-lai` (cả trên Google Drive) để không bị dọn sau 30 bản.

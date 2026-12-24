@@ -12,10 +12,12 @@ use App\Support\ShopSettings;
 use App\Support\StaffRoles;
 use App\Support\TwoFactorEmail;
 use Carbon\CarbonImmutable;
+use Illuminate\Console\Events\ScheduledTaskFailed;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
@@ -75,7 +77,7 @@ Artisan::command('cafe:reset-owner-2fa {email=admin@annam.local}', function (str
         return 1;
     }
     $changes = ['two_factor' => $user->two_factor_confirmed_at !== null ? 'tắt' : 'vốn chưa bật'];
-    $user->forceFill(['two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null, 'two_factor_last_step' => null, 'two_factor_email' => null, 'two_factor_email_verified_at' => null, 'active' => true]);
+    $user->forceFill(['two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null, 'two_factor_last_step' => null, 'two_factor_email' => null, 'two_factor_email_verified_at' => null, 'active' => true, 'failed_login_count' => 0, 'locked_until' => null]);
     $this->line('Đặt mật khẩu mới cho '.$email.' (từ 12 ký tự). Bấm Enter để giữ mật khẩu cũ.');
     $password = (string) $this->secret('Mật khẩu mới');
     if ($password !== '') {
@@ -169,7 +171,7 @@ Artisan::command('cafe:otp-test {email}', function (string $email) {
     }
     $code = (string) random_int(100000, 999999);
     if (! TwoFactorEmail::send($email, $code)) {
-        $this->error('Gmail từ chối gửi. Kiểm tra lại mật khẩu ứng dụng; chi tiết trong storage/logs/laravel.log.');
+        $this->error('Gmail từ chối gửi. Kiểm tra lại mật khẩu ứng dụng; chi tiết trong file laravel mới nhất ở storage/logs.');
 
         return 1;
     }
@@ -277,6 +279,11 @@ Artisan::command('cafe:backup-decrypt {file : Tệp sao lưu có đuôi .enc} {-
     return 0;
 })->purpose('Giải mã một bản sao lưu để khôi phục');
 
+// Laravel 13.49 in "DONE" cả khi việc hẹn giờ thất bại, nên tự thêm một dòng LỖI vào hen-gio.log.
+Event::listen(function (ScheduledTaskFailed $failed): void {
+    echo PHP_EOL.'  LỖI  '.$failed->task->getSummaryForDisplay().': '.$failed->exception->getMessage().' Xem file laravel mới nhất trong storage/logs.'.PHP_EOL.'  ';
+});
+
 Schedule::command('cafe:backup --keep=30')
     ->dailyAt('02:30')
     ->timezone('Asia/Ho_Chi_Minh')
@@ -295,8 +302,13 @@ Schedule::call(fn () => SchedulerHeartbeat::beat())
     ->description('Báo cho trang Hệ thống biết bộ hẹn giờ đang chạy');
 
 Artisan::command('cafe:recipes-apply-due', function (): int {
-    $applied = app(RecipeService::class)->applyDueVersions();
-    $this->info('Đã áp dụng '.$applied.' phiên bản công thức đến hạn.');
+    $result = app(RecipeService::class)->runDueVersions();
+    $this->info('Đã áp dụng '.$result['applied'].' phiên bản công thức đến hạn, lỗi '.$result['failed'].'.');
+    if ($result['failed'] > 0) {
+        $this->error($result['failed'].' phiên bản đến hạn chưa áp dụng được. Xem file laravel mới nhất trong storage/logs.');
+
+        return 1;
+    }
 
     return 0;
 })->purpose('Áp dụng các phiên bản công thức (C03) đã đến thời điểm hiệu lực');
@@ -308,8 +320,13 @@ Schedule::command('cafe:recipes-apply-due')
 
 Artisan::command('cafe:stocktakes-open-due {--date= : Ngày cần mở phiên (YYYY-MM-DD), mặc định hôm nay}', function (): int {
     $date = $this->option('date') ? CarbonImmutable::parse((string) $this->option('date'))->startOfDay() : null;
-    $opened = app(StocktakeScheduleService::class)->openDue($date);
-    $this->info('Đã mở '.$opened.' phiên kiểm kê định kỳ theo lịch.');
+    $result = app(StocktakeScheduleService::class)->runDue($date);
+    $this->info('Đã mở '.$result['opened'].' phiên kiểm kê định kỳ theo lịch, lỗi '.$result['failed'].'.');
+    if ($result['failed'] > 0) {
+        $this->error($result['failed'].' lịch kiểm kê đến hạn chưa mở được. Xem file laravel mới nhất trong storage/logs.');
+
+        return 1;
+    }
 
     return 0;
 })->purpose('Mở các phiên kiểm kê định kỳ (C04.10) đến hạn theo lịch');
@@ -321,8 +338,16 @@ Schedule::command('cafe:stocktakes-open-due')
     ->description('Tự mở phiên kiểm kê định kỳ theo lịch (C04.10), mỗi giờ để không lỡ ngày máy tắt lúc sáng');
 
 Artisan::command('cafe:attendance-auto-close', function (): int {
-    $closed = app(AttendanceService::class)->autoCloseEndedShifts();
-    $this->info('Đã tự đóng '.$closed.' ca làm việc đã hết giờ.');
+    $result = app(AttendanceService::class)->runAutoClose();
+    $this->info('Đã tự đóng '.$result['closed'].' ca làm việc đã hết giờ.');
+    if ($result['skipped'] > 0) {
+        $this->warn('Bỏ qua '.$result['skipped'].' ca đã hết giờ của tài khoản bị khóa, đã xóa hoặc đã nghỉ việc: quản lý cần chốt giờ ra.');
+    }
+    if ($result['failed'] > 0) {
+        $this->error($result['failed'].' ca không đóng được vì lỗi. Xem file laravel mới nhất trong storage/logs.');
+
+        return 1;
+    }
 
     return 0;
 })->purpose('Tự đóng ca làm việc đã hết giờ mà nhân viên chưa ra ca (D06), chờ quản lý xác nhận');

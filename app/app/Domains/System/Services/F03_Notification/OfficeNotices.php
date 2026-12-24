@@ -39,30 +39,35 @@ final class OfficeNotices
     ) {}
 
     /**
-     * Everything still waiting for someone.
+     * Everything still waiting for someone, source by source: the kinds a source lists completely, and its list. The
+     * scanner reads each one on its own, so a source that fails does not silence the others.
      *
-     * @return list<Notice>
+     * @return array<string, array{0: list<string>, 1: Closure(): list<Notice>}>
      */
     public function open(): array
     {
         return [
-            ...$this->shifts(),
-            ...$this->moneyToApprove(),
-            ...$this->purchasesToApprove(),
-            ...$this->stocktakesToApprove(),
-            ...$this->staffRequests(),
-            ...$this->customerMessages(),
+            'ca két' => [['shift.attention'], fn (): array => $this->shifts()],
+            'việc chờ duyệt' => [['approval.needed'], fn (): array => [
+                ...$this->moneyToApprove(), ...$this->purchasesToApprove(), ...$this->stocktakesToApprove(), ...$this->staffRequests(),
+            ]],
+            'tin của khách' => [['customer.message'], fn (): array => $this->customerMessages()],
         ];
     }
 
     /**
-     * What has just happened and leaves nothing to do.
+     * What has just happened and leaves nothing to do, source by source.
      *
-     * @return list<Notice>
+     * @return array<string, Closure(): list<Notice>>
      */
     public function happened(): array
     {
-        return [...$this->refunds(), ...$this->unmatchedTransfers(), ...$this->scheduleChanges(), ...$this->answers()];
+        return [
+            'hoàn tiền' => fn (): array => $this->refunds(),
+            'chuyển khoản chưa khớp' => fn (): array => $this->unmatchedTransfers(),
+            'đổi lịch làm' => fn (): array => $this->scheduleChanges(),
+            'trả lời yêu cầu' => fn (): array => $this->answers(),
+        ];
     }
 
     /**

@@ -3,12 +3,12 @@
 namespace App\Domains\Operations\Services\C04_Inventory;
 
 use App\Domains\Shared\AuditService;
+use App\Support\DailyWarning;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
-use Symfony\Component\HttpKernel\Exception\HttpException;
+use Throwable;
 
 /**
  * C04.10 — periodic stocktake schedules. The daily job opens at most one counting session per schedule and due date
@@ -101,14 +101,25 @@ final class StocktakeScheduleService
      */
     public function openDue(?CarbonImmutable $date = null): int
     {
+        return $this->runDue($date)['opened'];
+    }
+
+    /**
+     * Like openDue(), and also tells how many due schedules could not be opened. Each schedule is handled on its own:
+     * one that fails only leaves a warning and never holds back the others.
+     *
+     * @return array{opened: int, failed: int}
+     */
+    public function runDue(?CarbonImmutable $date = null): array
+    {
         $date ??= CarbonImmutable::today();
         $day = $date->toDateString();
-        $opened = 0;
+        $result = ['opened' => 0, 'failed' => 0];
         foreach (DB::table('stocktake_schedules')->where('active', true)->orderBy('id')->get() as $schedule) {
-            if (! self::isDue($schedule, $date)) {
-                continue;
-            }
             try {
+                if (! self::isDue($schedule, $date)) {
+                    continue;
+                }
                 $created = DB::transaction(function () use ($schedule, $day): bool {
                     DB::table('stocktake_schedules')->where('id', $schedule->id)->lockForUpdate()->first();
                     if (DB::table('stocktakes')->where('stocktake_schedule_id', $schedule->id)->where('scheduled_for', $day)->exists()) {
@@ -127,12 +138,15 @@ final class StocktakeScheduleService
 
                     return true;
                 }, 3);
-                $opened += $created ? 1 : 0;
-            } catch (HttpException $exception) {
-                Log::warning('Không mở được phiên kiểm kê theo lịch #'.$schedule->id.': '.$exception->getMessage());
+                $result['opened'] += $created ? 1 : 0;
+            } catch (Throwable $exception) {
+                $result['failed']++;
+                DailyWarning::write('c04:open-due:'.$schedule->id, 'Không mở được phiên kiểm kê theo lịch #'.$schedule->id, $exception, [
+                    'schedule_id' => (int) $schedule->id, 'warehouse_id' => (int) $schedule->warehouse_id, 'scheduled_for' => $day,
+                ]);
             }
         }
 
-        return $opened;
+        return $result;
     }
 }

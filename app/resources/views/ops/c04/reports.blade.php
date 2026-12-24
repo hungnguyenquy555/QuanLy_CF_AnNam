@@ -86,6 +86,7 @@
                                 <tr>
                                     <td>{{ $row->name }}</td>
                                     <td class="text-end">{{ $qty((int) $row->stock_milli) }} {{ $row->unit }}</td>
+                                    {{-- avg_cost is DECIMAL(14,4): the cost of one stock unit (1 g, 1 ml), so it has decimals. Rounded here for display only; "Giá trị" is computed from the exact number. --}}
                                     <td class="text-end">{{ MoneyService::formatVnd((int) round((float) $row->avg_cost)) }}</td>
                                     <td class="text-end">{{ MoneyService::formatVnd((int) $row->value) }}</td>
                                     <td class="text-end">{{ $qty((int) $row->ledger_milli) }}</td>

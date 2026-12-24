@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Domains\System\Services\F01_Auth\LoginAttemptService;
 use App\Models\Customer;
 use App\Support\OrderLedger;
 use App\Support\Website;
@@ -97,11 +98,11 @@ class CustomerAccountController extends Controller
         return view('site.account.login', ['next' => $this->comingFrom($request)]);
     }
 
-    public function login(Request $request): RedirectResponse
+    public function login(Request $request, LoginAttemptService $attempts): RedirectResponse
     {
         $this->lowercaseEmail($request);
         $data = $request->validate(['email' => 'required|email', 'password' => 'required|string'], self::MESSAGES, self::ATTRIBUTES);
-        $customer = DB::table('customers')->where('email', $data['email'])->first(['id', 'password', 'merged_into_id']);
+        $customer = DB::table('customers')->where('email', $data['email'])->first();
         if ($customer && $customer->merged_into_id !== null) {
             return back()->withErrors([
                 'email' => 'Hồ sơ này đã được hợp nhất vào tài khoản chính. Vui lòng đăng nhập bằng tài khoản chính.',
@@ -112,9 +113,20 @@ class CustomerAccountController extends Controller
                 'email' => 'Tài khoản chưa thiết lập mật khẩu đăng nhập. Vui lòng dùng Quên mật khẩu để kích hoạt.',
             ])->onlyInput('email', 'remember', 'next');
         }
-        if (! Auth::guard('customer')->attempt(['email' => $data['email'], 'password' => $data['password']], $request->boolean('remember'))) {
-            return back()->withErrors(['email' => 'Email hoặc mật khẩu chưa đúng.'])->onlyInput('email', 'remember', 'next');
+        // While an account is temporarily locked even the right password is refused, so guessing on teaches nothing.
+        $lockedUntil = $customer ? $attempts->lockedUntil($customer) : null;
+        if ($lockedUntil === null && ! Auth::guard('customer')->attempt(['email' => $data['email'], 'password' => $data['password']], $request->boolean('remember'))) {
+            $lockedUntil = $customer ? $attempts->countCustomerFailure((int) $customer->id, $request->userAgent()) : null;
+            if ($lockedUntil === null) {
+                return back()->withErrors(['email' => 'Email hoặc mật khẩu chưa đúng.'])->onlyInput('email', 'remember', 'next');
+            }
         }
+        if ($lockedUntil !== null) {
+            return back()->withErrors([
+                'email' => LoginAttemptService::lockedMessage($lockedUntil, 'hoặc bấm "Quên mật khẩu?" để đặt mật khẩu mới'),
+            ])->onlyInput('email', 'remember', 'next');
+        }
+        $attempts->clearCustomer((int) Auth::guard('customer')->id());
         $request->session()->regenerate();
 
         return $this->afterSignIn($request);
@@ -163,7 +175,7 @@ class CustomerAccountController extends Controller
     /**
      * Choose a new password with the emailed link. The link works once, and asking for a new one voids the old one.
      */
-    public function reset(Request $request): RedirectResponse
+    public function reset(Request $request, LoginAttemptService $attempts): RedirectResponse
     {
         $this->lowercaseEmail($request);
         $data = $request->validate([
@@ -173,9 +185,10 @@ class CustomerAccountController extends Controller
         ], self::MESSAGES, self::ATTRIBUTES);
         $status = Password::broker('customers')->reset(
             ['email' => $data['email'], 'password' => $data['password'], 'password_confirmation' => $request->input('password_confirmation'), 'token' => $data['token']],
-            function (Customer $customer, string $password): void {
+            function (Customer $customer, string $password) use ($attempts): void {
                 // A new remember token also signs out devices that were kept signed in.
                 $customer->forceFill(['password' => $password, 'remember_token' => Str::random(60)])->save();
+                $attempts->clearCustomer($customer->id);
                 event(new PasswordReset($customer));
             },
         );
@@ -247,7 +260,7 @@ class CustomerAccountController extends Controller
     /**
      * Change the password after typing the current one (SRS A08.09).
      */
-    public function changePassword(Request $request): RedirectResponse
+    public function changePassword(Request $request, LoginAttemptService $attempts): RedirectResponse
     {
         $customer = Auth::guard('customer')->user();
         $data = $request->validate([
@@ -259,6 +272,7 @@ class CustomerAccountController extends Controller
         }
         // A new remember token signs out other devices that were kept signed in.
         $customer->forceFill(['password' => $data['password'], 'remember_token' => Str::random(60)])->save();
+        $attempts->clearCustomer($customer->id);
         $request->session()->regenerate();
 
         return back()->with('guest_notice', 'Đã đổi mật khẩu.');

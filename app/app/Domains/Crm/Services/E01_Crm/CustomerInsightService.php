@@ -155,7 +155,7 @@ final class CustomerInsightService
         return DB::table('crm_segment_members as m')
             ->join('crm_segments as s', 's.id', '=', 'm.segment_id')
             ->where('s.kind', 'vip')
-            ->whereIn('m.customer_id', $customerIds)
+            ->whereIntegerInRaw('m.customer_id', $customerIds)
             ->pluck('m.customer_id')
             ->mapWithKeys(fn ($id): array => [(int) $id => true])
             ->all();

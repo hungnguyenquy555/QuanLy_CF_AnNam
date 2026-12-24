@@ -198,7 +198,7 @@ final class PromotionRuleEngine
             $rawItems
         ))));
         $products = $productIds !== []
-            ? DB::table('products')->whereIn('id', $productIds)->get()->keyBy('id')
+            ? DB::table('products')->whereIntegerInRaw('id', $productIds)->get()->keyBy('id')
             : collect();
 
         $items = [];
@@ -877,13 +877,13 @@ final class PromotionRuleEngine
             return ['ok' => false, 'reason' => 'Khuyến mãi combo chưa cấu hình gói combo áp dụng.'];
         }
 
-        $combos = DB::table('combo_deals')->whereIn('id', $comboIds)->where('active', true)->get();
+        $combos = DB::table('combo_deals')->whereIntegerInRaw('id', $comboIds)->where('active', true)->get();
         if ($combos->isEmpty()) {
             return ['ok' => false, 'reason' => 'Các gói combo trong chương trình hiện không hoạt động.'];
         }
 
         $comboItemsByCombo = DB::table('combo_items')
-            ->whereIn('combo_id', $combos->pluck('id')->all())
+            ->whereIntegerInRaw('combo_id', $combos->pluck('id')->all())
             ->get()
             ->groupBy('combo_id');
 
@@ -1107,7 +1107,7 @@ final class PromotionRuleEngine
             return true;
         }
 
-        $ingredients = DB::table('ingredients')->whereIn('id', array_keys($requirements))->get()->keyBy('id');
+        $ingredients = DB::table('ingredients')->whereIntegerInRaw('id', array_keys($requirements))->get()->keyBy('id');
         foreach ($requirements as $ingredientId => $requiredMilli) {
             $ing = $ingredients->get($ingredientId);
             if (! $ing || (int) $ing->active !== 1) {

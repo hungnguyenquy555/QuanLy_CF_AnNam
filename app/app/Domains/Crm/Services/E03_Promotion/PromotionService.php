@@ -673,7 +673,7 @@ final class PromotionService
 
             $targetIds = array_values(array_filter(array_map('intval', $cfg['target_product_ids'] ?? [])));
             if ($targetIds !== []) {
-                $count = DB::table('products')->whereIn('id', $targetIds)->count();
+                $count = DB::table('products')->whereIntegerInRaw('id', $targetIds)->count();
                 abort_unless($count === count($targetIds), 422, 'Sản phẩm điều kiện mua X không tồn tại.');
             }
 
@@ -687,7 +687,7 @@ final class PromotionService
         } elseif ($kind === 'combo') {
             $comboIds = array_values(array_filter(array_map('intval', $conditions['combo_ids'] ?? [])));
             abort_if($comboIds === [], 422, 'Vui lòng chọn ít nhất một combo áp dụng.');
-            $comboCount = DB::table('combo_deals')->whereIn('id', $comboIds)->count();
+            $comboCount = DB::table('combo_deals')->whereIntegerInRaw('id', $comboIds)->count();
             abort_unless($comboCount === count($comboIds), 422, 'Có combo đã chọn không tồn tại.');
 
             $mode = ($conditions['combo_discount_mode'] ?? 'fixed_amount') === 'percent' ? 'percent' : 'fixed_amount';
@@ -743,17 +743,17 @@ final class PromotionService
         // Validate product_ids, category_ids, branch_ids, channels, tiers.
         $productIds = array_values(array_filter(array_map('intval', $conditions['product_ids'] ?? [])));
         if ($productIds !== []) {
-            abort_unless(DB::table('products')->whereIn('id', $productIds)->count() === count($productIds), 422, 'Có sản phẩm áp dụng không tồn tại.');
+            abort_unless(DB::table('products')->whereIntegerInRaw('id', $productIds)->count() === count($productIds), 422, 'Có sản phẩm áp dụng không tồn tại.');
         }
 
         $categoryIds = array_values(array_filter(array_map('intval', $conditions['category_ids'] ?? [])));
         if ($categoryIds !== []) {
-            abort_unless(DB::table('categories')->whereIn('id', $categoryIds)->count() === count($categoryIds), 422, 'Có danh mục áp dụng không tồn tại.');
+            abort_unless(DB::table('categories')->whereIntegerInRaw('id', $categoryIds)->count() === count($categoryIds), 422, 'Có danh mục áp dụng không tồn tại.');
         }
 
         $branchIds = array_values(array_filter(array_map('intval', $conditions['branch_ids'] ?? [])));
         if ($branchIds !== []) {
-            abort_unless(DB::table('branches')->whereIn('id', $branchIds)->count() === count($branchIds), 422, 'Có chi nhánh áp dụng không tồn tại.');
+            abort_unless(DB::table('branches')->whereIntegerInRaw('id', $branchIds)->count() === count($branchIds), 422, 'Có chi nhánh áp dụng không tồn tại.');
         }
 
         foreach ($conditions['channels'] ?? [] as $ch) {

@@ -18,6 +18,8 @@
         </include>
     </source>
     <php>
+        <!-- The whole suite runs in one process and needs more than PHP's default 128 MB. -->
+        <ini name="memory_limit" value="1G"/>
         <env name="APP_ENV" value="testing"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="HOST_LAN_IP" value=""/>

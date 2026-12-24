@@ -7,6 +7,7 @@ use App\Domains\Pos\Services\B04_Payment\PaymentCollectionService;
 use App\Support\OrderLedger;
 use App\Support\TableGroup;
 use App\Support\VnDate;
+use Closure;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -33,32 +34,36 @@ final class ServiceNotices
     public function __construct(private readonly KdsBoardService $kitchen) {}
 
     /**
-     * Everything still waiting for someone.
+     * Everything still waiting for someone, source by source: the kinds a source lists completely, and its list. The
+     * scanner reads each one on its own, so a source that fails does not silence the others.
      *
-     * @return list<Notice>
+     * @return array<string, array{0: list<string>, 1: Closure(): list<Notice>}>
      */
     public function open(): array
     {
-        $openOrderIds = DB::table('orders')->where('status', 'open')->pluck('id')->all();
+        // Read once, by the first source that needs it: a failure here belongs to that source, not to the whole scan.
+        $known = null;
+        $openOrderIds = function () use (&$known): array {
+            return $known ??= DB::table('orders')->where('status', 'open')->pluck('id')->all();
+        };
 
         return [
-            ...$this->ordersToConfirm($openOrderIds),
-            ...$this->guestCalls(),
-            ...$this->readyItems($openOrderIds),
-            ...$this->kitchenProblems($openOrderIds),
-            ...$this->missingIngredients(),
-            ...$this->bookings(),
+            'đơn mới' => [['order.new'], fn (): array => $this->ordersToConfirm($openOrderIds())],
+            'khách gọi' => [['guest.call', 'guest.bill'], fn (): array => $this->guestCalls()],
+            'món pha xong' => [['kitchen.ready'], fn (): array => $this->readyItems($openOrderIds())],
+            'sự cố quầy pha' => [['kitchen.problem'], fn (): array => [...$this->kitchenProblems($openOrderIds()), ...$this->missingIngredients()]],
+            'đặt bàn' => [['booking.new'], fn (): array => $this->bookings()],
         ];
     }
 
     /**
-     * What has just happened and leaves nothing to do.
+     * What has just happened and leaves nothing to do, source by source.
      *
-     * @return list<Notice>
+     * @return array<string, Closure(): list<Notice>>
      */
     public function happened(): array
     {
-        return [...$this->cancelledItems(), ...$this->payments()];
+        return ['món bị hủy' => fn (): array => $this->cancelledItems(), 'thanh toán' => fn (): array => $this->payments()];
     }
 
     /**
@@ -245,9 +250,7 @@ final class ServiceNotices
                 key: 'booking.new:'.$booking->id,
                 title: 'Đặt bàn mới: '.$booking->name,
                 message: $booking->guests.' khách · '.VnDate::show($booking->reserved_at).' · chờ xác nhận',
-                link: fn (NotificationRecipient $person): string => $person->opens('orders')
-                    ? $this->to('staff.reservations')
-                    : $this->to('c07.index', ['date' => substr((string) $booking->reserved_at, 0, 10)]),
+                link: fn (): string => $this->to('c07.index', ['date' => substr((string) $booking->reserved_at, 0, 10)]),
                 level: 'warning',
                 at: $booking->created_at,
                 branchId: $booking->branch_id,

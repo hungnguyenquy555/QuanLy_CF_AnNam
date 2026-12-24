@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Domains\Management\Services\D02_Product\ProductCatalogService;
 use App\Domains\Shared\InventoryService;
+use App\Domains\System\Services\F01_Auth\LoginAttemptService;
 use App\Models\User;
 use App\Support\CashDrawer;
 use App\Support\DashboardStats;
@@ -53,15 +54,23 @@ class CafeController extends Controller
         ]);
     }
 
-    public function login(Request $request): RedirectResponse
+    public function login(Request $request, LoginAttemptService $attempts): RedirectResponse
     {
         $data = $request->validate(['email' => 'required|email', 'password' => 'required|string']);
-        if (! Auth::validate($data)) {
-            $this->auditFor(null, 'auth.login_failed', Auth::getLastAttempted()?->id ?? 0, ['email' => mb_substr($data['email'], 0, 120)] + $this->signInSource($request));
-
-            return back()->withErrors(['email' => 'Email hoặc mật khẩu chưa đúng.'])->onlyInput('email');
-        }
+        $passwordIsRight = Auth::validate($data);
         $user = Auth::getLastAttempted();
+        // While an account is temporarily locked even the right password is refused, so guessing on teaches nothing.
+        if ($user && ($lockedUntil = $attempts->lockedUntil($user))) {
+            $this->auditFor(null, 'auth.login_blocked', $user->id, ['reason' => 'temp_locked'] + $this->signInSource($request));
+
+            return back()->withErrors(['email' => LoginAttemptService::lockedMessage($lockedUntil)])->onlyInput('email');
+        }
+        if (! $passwordIsRight) {
+            $this->auditFor(null, 'auth.login_failed', $user?->id ?? 0, ['email' => mb_substr($data['email'], 0, 120)] + $this->signInSource($request));
+            $lockedUntil = $user ? $attempts->countFailure((int) $user->id, $request->userAgent()) : null;
+
+            return back()->withErrors(['email' => $lockedUntil ? LoginAttemptService::lockedMessage($lockedUntil) : 'Email hoặc mật khẩu chưa đúng.'])->onlyInput('email');
+        }
         if (! $user->active) {
             $this->auditFor(null, 'auth.login_blocked', $user->id, $this->signInSource($request));
 
@@ -964,6 +973,8 @@ class CafeController extends Controller
         $user = User::findOrFail($id);
         $user->password = $data['password'];
         $user->remember_token = null;
+        $user->failed_login_count = 0;
+        $user->locked_until = null;
         $user->save();
         $this->endSessionsOf($id);
         $this->audit('user.password_reset', 'user', $id);

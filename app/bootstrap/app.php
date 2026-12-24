@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\SecurityHeaders;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -27,6 +28,11 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(function (Exceptions $exceptions): void {
         // Secrets typed into a form are never copied into the session when validation fails.
         $exceptions->dontFlash(['mail_app_password', 'mailbox_current_password']);
+        // A scheduled command that keeps failing runs again every minute. Its own warning has the reason and hen-gio.log
+        // has a line per run, so one stack trace a day is enough.
+        $exceptions->throttle(fn (Throwable $exception): ?Limit => str_starts_with($exception->getMessage(), 'Scheduled command [')
+            ? Limit::perDay(1)->by('scheduled-command:'.$exception->getMessage())
+            : null);
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );

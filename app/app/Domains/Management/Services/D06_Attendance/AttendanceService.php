@@ -6,9 +6,11 @@ use App\Domains\Management\Services\D13_Report\ReportScope;
 use App\Domains\Shared\AuditService;
 use App\Domains\Shared\IdempotencyService;
 use App\Domains\Shared\RbacService;
+use App\Support\DailyWarning;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 /**
  * Chấm công vào/ra, nghỉ giữa ca, đi muộn/về sớm, tăng ca, vắng mặt, điều chỉnh & tổng hợp công (D06.13..D06.23).
@@ -348,50 +350,96 @@ class AttendanceService
      */
     public function autoCloseEndedShifts(?CarbonImmutable $now = null): int
     {
+        return $this->runAutoClose($now)['closed'];
+    }
+
+    /**
+     * Như autoCloseEndedShifts() nhưng cho biết cả số phiên không đóng được. Mỗi phiên xử lý riêng: một phiên lỗi
+     * chỉ ghi cảnh báo, không chặn việc đóng ca của những người khác.
+     *
+     * @return array{closed: int, skipped: int, failed: int} skipped: tài khoản bị khóa, đã xóa hoặc đã nghỉ việc; failed: lỗi ngoài dự kiến.
+     */
+    public function runAutoClose(?CarbonImmutable $now = null): array
+    {
         $now ??= now()->toImmutable();
-        $closed = 0;
+        $result = ['closed' => 0, 'skipped' => 0, 'failed' => 0];
         $open = DB::table('attendance_records')->whereNotNull('check_in_at')->whereNull('check_out_at')
             ->where('status', '!=', 'absent')->orderBy('id')->get();
 
         foreach ($open as $record) {
-            $meta = $this->parseAttendanceMeta($record);
-            if (empty($meta['schedule_id'])) {
-                continue;
+            try {
+                $end = $this->endedShiftTime($record, $now);
+                if ($end === null) {
+                    continue;
+                }
+                $blockReason = $this->staffBlockReason(DB::table('users')->where('id', $record->user_id)->first());
+                if ($blockReason === null) {
+                    $this->autoCloseRecord($record, $end);
+                    $result['closed']++;
+                } elseif (! DB::table('attendance_adjustments')->where('attendance_record_id', $record->id)->where('status', 'approved')->exists()) {
+                    // Quản lý đã chốt giờ bằng bản điều chỉnh thì bảng công đã đúng, không cần nhắc nữa.
+                    $result['skipped']++;
+                    $this->warnAutoClose($record, $blockReason);
+                }
+            } catch (Throwable $exception) {
+                $result['failed']++;
+                $this->warnAutoClose($record, $exception);
             }
-            $schedule = DB::table('work_schedules')->where('id', (int) $meta['schedule_id'])->first();
-            $shift = $schedule ? DB::table('work_shifts')->where('id', (int) $schedule->work_shift_id)->first() : null;
-            if ($shift === null) {
-                continue;
-            }
-            $end = $this->schedules->shiftIntervalForDate((string) $schedule->work_date, $shift)['end'];
-            if ($now->lt($end) || $end->lt(CarbonImmutable::parse((string) $record->check_in_at))) {
-                continue;
-            }
-
-            $endLabel = $end->format('H:i');
-            $closedRecord = $this->checkOut(
-                (int) $record->user_id,
-                null,
-                'Tự đóng ca lúc '.$endLabel.' vì chưa quét ra ca — chờ quản lý xác nhận.',
-                'd06-auto-close-'.$record->id,
-                (int) $record->user_id,
-                self::DEFAULT_TOLERANCE_MINUTES,
-                $end,
-            );
-            $alreadyPending = DB::table('attendance_adjustments')->where('attendance_record_id', $closedRecord->id)
-                ->where('status', 'pending')->exists();
-            if (! $alreadyPending) {
-                $this->requestAdjustment([
-                    'attendance_record_id' => (int) $closedRecord->id,
-                    'proposed_check_in_at' => (string) $closedRecord->check_in_at,
-                    'proposed_check_out_at' => $end->toDateTimeString(),
-                    'reason' => 'Hệ thống tự đóng ca lúc '.$endLabel.' vì nhân viên chưa quét ra ca. Quản lý xác nhận giờ ra thực tế.',
-                ], (int) $record->user_id);
-            }
-            $closed++;
         }
 
-        return $closed;
+        return $result;
+    }
+
+    /**
+     * Giờ hết ca nếu ca của phiên này đã kết thúc; null khi phiên không gắn lịch ca hoặc chưa đến giờ.
+     */
+    private function endedShiftTime(object $record, CarbonImmutable $now): ?CarbonImmutable
+    {
+        $scheduleId = $this->parseAttendanceMeta($record)['schedule_id'];
+        $schedule = $scheduleId ? DB::table('work_schedules')->where('id', $scheduleId)->first() : null;
+        $shift = $schedule ? DB::table('work_shifts')->where('id', (int) $schedule->work_shift_id)->first() : null;
+        if ($shift === null) {
+            return null;
+        }
+        $end = $this->schedules->shiftIntervalForDate((string) $schedule->work_date, $shift)['end'];
+
+        return $now->lt($end) || $end->lt(CarbonImmutable::parse((string) $record->check_in_at)) ? null : $end;
+    }
+
+    private function autoCloseRecord(object $record, CarbonImmutable $end): void
+    {
+        $endLabel = $end->format('H:i');
+        $closedRecord = $this->checkOut(
+            (int) $record->user_id,
+            null,
+            'Tự đóng ca lúc '.$endLabel.' vì chưa quét ra ca — chờ quản lý xác nhận.',
+            'd06-auto-close-'.$record->id,
+            (int) $record->user_id,
+            self::DEFAULT_TOLERANCE_MINUTES,
+            $end,
+        );
+        $alreadyPending = DB::table('attendance_adjustments')->where('attendance_record_id', $closedRecord->id)
+            ->where('status', 'pending')->exists();
+        if (! $alreadyPending) {
+            $this->requestAdjustment([
+                'attendance_record_id' => (int) $closedRecord->id,
+                'proposed_check_in_at' => (string) $closedRecord->check_in_at,
+                'proposed_check_out_at' => $end->toDateTimeString(),
+                'reason' => 'Hệ thống tự đóng ca lúc '.$endLabel.' vì nhân viên chưa quét ra ca. Quản lý xác nhận giờ ra thực tế.',
+            ], (int) $record->user_id);
+        }
+    }
+
+    /**
+     * Lệnh tự đóng ca chạy mỗi phút, nên cùng một bản ghi và cùng một lý do chỉ ghi nhật ký một lần mỗi ngày.
+     */
+    private function warnAutoClose(object $record, string|Throwable $reason): void
+    {
+        DailyWarning::write('d06:auto-close:'.$record->id, 'Không tự đóng được ca chấm công #'.$record->id.' của nhân viên #'.$record->user_id, $reason, [
+            'record_id' => (int) $record->id,
+            'user_id' => (int) $record->user_id,
+            'work_date' => (string) $record->work_date,
+        ]);
     }
 
     /**
@@ -1411,11 +1459,24 @@ class AttendanceService
     private function assertActiveStaffUser(int $userId): object
     {
         $user = DB::table('users')->where('id', $userId)->first();
-        abort_unless($user !== null && (! isset($user->active) || $user->active), 422, 'Tài khoản nhân viên không tồn tại hoặc đang bị khóa.');
-
-        $employeeStatus = DB::table('employees')->where('user_id', $userId)->value('status');
-        abort_if($employeeStatus === 'resigned', 422, 'Nhân viên đã nghỉ việc, không thể chấm công.');
+        $blockReason = $this->staffBlockReason($user);
+        abort_if($blockReason !== null, 422, (string) $blockReason);
 
         return $user;
+    }
+
+    /**
+     * Lý do tài khoản không được chấm công (bị khóa, đã xóa hoặc đã nghỉ việc); null nếu được phép.
+     */
+    private function staffBlockReason(?object $user): ?string
+    {
+        if ($user === null || (isset($user->active) && ! $user->active) || ! empty($user->deleted_at)) {
+            return 'Tài khoản nhân viên không tồn tại hoặc đang bị khóa.';
+        }
+        if (DB::table('employees')->where('user_id', $user->id)->value('status') === 'resigned') {
+            return 'Nhân viên đã nghỉ việc, không thể chấm công.';
+        }
+
+        return null;
     }
 }

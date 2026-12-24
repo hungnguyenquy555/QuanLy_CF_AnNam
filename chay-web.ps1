@@ -1,6 +1,24 @@
 # Chay An Nam Cafe tren may nay de kiem tra bang trinh duyet: http://127.0.0.1:8001
 # Dung SQLite (app\database\database.sqlite) co du lieu mau. Khong dung MySQL that.
 $ErrorActionPreference = 'Continue'
+# Loi tat "An Nam Cafe" trong shell:startup chay file nay moi khi dang nhap Windows. Web da chay thi khong mo them ban nua.
+if (Get-NetTCPConnection -LocalPort 8001 -State Listen -ErrorAction SilentlyContinue) {
+    Write-Host 'Web da chay san tai http://127.0.0.1:8001/login, khong can mo them.'
+    Start-Sleep -Seconds 8
+    exit 0
+}
+$Host.UI.RawUI.WindowTitle = 'An Nam Cafe dang chay - dong cua so nay la tat web'
+# Tat che do boi den chu cua cua so nay: neu khong, bam chuot vao day se lam web dung lai cho toi khi nhan phim.
+try {
+    $console = Add-Type -Namespace AnNam -Name Console -PassThru -MemberDefinition @'
+[DllImport("kernel32.dll")] public static extern System.IntPtr GetStdHandle(int handle);
+[DllImport("kernel32.dll")] public static extern bool GetConsoleMode(System.IntPtr handle, out uint mode);
+[DllImport("kernel32.dll")] public static extern bool SetConsoleMode(System.IntPtr handle, uint mode);
+'@
+    $keyboard = $console::GetStdHandle(-10)
+    [uint32]$mode = 0
+    if ($console::GetConsoleMode($keyboard, [ref]$mode)) { [void]$console::SetConsoleMode($keyboard, [uint32](($mode -band 0xFFBF) -bor 0x80)) }
+} catch { }
 $app = Join-Path $PSScriptRoot 'app'
 $php = Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages') -Filter php.exe -Recurse -ErrorAction SilentlyContinue |
     Where-Object FullName -Match 'PHP\.PHP\.8\.4_' | Select-Object -First 1 -ExpandProperty FullName
@@ -27,6 +45,8 @@ if ($need.Count -gt 0) { Write-Host ('Bat them extension: ' + ($need -join ', ')
 
 Set-Location -LiteralPath $app
 & $php artisan optimize:clear | Out-Null
+# Dung san danh sach goi: neu web va bo hen gio cung tu tao luc mo thi Windows chan mot ben va bo hen gio tat ngay.
+& $php artisan package:discover | Out-Null
 if (-not (Test-Path -LiteralPath (Join-Path $app 'public\storage'))) { & $php artisan storage:link --no-interaction | Out-Null }
 Write-Host ''
 Write-Host 'An Nam Cafe dang chay tai http://127.0.0.1:8001/login'

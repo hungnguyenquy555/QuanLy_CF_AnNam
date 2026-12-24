@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thực hành An Nam Café</title>
+<link rel="icon" href="/favicon.ico">
+<link rel="stylesheet" href="/thuc-hanh/trang.css">
+</head>
+<body data-man="mo-dau">
+<header class="dau-trang">
+    <button type="button" class="ve-dau" id="ve-dau" title="Về màn mở đầu"><img src="/an-nam-logo.svg" alt=""><span>Thực hành</span></button>
+    <nav class="chuong" id="chuong" aria-label="Các chương"></nav>
+    <div class="cong-cu">
+        <button type="button" id="nut-doc" aria-pressed="false" hidden>Đọc to</button>
+        <button type="button" id="nut-tieng" aria-pressed="true">Tiếng bấm</button>
+    </div>
+</header>
+
+<main class="san">
+    <section class="bang" id="bang" aria-live="polite">
+        <div class="bang-cuon">
+            <div class="vai" id="vai"><span class="vai-hinh" id="vai-hinh"></span><span><small>Bạn đang là</small><strong id="vai-ten"></strong></span></div>
+            <p class="so-buoc" id="so-buoc"></p>
+            <h1 id="buoc-ten"></h1>
+            <p class="lam" id="buoc-lam"></p>
+            <div class="ket-qua" id="ket-qua" hidden><span class="dau-tich" aria-hidden="true"></span><p id="buoc-kq"></p></div>
+            <p class="nhac" id="nhac" role="status" hidden></p>
+            <div class="dong-chay" id="dong-chay" hidden>
+                <h2>Ba dòng chảy của đơn này</h2>
+                <div class="dong mon"><b>Món</b><div id="dc-mon"></div></div>
+                <div class="dong tien"><b>Tiền</b><div id="dc-tien"></div></div>
+                <div class="dong kho"><b>Nguyên liệu</b><div id="dc-kho"></div></div>
+            </div>
+        </div>
+        <div class="nut-bam">
+            <div class="tien-do" aria-hidden="true"><i id="tien-do"></i></div>
+            <div class="hang chinh">
+                <button type="button" class="chinh" id="nut-tiep">Tiếp tục</button>
+                <button type="button" class="chinh" id="nut-giup">Làm giúp mình</button>
+                <button type="button" id="nut-chay">Tự chạy</button>
+            </div>
+            <div class="hang phu">
+                <button type="button" id="nut-lui">Bước trước</button>
+                <button type="button" id="nut-lai">Làm lại chương</button>
+                <label><input type="checkbox" id="tu-do"> Bấm tự do</label>
+            </div>
+        </div>
+    </section>
+
+    <section class="san-khau" id="san-khau" aria-label="Màn hình An Nam Café">
+        <div class="may" id="may">
+            <div class="khung" id="khung" data-loai="may-tinh">
+                <div class="khung-dau"><i></i><i></i><i></i><span id="dia-chi"></span></div>
+                <div class="khung-man" id="khung-man">
+                    <iframe id="man" title="Màn hình đang thực hành"></iframe>
+                    <div class="che" id="che" hidden>
+                        <div class="toi"></div><div class="toi"></div><div class="toi"></div><div class="toi"></div>
+                        <div class="vong" id="vong"><span id="vong-chu"></span></div>
+                    </div>
+                    <svg class="chuot" id="chuot" viewBox="0 0 32 32" aria-hidden="true"><path d="M6 3l0 22 5.6-5.2 3.7 8.4 4.2-1.9-3.7-8.2 7.7-.5z" fill="#fff" stroke="#17120f" stroke-width="2.2" stroke-linejoin="round"/></svg>
+                </div>
+            </div>
+        </div>
+        <div class="doi-vai" id="doi-vai" hidden><span class="vai-hinh"></span><p></p></div>
+        <div class="the" id="the" hidden></div>
+        <div class="cho" id="cho" hidden><span></span>Đang chuẩn bị…</div>
+    </section>
+</main>
+
+<section class="mo-dau" id="mo-dau">
+    <div class="mo-dau-trong">
+        <p class="eyebrow">An Nam Café · Luồng nghiệp vụ</p>
+        <h1>Hành trình của một ly cà phê</h1>
+        <p class="gioi-thieu">Bạn lần lượt đóng vai khách, thu ngân, pha chế rồi chủ quán, và tự bấm trên màn hình thật của quán. Mỗi bước có con chuột chỉ chỗ bấm. Dữ liệu ở đây là dữ liệu mẫu, bấm sai cũng không ảnh hưởng quán.</p>
+        <div class="ray" aria-hidden="true"><span>Quét mã</span><i></i><b>Cà phê kem muối</b><i></i><span>Tiền vào két</span></div>
+        <div class="hang">
+            <button type="button" class="chinh lon" id="bat-dau">Bắt đầu, tự bấm</button>
+            <button type="button" class="lon" id="xem-chay">Xem tự chạy</button>
+        </div>
+        <ol class="muc-luc" id="muc-luc"></ol>
+    </div>
+</section>
+<script src="/thuc-hanh/bai.js"></script>
+<script src="/thuc-hanh/trang.js"></script>
+</body>
+</html>

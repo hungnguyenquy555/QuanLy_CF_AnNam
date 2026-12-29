@@ -119,6 +119,7 @@ Route::middleware(['auth:web', EnsureOwnerTwoFactor::class])->prefix('staff')->g
     Route::get('/batches/{id}/print', [CafeController::class, 'printTicket'])->name('staff.print-ticket');
     Route::get('/orders/{id}/print', [CafeController::class, 'printReceipt'])->name('staff.print-receipt');
     Route::post('/orders/{id}/print', [PrinterController::class, 'printOrder'])->whereNumber('id')->name('staff.orders.print');
+    Route::post('/batches/{id}/print', [PrinterController::class, 'printTicket'])->whereNumber('id')->name('staff.batches.print');
     Route::post('/tables/{id}/close-empty', [CafeController::class, 'closeEmptyTable']);
     Route::post('/tables/{id}/move', [TableController::class, 'move'])->name('staff.tables.move');
     Route::post('/tables/{id}/join', [TableController::class, 'join'])->name('staff.tables.join');

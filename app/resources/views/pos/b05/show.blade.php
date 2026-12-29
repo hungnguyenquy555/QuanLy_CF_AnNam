@@ -23,7 +23,7 @@
         <div class="card"><div class="card-header">Lệnh in</div>
             <ul class="list-group list-group-flush">
             @forelse($jobs as $job)
-                <li class="list-group-item small">#{{ $job->id }} · {{ $job->job_type === 'receipt_reprint' ? 'In lại' : 'In lần đầu' }} · {{ $job->printer_name }} · {{ $job->paper_mm }}mm · {{ $job->status }}</li>
+                <li class="list-group-item small">#{{ $job->id }} · {{ $job->job_type === 'receipt_reprint' ? 'In lại' : 'In lần đầu' }} · {{ $job->printer_name }} · {{ $job->paper_mm }}mm · {{ ['queued' => 'Chưa in ra máy', 'printed' => 'Đã in', 'failed' => 'Lỗi'][$job->status] ?? $job->status }}</li>
             @empty
                 <li class="list-group-item small text-muted">Chưa có dữ liệu</li>
             @endforelse
@@ -36,8 +36,10 @@
             <form method="post" action="{{ route('b05.print', $invoice->id) }}" class="row g-2">
                 @csrf
                 <input type="hidden" name="request_key" value="{{ \Illuminate\Support\Str::uuid() }}">
+                @unless(\App\Domains\Pos\Services\B05_Invoice\LanPrinter::enabled())
                 <div class="col-6"><label class="form-label small" for="pj-printer">Máy in</label><input class="form-control form-control-sm" id="pj-printer" name="printer_name" maxlength="80" placeholder="default"></div>
                 <div class="col-6"><label class="form-label small" for="pj-paper">Khổ giấy</label><select class="form-select form-select-sm" id="pj-paper" name="paper_mm"><option value="80">80mm</option><option value="58">58mm</option></select></div>
+                @endunless
                 <div class="col-12"><button class="btn btn-sm btn-primary" type="submit">{{ $jobs->isEmpty() ? 'In phiếu' : 'In lại phiếu' }}</button></div>
             </form>
         </div></div>

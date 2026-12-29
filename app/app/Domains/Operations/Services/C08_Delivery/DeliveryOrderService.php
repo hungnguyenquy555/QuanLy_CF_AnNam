@@ -2,6 +2,7 @@
 
 namespace App\Domains\Operations\Services\C08_Delivery;
 
+use App\Domains\Pos\Services\B05_Invoice\ReceiptPrinter;
 use App\Domains\Shared\AuditService;
 use App\Domains\Shared\DocumentSequenceService;
 use App\Domains\Shared\IdempotencyService;
@@ -296,6 +297,7 @@ final class DeliveryOrderService
                 }
 
                 InventoryService::reserveForBatch($batchId);
+                ReceiptPrinter::queueTicket($batchId);
 
                 $assignedTo = ! empty($data['assigned_to']) ? (int) $data['assigned_to'] : null;
                 if ($assignedTo !== null) {

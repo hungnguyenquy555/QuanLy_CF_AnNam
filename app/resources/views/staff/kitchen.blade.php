@@ -127,7 +127,7 @@
                         @elseif($ticket->items->contains('status', 'preparing'))
                             <form method="post" action="{{ route('staff.batches.advance', $ticket->batch_id) }}" class="flex-grow-1">@csrf<input type="hidden" name="status" value="ready"><button class="btn btn-success w-100"><i class="bi bi-check2-all me-1"></i> Xong cả lượt</button></form>
                         @endif
-                        <a class="btn btn-outline-secondary" href="{{ route('staff.print-ticket', $ticket->batch_id) }}" target="_blank" title="In phiếu pha chế" aria-label="In phiếu pha chế"><i class="bi bi-printer"></i></a>
+                        @include('staff.partials.ticket-print', ['batchId' => $ticket->batch_id, 'class' => 'btn btn-outline-secondary'])
                     </footer>
                 </article>
                 @endforeach

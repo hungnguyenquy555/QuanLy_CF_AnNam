@@ -149,7 +149,7 @@
                         <form method="post" action="{{ route('c01.batches.ready', $ticket->batch_id) }}">@csrf<input type="hidden" name="request_key" value="{{ \Illuminate\Support\Str::uuid() }}"><button class="btn btn-sm btn-outline-success">Xong cả lượt</button></form>
                     @endif
                     @if(\App\Support\StaffRoles::can(auth()->user()->role, 'kitchen'))
-                        <a class="btn btn-sm btn-outline-secondary ms-auto" href="{{ route('staff.print-ticket', $ticket->batch_id) }}" target="_blank" title="In phiếu pha chế" aria-label="In phiếu pha chế"><i class="bi bi-printer"></i></a>
+                        @include('staff.partials.ticket-print', ['batchId' => $ticket->batch_id, 'class' => 'btn btn-sm btn-outline-secondary', 'formClass' => 'ms-auto'])
                     @endif
                 </div>
             @endif

@@ -49,6 +49,7 @@ class ShopSettings
         'printer_port' => '9100',
         'printer_paper_mm' => '80',
         'printer_auto_receipt' => '1',
+        'printer_auto_ticket' => '1',
         'printer_open_drawer' => '1',
         'qr_base_mode' => 'auto',
         'qr_base_url' => '',

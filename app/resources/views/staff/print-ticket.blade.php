@@ -13,4 +13,5 @@
         </div>
     @endforeach
     <p class="center muted">Kiểm tra bàn trước khi giao món</p>
-</main></body></html>
+</main>@if(request()->boolean('auto'))<script>addEventListener('load', () => window.print());</script>@endif
+</body></html>

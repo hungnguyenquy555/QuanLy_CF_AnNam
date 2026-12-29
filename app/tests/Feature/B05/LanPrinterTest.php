@@ -54,7 +54,7 @@ class LanPrinterTest extends TestCase
      */
     private function turnOn(array $extra = []): void
     {
-        ShopSettings::save($extra + ['printer_enabled' => '1', 'printer_host' => '192.168.1.50']);
+        ShopSettings::save($extra + ['printer_enabled' => '1', 'printer_host' => '192.168.1.50', 'printer_auto_ticket' => '0']);
     }
 
     /**
@@ -148,7 +148,7 @@ class LanPrinterTest extends TestCase
 
     public function test_only_the_owner_sets_up_the_printer_and_only_with_a_shop_network_address(): void
     {
-        $data = ['printer_enabled' => '1', 'printer_host' => '192.168.110.50', 'printer_port' => 9100, 'printer_paper_mm' => '58', 'printer_auto_receipt' => '1', 'printer_open_drawer' => '0'];
+        $data = ['printer_enabled' => '1', 'printer_host' => '192.168.110.50', 'printer_port' => 9100, 'printer_paper_mm' => '58', 'printer_auto_receipt' => '1', 'printer_auto_ticket' => '1', 'printer_open_drawer' => '0'];
         $this->actingAs($this->staff('cashier'))->post('/admin/settings/printer', $data)->assertForbidden();
         $this->post('/admin/settings/printer/test')->assertForbidden();
 
@@ -168,11 +168,101 @@ class LanPrinterTest extends TestCase
     public function test_order_page_offers_the_printer_and_browser_pages_follow_the_paper_width(): void
     {
         $order = $this->order($this->staff('cashier'));
-        $this->get("/staff/orders/{$order}")->assertOk()->assertDontSee('ra máy in');
+        $this->get("/staff/orders/{$order}")->assertOk()->assertSee('In phiếu tạm tính')->assertSee('/print?auto=1', false)->assertDontSee('Xem phiếu trên màn hình');
         $this->turnOn(['printer_paper_mm' => '58']);
-        $this->get("/staff/orders/{$order}")->assertOk()->assertSee('In phiếu ra máy in');
+        $this->get("/staff/orders/{$order}")->assertOk()->assertSee('In phiếu tạm tính')->assertSee('Xem phiếu trên màn hình')->assertDontSee('auto=1', false);
         $this->get("/staff/orders/{$order}/print")->assertOk()->assertSee('size:58mm auto', false)->assertSee('Cà phê kem muối');
         $this->get('/staff/orders/999999/print')->assertNotFound();
+    }
+
+    public function test_sending_dishes_prints_one_bar_ticket_at_once(): void
+    {
+        $this->turnOn(['printer_auto_ticket' => '1']);
+        $cashier = $this->staff('cashier');
+        $order = $this->order($cashier);
+        $batch = (int) DB::table('order_batches')->value('id');
+        $this->assertCount(1, $this->printer->sent);
+        $this->assertFalse($this->printer->sent[0]['drawer']);
+        $this->assertDatabaseHas('print_jobs', ['job_key' => 'ticket-'.$batch, 'job_type' => 'ticket', 'reference_type' => 'order_batch', 'reference_id' => $batch, 'status' => 'printed']);
+
+        $product = DB::table('products')->value('id');
+        $table = DB::table('cafe_tables')->insertGetId(['name' => 'Bàn in phiếu', 'qr_token' => Str::random(40), 'active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $data = ['request_key' => (string) Str::uuid(), 'items' => [['product_id' => $product, 'quantity' => 1]]];
+        $this->post("/staff/tables/{$table}/order", $data)->assertSessionHasNoErrors();
+        $this->post("/staff/tables/{$table}/order", $data)->assertSessionHasNoErrors();
+        $this->assertCount(2, $this->printer->sent, 'Bấm hai lần chỉ ra một phiếu.');
+
+        $line = ['product_id' => $product, 'quantity' => 1];
+        $this->postJson('/pos/b01/send', ['request_key' => (string) Str::uuid(), 'channel' => 'takeaway', 'lines' => [$line]])->assertCreated()->assertJsonPath('print_warning', null);
+        $this->assertCount(3, $this->printer->sent);
+
+        ShopSettings::save(['printer_auto_ticket' => '0']);
+        $this->post('/staff/takeaway', ['request_key' => (string) Str::uuid(), 'items' => [$line]])->assertRedirect();
+        $this->assertCount(3, $this->printer->sent);
+    }
+
+    public function test_guest_order_prints_its_ticket_only_when_staff_confirm_it(): void
+    {
+        $order = $this->order($this->staff('cashier'));
+        $this->turnOn(['printer_auto_ticket' => '1']);
+        $batch = (int) DB::table('order_batches')->where('order_id', $order)->value('id');
+        DB::table('order_batches')->where('id', $batch)->update(['status' => 'pending', 'source' => 'qr']);
+        $this->post("/staff/batches/{$batch}/print", ['request_key' => (string) Str::uuid()])->assertNotFound();
+        $this->assertSame([], $this->printer->sent);
+
+        $this->post("/staff/batches/{$batch}/confirm")->assertSessionHas('success');
+        $this->assertCount(1, $this->printer->sent);
+    }
+
+    public function test_printer_problem_keeps_the_dishes_and_the_ticket_can_be_printed_again(): void
+    {
+        $this->turnOn(['printer_auto_ticket' => '1']);
+        $this->printer->problem = 'Máy in hết giấy. Thay giấy rồi in lại.';
+        $this->order($this->staff('cashier'));
+        $this->assertStringContainsString('hết giấy', session('warning'));
+        $batch = (int) DB::table('order_batches')->where('status', 'confirmed')->value('id');
+        $line = ['product_id' => DB::table('products')->value('id'), 'quantity' => 1];
+        $answer = $this->postJson('/pos/b01/send', ['request_key' => (string) Str::uuid(), 'channel' => 'takeaway', 'lines' => [$line]])->assertCreated();
+        $this->assertStringContainsString('hết giấy', $answer->json('print_warning'));
+
+        $this->printer->problem = null;
+        $this->actingAs($this->staff('barista'));
+        $data = ['request_key' => (string) Str::uuid()];
+        $this->post("/staff/batches/{$batch}/print", $data)->assertSessionHas('success');
+        $this->post("/staff/batches/{$batch}/print", $data);
+        $this->assertCount(1, $this->printer->sent);
+    }
+
+    public function test_ticket_includes_notes_and_refuses_an_unknown_batch(): void
+    {
+        $this->turnOn();
+        $this->order($this->staff('cashier'));
+        DB::table('order_items')->update(['note' => 'Ít đá, mang ra cùng bánh', 'toppings_snapshot' => json_encode([['name' => 'Trân châu trắng', 'price' => 5000]])]);
+        $batch = (int) DB::table('order_batches')->value('id');
+        $withNote = imagesy(app(ReceiptPrinter::class)->ticket($batch)->draw());
+        DB::table('order_items')->update(['note' => null]);
+        $this->assertLessThan($withNote, imagesy(app(ReceiptPrinter::class)->ticket($batch)->draw()));
+        $this->expectException(PrinterException::class);
+        app(ReceiptPrinter::class)->ticket(999999);
+    }
+
+    public function test_invoice_screen_prints_on_paper_too(): void
+    {
+        $order = $this->order($this->staff('cashier'));
+        $this->pay($order, 70000)->assertRedirect();
+        DB::table('order_items')->update(['status' => 'served']);
+        DB::table('orders')->where('id', $order)->update(['status' => 'completed']);
+        $invoice = $this->postJson("/pos/b05/orders/{$order}/issue")->json('data.id');
+        $this->assertNotNull($invoice);
+        $this->turnOn();
+        $data = ['request_key' => (string) Str::uuid()];
+        $this->post(route('b05.print', $invoice), $data)->assertSessionHas('status', 'Đã gửi phiếu tới máy in.');
+        $this->post(route('b05.print', $invoice), $data);
+
+        $this->assertCount(1, $this->printer->sent);
+        $this->assertDatabaseHas('print_jobs', ['reference_type' => 'invoice', 'reference_id' => $invoice, 'status' => 'printed']);
+        $this->printer->problem = 'Nắp máy in đang mở. Đóng nắp rồi in lại.';
+        $this->post(route('b05.print', $invoice), ['request_key' => (string) Str::uuid()])->assertSessionHas('warning', $this->printer->problem);
     }
 
     /**

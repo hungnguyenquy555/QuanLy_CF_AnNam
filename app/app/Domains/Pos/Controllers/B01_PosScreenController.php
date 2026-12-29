@@ -5,6 +5,7 @@ namespace App\Domains\Pos\Controllers;
 use App\Domains\Pos\Services\B01_PosScreen\PosCatalogService;
 use App\Domains\Pos\Services\B01_PosScreen\PosDraftService;
 use App\Domains\Pos\Services\B01_PosScreen\PosSendService;
+use App\Domains\Pos\Services\B05_Invoice\ReceiptPrinter;
 use App\Domains\Shared\DomainController;
 use App\Support\CashDrawer;
 use Illuminate\Http\JsonResponse;
@@ -160,7 +161,7 @@ final class B01_PosScreenController extends DomainController
 
         $result = $this->sender->send($data, $data['request_key'], $branchId);
 
-        return response()->json(['message' => 'Đã gửi đơn đến quầy pha chế.'] + $result, ($result['_replayed'] ?? false) ? 200 : 201);
+        return response()->json(['message' => 'Đã gửi đơn đến quầy pha chế.', 'print_warning' => ReceiptPrinter::ticketProblem((int) $result['batch_id'])] + $result, ($result['_replayed'] ?? false) ? 200 : 201);
     }
 
     /**

@@ -7,13 +7,15 @@ use App\Support\OrderItems;
 use App\Support\OrderLedger;
 use App\Support\ReceiptData;
 use App\Support\ShopSettings;
+use App\Support\TicketData;
 use App\Support\VietQr;
+use Closure;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
- * B05.03: prints receipts on the shop's network printer and opens the cash drawer. Every attempt is a print_jobs row.
+ * B05.03: prints receipts and bar tickets on the shop's network printer and opens the cash drawer. Every attempt is a print_jobs row.
  */
 final class ReceiptPrinter
 {
@@ -46,13 +48,77 @@ final class ReceiptPrinter
                 && OrderLedger::summary($order)['outstanding'] === 0
                 && ! $this->alreadyDelivered($order);
             if ($openDrawer || $printReceipt) {
-                $this->run('pay-'.$paymentId, $printReceipt ? 'receipt' : 'drawer', (int) $order->id, $openDrawer, $printReceipt);
+                $this->run('pay-'.$paymentId, $printReceipt ? 'receipt' : 'drawer', 'order', (int) $order->id, $openDrawer, $printReceipt ? fn (): ReceiptImage => $this->receipt((int) $order->id) : null);
             }
         } catch (Throwable $error) {
             if (! $error instanceof PrinterException) {
                 report($error);
             }
-            $this->warn($error instanceof PrinterException ? $error->getMessage() : 'Phần in phiếu gặp lỗi.');
+            $this->warn('Đã ghi nhận tiền, nhưng chưa in được phiếu hoặc mở két. '.($error instanceof PrinterException ? $error->getMessage() : 'Phần in phiếu gặp lỗi.').' Có thể in lại ở trang chi tiết đơn.');
+        }
+    }
+
+    /**
+     * Call inside the transaction that sends dishes to the bar: the ticket prints once, after the commit.
+     */
+    public static function queueTicket(int $batchId): void
+    {
+        DB::afterCommit(static fn () => app(self::class)->afterSend($batchId));
+    }
+
+    /**
+     * The dishes are already on the bar screen here, so a printer problem only becomes a warning.
+     */
+    public function afterSend(int $batchId): void
+    {
+        try {
+            if (LanPrinter::enabled() && ShopSettings::get('printer_auto_ticket') === '1') {
+                $this->run('ticket-'.$batchId, 'ticket', 'order_batch', $batchId, false, fn (): ReceiptImage => $this->ticket($batchId));
+            }
+        } catch (Throwable $error) {
+            if (! $error instanceof PrinterException) {
+                report($error);
+            }
+            $this->warn(self::ticketWarning($error instanceof PrinterException ? $error->getMessage() : null));
+        }
+    }
+
+    /**
+     * What to tell the cashier when the ticket of a batch did not come out, for screens that answer with JSON.
+     */
+    public static function ticketProblem(int $batchId): ?string
+    {
+        $job = DB::table('print_jobs')->where('job_key', 'ticket-'.$batchId)->where('status', 'failed')->first(['last_error']);
+
+        return $job ? self::ticketWarning($job->last_error) : null;
+    }
+
+    private static function ticketWarning(?string $reason): string
+    {
+        return 'Món đã gửi đến pha chế, nhưng chưa in được phiếu. '.($reason ?? 'Phần in phiếu gặp lỗi.').' Có thể in lại ở trang chi tiết đơn.';
+    }
+
+    /**
+     * Print a bar ticket on request.
+     *
+     * @throws PrinterException
+     */
+    public function printTicket(int $batchId, string $requestKey): void
+    {
+        $this->run('ticket-'.$requestKey, 'ticket_reprint', 'order_batch', $batchId, false, fn (): ReceiptImage => $this->ticket($batchId));
+    }
+
+    /**
+     * Carry out a job created on the invoice screen; a job already handled is left alone.
+     *
+     * @throws PrinterException
+     */
+    public function printInvoiceJob(int $jobId, int $orderId): void
+    {
+        $claimed = DB::table('print_jobs')->where('id', $jobId)->where('status', 'queued')->where('attempts', 0)
+            ->update(['attempts' => 1, 'printer_name' => ShopSettings::get('printer_host'), 'paper_mm' => self::paperMm(), 'updated_at' => now()]);
+        if ($claimed === 1) {
+            $this->deliver($jobId, false, fn (): ReceiptImage => $this->receipt($orderId));
         }
     }
 
@@ -63,7 +129,7 @@ final class ReceiptPrinter
      */
     public function printOrder(int $orderId, string $requestKey): void
     {
-        $this->run('order-'.$requestKey, 'receipt_reprint', $orderId, false, true);
+        $this->run('order-'.$requestKey, 'receipt_reprint', 'order', $orderId, false, fn (): ReceiptImage => $this->receipt($orderId));
     }
 
     /**
@@ -159,23 +225,64 @@ final class ReceiptPrinter
     }
 
     /**
-     * Record the job, do it once, and keep the outcome. A repeated key (double click) prints nothing more.
+     * The bar ticket: large dish names, options and notes, no prices.
      */
-    private function run(string $jobKey, string $type, int $orderId, bool $openDrawer, bool $printReceipt): void
+    public function ticket(int $batchId): ReceiptImage
+    {
+        $data = TicketData::find($batchId);
+        if ($data === null) {
+            throw new PrinterException('Không tìm thấy lượt gọi cần in.');
+        }
+        ['batch' => $batch, 'items' => $items] = $data;
+        $image = (new ReceiptImage(self::paperMm()))
+            ->text('PHIẾU PHA CHẾ', bold: true, center: true, scale: 1.2)->rule()
+            ->text($batch->place, bold: true, scale: 1.5)
+            ->text('Lượt gọi #'.$batch->id.' · '.Carbon::parse($batch->created_at)->format('H:i d/m/Y'))->rule();
+        foreach ($items as $item) {
+            $image->text($item->quantity.' × '.$item->name_snapshot.($item->size_name_snapshot ? ' · '.$item->size_name_snapshot : ''), bold: true, scale: 1.25);
+            foreach (json_decode($item->toppings_snapshot ?? '[]', true) ?: [] as $topping) {
+                $image->text('+ '.$topping['name']);
+            }
+            $options = OrderItems::optionsLabel($item->options_snapshot ?? null);
+            if ($options) {
+                $image->text($options, bold: true);
+            }
+            if ($item->note) {
+                $image->text('Ghi chú: '.$item->note, bold: true);
+            }
+            $image->gap(10);
+        }
+
+        return $image->rule()->text('Tổng '.$items->sum('quantity').' món', center: true);
+    }
+
+    /**
+     * Record the job, do it once, and keep the outcome. A repeated key (double click) prints nothing more.
+     *
+     * @param  (Closure(): ReceiptImage)|null  $draw  null only opens the drawer
+     */
+    private function run(string $jobKey, string $type, string $referenceType, int $referenceId, bool $openDrawer, ?Closure $draw): void
     {
         $fresh = DB::table('print_jobs')->insertOrIgnore([
             'job_key' => $jobKey, 'printer_name' => ShopSettings::get('printer_host'), 'job_type' => $type,
-            'reference_type' => 'order', 'reference_id' => $orderId, 'paper_mm' => self::paperMm(),
-            'status' => 'queued', 'attempts' => 1, 'payload' => json_encode(['open_drawer' => $openDrawer, 'print' => $printReceipt]),
+            'reference_type' => $referenceType, 'reference_id' => $referenceId, 'paper_mm' => self::paperMm(),
+            'status' => 'queued', 'attempts' => 1, 'payload' => json_encode(['open_drawer' => $openDrawer, 'print' => $draw !== null]),
             'created_by' => auth('web')->id(), 'created_at' => now(), 'updated_at' => now(),
         ]);
-        if ($fresh === 0) {
-            return;
+        if ($fresh === 1) {
+            $this->deliver((int) DB::table('print_jobs')->where('job_key', $jobKey)->value('id'), $openDrawer, $draw);
         }
+    }
+
+    /**
+     * @param  (Closure(): ReceiptImage)|null  $draw
+     */
+    private function deliver(int $jobId, bool $openDrawer, ?Closure $draw): void
+    {
         $error = null;
         $document = null;
         try {
-            $document = $printReceipt ? $this->receipt($orderId)->toEscPos() : null;
+            $document = $draw ? $draw()->toEscPos() : null;
         } catch (Throwable $problem) {
             $error = $problem;
         }
@@ -187,7 +294,7 @@ final class ReceiptPrinter
         } catch (PrinterException $problem) {
             $error ??= $problem;
         }
-        DB::table('print_jobs')->where('job_key', $jobKey)->update([
+        DB::table('print_jobs')->where('id', $jobId)->update([
             'status' => $error === null ? 'printed' : 'failed',
             'last_error' => $error?->getMessage(), 'updated_at' => now(),
         ]);
@@ -207,8 +314,8 @@ final class ReceiptPrinter
 
     private function warn(string $message): void
     {
-        if (request()->hasSession()) {
-            session()->flash('warning', 'Đã ghi nhận tiền, nhưng chưa in được phiếu hoặc mở két. '.$message.' Có thể in lại ở trang chi tiết đơn.');
+        if (request()->hasSession() && ! request()->expectsJson()) {
+            session()->flash('warning', $message);
         }
     }
 }

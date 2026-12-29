@@ -35,7 +35,7 @@
                     <span class="batch-title">Lượt {{ $loop->iteration }} · {{ \Carbon\Carbon::parse($batch->created_at)->format('H:i') }}</span>
                     <small>{{ ['pos' => 'POS', 'qr' => 'QR tại bàn', 'web' => 'Website'][$batch->source] ?? $batch->source }}</small>
                     <span class="batch-status is-{{ $batch->status }}">{{ $batchStatusLabels[$batch->status] }}</span>
-                    @if($batch->status === 'confirmed')<a class="batch-print" href="{{ route('staff.print-ticket', $batch->id) }}" target="_blank" title="In phiếu pha chế"><i class="bi bi-printer"></i><span class="d-none d-sm-inline"> Phiếu pha chế</span></a>@endif
+                    @if($batch->status === 'confirmed')@include('staff.partials.ticket-print', ['batchId' => $batch->id, 'class' => 'btn btn-sm btn-outline-secondary', 'formClass' => 'ms-auto', 'slotText' => ' Phiếu pha chế'])@endif
                 </div>
                 @if($batch->rejection_reason)<p class="batch-note"><i class="bi bi-x-circle me-1"></i>{{ $batch->rejection_reason }}</p>@endif
                 <ul class="order-lines">
@@ -255,10 +255,11 @@
             @if($canCollect)
             <div class="bill-actions">
                 @php($hasPrinter = \App\Domains\Pos\Services\B05_Invoice\LanPrinter::enabled())
+                @php($printLabel = $isOpen && ! ($summary['outstanding'] === 0 && $summary['net_paid'] > 0) ? 'In phiếu tạm tính' : 'In hóa đơn')
                 @if($hasPrinter)
-                    <form method="post" action="{{ route('staff.orders.print', $order->id) }}">@csrf <input type="hidden" name="request_key" value="{{ \Illuminate\Support\Str::uuid() }}"><button class="btn btn-outline-primary w-100"><i class="bi bi-printer-fill me-1"></i> In phiếu ra máy in</button></form>
+                    <form method="post" action="{{ route('staff.orders.print', $order->id) }}">@csrf <input type="hidden" name="request_key" value="{{ \Illuminate\Support\Str::uuid() }}"><button class="btn btn-outline-primary w-100"><i class="bi bi-printer-fill me-1"></i> {{ $printLabel }}</button></form>
                 @endif
-                <a class="btn btn-outline-secondary" href="{{ route('staff.print-receipt', $order->id) }}" target="_blank"><i class="bi {{ $hasPrinter ? 'bi-eye' : 'bi-printer' }} me-1"></i> {{ $hasPrinter ? 'Xem phiếu trên màn hình' : ($isOpen ? 'In phiếu tạm tính' : 'In hóa đơn') }}</a>
+                <a class="btn btn-outline-secondary" href="{{ route('staff.print-receipt', $hasPrinter ? $order->id : ['id' => $order->id, 'auto' => 1]) }}" target="_blank"><i class="bi {{ $hasPrinter ? 'bi-eye' : 'bi-printer' }} me-1"></i> {{ $hasPrinter ? 'Xem phiếu trên màn hình' : $printLabel }}</a>
                 @if($table && $context['canReleaseWithoutPayment'])
                     <form method="post" action="/staff/tables/{{ $table->id }}/close-empty">@csrf <button class="btn btn-outline-secondary w-100"><i class="bi bi-door-open me-1"></i> Giải phóng bàn (không có tiền cần thu)</button></form>
                 @endif

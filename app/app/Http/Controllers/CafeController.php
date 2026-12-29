@@ -21,6 +21,7 @@ use App\Support\Stock;
 use App\Support\TableBoard;
 use App\Support\TableGroup;
 use App\Support\TableQrCard;
+use App\Support\TicketData;
 use App\Support\TwoFactorEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -350,6 +351,7 @@ class CafeController extends Controller
             $order = DB::table('orders')->find($orderId);
             DB::table('table_sessions')->where('id', $order->table_session_id)->update(['status' => 'active', 'updated_at' => now()]);
             $this->audit('batch.created_at_counter', 'order_batch', $batchId);
+            ReceiptPrinter::queueTicket($batchId);
         }, 3);
 
         DB::table('pos_drafts')->where('user_id', Auth::id())->where('request_key', $data['request_key'])->delete();
@@ -360,16 +362,10 @@ class CafeController extends Controller
     public function printTicket(int $id): View
     {
         $this->role(['owner', 'cashier', 'barista']);
-        $batch = DB::table('order_batches as b')->join('orders as o', 'o.id', '=', 'b.order_id')
-            ->leftJoin('table_sessions as s', 's.id', '=', 'o.table_session_id')
-            ->leftJoin('cafe_tables as t', 't.id', '=', 's.cafe_table_id')
-            ->where('b.id', $id)->where('b.status', 'confirmed')
-            ->select('b.*', 't.name as table_name', 'o.channel', 'o.pickup_number', 'o.source', 'o.pickup_at')->first();
-        abort_unless($batch, 404);
-        $batch->place = OrderLedger::label($batch, $batch->table_name).KitchenController::onlineNote($batch);
-        $items = DB::table('order_items')->where('order_batch_id', $id)->where('status', '!=', 'cancelled')->get();
+        $ticket = TicketData::find($id);
+        abort_unless($ticket, 404);
 
-        return view('staff.print-ticket', compact('batch', 'items') + ['paperMm' => ReceiptPrinter::paperMm()]);
+        return view('staff.print-ticket', $ticket + ['paperMm' => ReceiptPrinter::paperMm()]);
     }
 
     public function printReceipt(int $id): View
@@ -434,6 +430,7 @@ class CafeController extends Controller
                 DB::table('table_sessions')->where('id', $order->table_session_id)->update(['status' => 'active', 'updated_at' => now()]);
             }
             $this->audit('batch.confirmed', 'order_batch', $id);
+            ReceiptPrinter::queueTicket($id);
 
             return $isOnline;
         }, 3);

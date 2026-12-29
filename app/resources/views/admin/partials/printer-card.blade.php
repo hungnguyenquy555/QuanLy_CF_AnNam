@@ -1,6 +1,6 @@
 <div class="card mt-4" id="printer">
     <div class="card-header d-flex justify-content-between align-items-center gap-2">
-        <h2 class="h6 mb-0"><i class="bi bi-printer me-2"></i>Máy in hóa đơn</h2>
+        <h2 class="h6 mb-0"><i class="bi bi-printer me-2"></i>Máy in hóa đơn &amp; phiếu pha chế</h2>
         @if($printerReady)
             <span class="badge bg-success-subtle text-success-emphasis"><i class="bi bi-check-circle me-1"></i>Đang bật</span>
         @else
@@ -37,6 +37,7 @@
                     </div>
                     @foreach([
                         'printer_enabled' => 'Bật máy in này',
+                        'printer_auto_ticket' => 'Tự in phiếu pha chế khi gửi món',
                         'printer_auto_receipt' => 'Tự in hóa đơn khi khách trả đủ tiền',
                         'printer_open_drawer' => 'Tự mở két khi thu tiền mặt (két cắm vào máy in)',
                     ] as $name => $label)

@@ -35,4 +35,5 @@
         </div>
     @endif
     <div class="line"></div><p class="center">{{ $shop['receipt_footer'] }}</p>
-</main></body></html>
+</main>@if(request()->boolean('auto'))<script>addEventListener('load', () => window.print());</script>@endif
+</body></html>

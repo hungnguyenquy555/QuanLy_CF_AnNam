@@ -4,7 +4,10 @@ namespace App\Domains\Pos\Controllers;
 
 use App\Domains\Pos\Services\B05_Invoice\EinvoiceService;
 use App\Domains\Pos\Services\B05_Invoice\InvoiceService;
+use App\Domains\Pos\Services\B05_Invoice\LanPrinter;
+use App\Domains\Pos\Services\B05_Invoice\PrinterException;
 use App\Domains\Pos\Services\B05_Invoice\PrintJobService;
+use App\Domains\Pos\Services\B05_Invoice\ReceiptPrinter;
 use App\Domains\Pos\Services\B05_Invoice\ReceiptTemplateService;
 use App\Domains\Shared\DomainController;
 use App\Domains\Shared\RbacService;
@@ -125,6 +128,17 @@ final class B05_InvoiceController extends DomainController
             $invoice, $data['request_key'], $data['printer_name'] ?? null, isset($data['paper_mm']) ? (int) $data['paper_mm'] : null
         ) + ['resource_type' => 'print_job', 'status_code' => 201]);
         $result['resource_id'] = $result['job_id'];
+        if (LanPrinter::enabled()) {
+            try {
+                app(ReceiptPrinter::class)->printInvoiceJob((int) $result['job_id'], (int) $invoice->order_id);
+            } catch (PrinterException $error) {
+                abort_if($request->expectsJson(), 502, $error->getMessage());
+
+                return redirect()->route('b05.show', $id)->with('warning', $error->getMessage());
+            }
+
+            return $this->respond($request, $result, 'Đã gửi phiếu tới máy in.', 201, route('b05.show', $id));
+        }
 
         return $this->respond($request, $result, $result['is_reprint'] ? 'Đã tạo lệnh in lại (bản '.$result['copy_no'].').' : 'Đã tạo lệnh in.', 201, route('b05.show', $id));
     }

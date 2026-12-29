@@ -36,7 +36,7 @@ class SettingsController extends Controller
             ],
             'printerReady' => LanPrinter::enabled(),
             'printerCanDraw' => ReceiptImage::supported(),
-            'lastPrint' => DB::table('print_jobs')->where('reference_type', 'order')->orderByDesc('id')->first(['status', 'last_error', 'updated_at']),
+            'lastPrint' => DB::table('print_jobs')->whereIn('status', ['printed', 'failed'])->orderByDesc('id')->first(['status', 'last_error', 'updated_at']),
             'mailbox' => [
                 'ready' => ShopMailbox::configured(),
                 'address' => ShopMailbox::savedAddress(),

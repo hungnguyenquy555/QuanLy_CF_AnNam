@@ -30,6 +30,7 @@ class PrinterController extends Controller
             'printer_port' => 'required|integer|min:1|max:65535',
             'printer_paper_mm' => 'required|in:58,80',
             'printer_auto_receipt' => 'required|in:0,1',
+            'printer_auto_ticket' => 'required|in:0,1',
             'printer_open_drawer' => 'required|in:0,1',
         ], ['printer_host.required_if' => 'Nhập địa chỉ IP của máy in trước khi bật.']);
         $changes = ShopSettings::save($data);
@@ -73,5 +74,24 @@ class PrinterController extends Controller
         $this->audit('printer.receipt_printed', 'order', $id);
 
         return back()->with('success', 'Đã gửi phiếu tới máy in.');
+    }
+
+    /**
+     * Print the bar ticket of one batch again.
+     */
+    public function printTicket(Request $request, ReceiptPrinter $printer, int $id): RedirectResponse
+    {
+        $this->role(['owner', 'cashier', 'barista']);
+        $data = $request->validate(['request_key' => 'required|uuid']);
+        abort_unless(DB::table('order_batches')->where('id', $id)->where('status', 'confirmed')->exists(), 404);
+        abort_unless(LanPrinter::enabled(), 409, 'Máy in chưa được bật trong Cấu hình quán.');
+        try {
+            $printer->printTicket($id, $data['request_key']);
+        } catch (PrinterException $error) {
+            return back()->with('warning', $error->getMessage());
+        }
+        $this->audit('printer.ticket_printed', 'order_batch', $id);
+
+        return back()->with('success', 'Đã gửi phiếu pha chế tới máy in.');
     }
 }

@@ -203,6 +203,7 @@ class OrderController extends Controller
             OrderItems::insert($batchId, $data['items'], false);
             Stock::reserveForBatch($batchId);
             $this->audit('order.takeaway_created', 'order', $orderId, ['pickup_number' => $pickupNumber]);
+            ReceiptPrinter::queueTicket($batchId);
 
             return $orderId;
         }, 3);

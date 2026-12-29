@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Domains\Pos\Services\B05_Invoice\ReceiptPrinter;
 use App\Support\OrderItems;
 use App\Support\OrderLedger;
 use App\Support\Stock;
@@ -80,6 +81,7 @@ class DeliveryController extends Controller
                 'status' => 'waiting', 'created_at' => now(), 'updated_at' => now(),
             ]);
             $this->audit('delivery.created', 'delivery', $id);
+            ReceiptPrinter::queueTicket($batch);
         }, 3);
 
         return redirect()->route('staff.deliveries')->with('success', 'Đã tạo đơn giao và chuyển món tới pha chế.');

@@ -2,6 +2,7 @@
 
 namespace App\Domains\Pos\Services\B01_PosScreen;
 
+use App\Domains\Pos\Services\B05_Invoice\ReceiptPrinter;
 use App\Domains\Shared\AuditService;
 use App\Domains\Shared\DocumentSequenceService;
 use App\Domains\Shared\IdempotencyService;
@@ -19,9 +20,7 @@ use Illuminate\Support\Str;
  */
 final class PosSendService
 {
-    public function __construct(private readonly PosDraftService $drafts)
-    {
-    }
+    public function __construct(private readonly PosDraftService $drafts) {}
 
     /**
      * @param  array{channel: string, table_id?: int|null, delivery?: array<string, mixed>|null, lines: array<int, array<string, mixed>>, cart_key?: string|null}  $data
@@ -84,6 +83,7 @@ final class PosSendService
                 ]);
             }
             InventoryService::reserveForBatch($batchId);
+            ReceiptPrinter::queueTicket($batchId);
 
             if ($channel === 'delivery') {
                 DB::table('deliveries')->insert([

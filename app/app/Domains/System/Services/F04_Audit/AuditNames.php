@@ -110,6 +110,7 @@ final class AuditNames
         'printer.receipt_printed' => 'In lại phiếu ra máy in',
         'printer.settings_updated' => 'Sửa cài đặt máy in',
         'printer.tested' => 'In thử máy in',
+        'printer.ticket_printed' => 'In lại phiếu pha chế',
         'pos.order_sent' => 'Gửi đơn từ màn bán hàng',
         'product_options.assigned' => 'Gán tùy chọn cho món',
         'recipe.cost_recalculated' => 'Tính lại giá vốn món',

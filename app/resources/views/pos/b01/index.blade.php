@@ -351,6 +351,7 @@
             // Mất mạng rồi bấm lại: cùng request_key nên máy chủ chỉ tạo tối đa một đơn.
             const result = await api(routes.send, 'POST', body);
             showOk('Đã gửi đơn ' + (result.order_code || '#' + result.order_id) + ' đến quầy pha chế. Tổng tạm tính ' + money(result.payable) + '.');
+            if (result.print_warning) { showError(result.print_warning); }
             const after = $('pos-after'); after.classList.remove('d-none'); after.innerHTML = '';
             const link = document.createElement('a'); link.className = 'btn btn-sm btn-outline-primary'; link.href = routes.order(result.order_id); link.textContent = 'Xem đơn & thanh toán';
             after.append(link);

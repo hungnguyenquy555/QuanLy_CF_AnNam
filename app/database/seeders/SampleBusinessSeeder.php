@@ -195,7 +195,7 @@ class SampleBusinessSeeder extends Seeder
             $number = str_pad((string) ($index + 1), 2, '0', STR_PAD_LEFT);
             $customerId = $this->ensure('customers', ['code' => 'KH-MAU-'.$number], [
                 'name' => $name, 'phone' => '0900 000 2'.$number, 'email' => 'khachmau'.$number.'@example.com', 'notes' => $note,
-                'tags' => $tier === 'gold' ? 'VIP' : null, 'birthday' => $this->today->subYears(22 + $index * 3)->addDays($index * 17)->toDateString(),
+                'tags' => $tier === 'gold' ? json_encode(['vip']) : null, 'birthday' => $this->today->subYears(22 + $index * 3)->addDays($index * 17)->toDateString(),
                 'terms_accepted_at' => now(), 'marketing_email' => $index % 2 === 0,
             ]);
             if (! DB::table('customer_loyalty')->where('customer_id', $customerId)->exists()) {

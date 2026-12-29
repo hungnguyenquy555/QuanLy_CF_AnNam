@@ -1,0 +1,240 @@
+<?php
+
+namespace Tests\Feature\B05;
+
+use App\Domains\Pos\Services\B05_Invoice\LanPrinter;
+use App\Domains\Pos\Services\B05_Invoice\PrinterException;
+use App\Domains\Pos\Services\B05_Invoice\ReceiptImage;
+use App\Domains\Pos\Services\B05_Invoice\ReceiptPrinter;
+use App\Models\User;
+use App\Support\ShopNetwork;
+use App\Support\ShopSettings;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+class LanPrinterTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private LanPrinter $printer;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        if (! ReceiptImage::supported()) {
+            $this->markTestSkipped('PHP chưa bật extension gd.');
+        }
+        $this->printer = new class extends LanPrinter
+        {
+            /** @var list<array{drawer: bool, document: string|null}> */
+            public array $sent = [];
+
+            public ?string $problem = null;
+
+            public function send(bool $openDrawer, ?string $document): void
+            {
+                if ($this->problem !== null) {
+                    throw new PrinterException($this->problem);
+                }
+                $this->sent[] = ['drawer' => $openDrawer, 'document' => $document];
+            }
+        };
+        $this->app->instance(LanPrinter::class, $this->printer);
+    }
+
+    private function staff(string $role): User
+    {
+        return User::factory()->create(['role' => $role, 'active' => true, 'two_factor_confirmed_at' => $role === 'owner' ? now() : null]);
+    }
+
+    /**
+     * @param  array<string, string>  $extra
+     */
+    private function turnOn(array $extra = []): void
+    {
+        ShopSettings::save($extra + ['printer_enabled' => '1', 'printer_host' => '192.168.1.50']);
+    }
+
+    /**
+     * An open takeaway order of 70.000 ₫ with a cash shift open.
+     */
+    private function order(User $cashier): int
+    {
+        $product = DB::table('products')->insertGetId(['name' => 'Cà phê kem muối', 'category' => 'Cà phê', 'price' => 35000, 'available' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $this->actingAs($cashier)->post('/staff/shift/open', ['opening_cash' => 500000])->assertRedirect();
+        $this->post('/staff/takeaway', ['request_key' => (string) Str::uuid(), 'items' => [['product_id' => $product, 'quantity' => 2]]])->assertRedirect();
+
+        return (int) DB::table('orders')->value('id');
+    }
+
+    private function pay(int $order, int $amount, string $method = 'cash', ?string $key = null)
+    {
+        return $this->post("/staff/orders/{$order}/pay", ['method' => $method, 'amount' => $amount, 'request_key' => $key ?? (string) Str::uuid(), 'transfer_verified' => '1']);
+    }
+
+    public function test_full_cash_payment_prints_once_and_opens_the_drawer(): void
+    {
+        $this->turnOn();
+        $order = $this->order($this->staff('cashier'));
+        $key = (string) Str::uuid();
+
+        $this->pay($order, 70000, key: $key)->assertRedirect()->assertSessionMissing('warning');
+        $this->pay($order, 70000, key: $key)->assertRedirect();
+
+        $this->assertCount(1, $this->printer->sent);
+        $this->assertTrue($this->printer->sent[0]['drawer']);
+        $this->assertStringStartsWith("\x1B@\x1Dv0\x00".pack('v', 72), $this->printer->sent[0]['document']);
+        $this->assertStringEndsWith("\x1DVB\x00", $this->printer->sent[0]['document']);
+        $this->assertDatabaseHas('print_jobs', ['reference_type' => 'order', 'reference_id' => $order, 'status' => 'printed', 'job_type' => 'receipt']);
+    }
+
+    public function test_part_payment_only_opens_the_drawer_and_transfer_only_prints(): void
+    {
+        $this->turnOn();
+        $order = $this->order($this->staff('cashier'));
+
+        $this->pay($order, 20000)->assertRedirect();
+        $this->pay($order, 50000, 'transfer')->assertRedirect();
+
+        $this->assertSame([true, false], array_column($this->printer->sent, 'drawer'));
+        $this->assertNull($this->printer->sent[0]['document']);
+        $this->assertNotNull($this->printer->sent[1]['document']);
+    }
+
+    public function test_payment_through_the_shared_service_prints_too(): void
+    {
+        $this->turnOn();
+        $cashier = $this->staff('cashier');
+        $order = $this->order($cashier);
+
+        $this->actingAs($cashier)->postJson("/pos/b04/orders/{$order}/collect", ['method' => 'cash', 'amount' => 70000, 'request_key' => (string) Str::uuid()])->assertCreated();
+
+        $this->assertCount(1, $this->printer->sent);
+        $this->assertNotNull($this->printer->sent[0]['document']);
+    }
+
+    public function test_printer_problem_keeps_the_payment_and_warns_then_the_receipt_can_be_printed_again(): void
+    {
+        $this->turnOn();
+        $order = $this->order($this->staff('cashier'));
+        $this->printer->problem = 'Máy in hết giấy. Thay giấy rồi in lại.';
+
+        $this->pay($order, 70000)->assertRedirect()->assertSessionHas('success')
+            ->assertSessionHas('warning', fn (string $text) => str_contains($text, 'hết giấy'));
+        $this->assertDatabaseHas('payments', ['order_id' => $order, 'amount' => 70000, 'status' => 'succeeded']);
+        $this->assertDatabaseHas('print_jobs', ['reference_id' => $order, 'status' => 'failed', 'last_error' => $this->printer->problem]);
+
+        $this->printer->problem = null;
+        $key = (string) Str::uuid();
+        $this->post("/staff/orders/{$order}/print", ['request_key' => $key])->assertSessionHas('success');
+        $this->post("/staff/orders/{$order}/print", ['request_key' => $key]);
+        $this->assertCount(1, $this->printer->sent);
+        $this->assertFalse($this->printer->sent[0]['drawer'], 'In lại không được mở két.');
+    }
+
+    public function test_rejected_payment_and_disabled_printer_print_nothing(): void
+    {
+        $order = $this->order($this->staff('cashier'));
+        $this->turnOn();
+        $this->pay($order, 90000)->assertSessionHasErrors();
+        ShopSettings::save(['printer_enabled' => '0']);
+        $this->pay($order, 70000)->assertRedirect()->assertSessionMissing('warning');
+
+        $this->assertSame([], $this->printer->sent);
+        $this->assertSame(0, DB::table('print_jobs')->count());
+    }
+
+    public function test_only_the_owner_sets_up_the_printer_and_only_with_a_shop_network_address(): void
+    {
+        $data = ['printer_enabled' => '1', 'printer_host' => '192.168.110.50', 'printer_port' => 9100, 'printer_paper_mm' => '58', 'printer_auto_receipt' => '1', 'printer_open_drawer' => '0'];
+        $this->actingAs($this->staff('cashier'))->post('/admin/settings/printer', $data)->assertForbidden();
+        $this->post('/admin/settings/printer/test')->assertForbidden();
+
+        $this->actingAs($this->staff('owner'));
+        foreach (['8.8.8.8', '127.0.0.1', 'example.com', ''] as $host) {
+            $this->post('/admin/settings/printer', ['printer_host' => $host] + $data)->assertSessionHasErrors('printer_host');
+        }
+        $this->post('/admin/settings/printer', $data)->assertSessionHasNoErrors();
+        $this->assertSame(58, ReceiptPrinter::paperMm());
+        $this->get('/admin/settings')->assertOk()->assertSee('Máy in hóa đơn')->assertSee('192.168.110.50');
+
+        $this->post('/admin/settings/printer/test', ['open_drawer' => '1'])->assertSessionHas('success');
+        $this->assertTrue($this->printer->sent[0]['drawer']);
+        $this->assertStringStartsWith("\x1B@\x1Dv0\x00".pack('v', 48), $this->printer->sent[0]['document']);
+    }
+
+    public function test_order_page_offers_the_printer_and_browser_pages_follow_the_paper_width(): void
+    {
+        $order = $this->order($this->staff('cashier'));
+        $this->get("/staff/orders/{$order}")->assertOk()->assertDontSee('ra máy in');
+        $this->turnOn(['printer_paper_mm' => '58']);
+        $this->get("/staff/orders/{$order}")->assertOk()->assertSee('In phiếu ra máy in');
+        $this->get("/staff/orders/{$order}/print")->assertOk()->assertSee('size:58mm auto', false)->assertSee('Cà phê kem muối');
+        $this->get('/staff/orders/999999/print')->assertNotFound();
+    }
+
+    /**
+     * Talks to a stand-in printer in another process over the real network address of this machine.
+     */
+    public function test_real_connection_delivers_every_byte_and_reports_paper_and_network_problems(): void
+    {
+        $host = ShopNetwork::detectedIp();
+        if ($host === null) {
+            $this->markTestSkipped('Máy không có địa chỉ mạng nội bộ.');
+        }
+        $document = str_repeat(random_bytes(1000), 150);
+        foreach (['ready' => null, 'silent' => null, 'paper' => 'hết giấy', 'cover' => 'Nắp máy in'] as $mode => $problem) {
+            [$process, $pipes, $port] = $this->standIn($host, $mode);
+            ShopSettings::save(['printer_host' => $host, 'printer_port' => (string) $port]);
+            $message = null;
+            try {
+                (new LanPrinter)->send(true, $document);
+            } catch (PrinterException $error) {
+                $message = $error->getMessage();
+            }
+            $received = base64_decode((string) stream_get_contents($pipes[1]));
+            proc_close($process);
+
+            $this->assertStringStartsWith("\x1Bp\x00", $received, "Két phải mở trước ({$mode}).");
+            if ($problem === null) {
+                $this->assertNull($message, $mode);
+                $this->assertTrue(str_ends_with($received, $document), "Mất dữ liệu ({$mode}).");
+            } else {
+                $this->assertStringContainsString($problem, (string) $message);
+                $this->assertLessThan(20, strlen($received));
+            }
+        }
+
+        $this->expectExceptionMessage('Không kết nối được máy in');
+        (new LanPrinter)->send(false, $document);
+    }
+
+    /**
+     * @return array{0: resource, 1: array<int, resource>, 2: int}
+     */
+    private function standIn(string $host, string $mode): array
+    {
+        $code = <<<'PHP'
+            [, $host, $mode] = $argv;
+            $server = stream_socket_server("tcp://$host:0");
+            fwrite(STDERR, substr(strrchr(stream_socket_get_name($server, false), ':'), 1)."\n");
+            $client = stream_socket_accept($server, 10);
+            $all = '';
+            while (($part = fread($client, 65536)) !== '' && $part !== false) {
+                $all .= $part;
+                if ($mode !== 'silent' && strlen($all) < 20) {
+                    if (str_ends_with($part, "\x10\x04\x02")) { fwrite($client, $mode === 'cover' ? "\x16" : "\x12"); }
+                    if (str_ends_with($part, "\x10\x04\x04")) { fwrite($client, $mode === 'paper' ? "\x72" : "\x12"); }
+                }
+            }
+            echo base64_encode($all);
+            PHP;
+        $process = proc_open([PHP_BINARY, '-r', $code, '--', $host, $mode], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $port = (int) fgets($pipes[2]);
+        $this->assertGreaterThan(0, $port);
+
+        return [$process, $pipes, $port];
+    }
+}

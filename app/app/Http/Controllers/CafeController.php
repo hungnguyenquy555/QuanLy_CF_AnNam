@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Domains\Management\Services\D02_Product\ProductCatalogService;
+use App\Domains\Pos\Services\B05_Invoice\ReceiptPrinter;
 use App\Domains\Shared\InventoryService;
 use App\Domains\System\Services\F01_Auth\LoginAttemptService;
 use App\Models\User;
@@ -11,7 +12,7 @@ use App\Support\DashboardStats;
 use App\Support\OrderItems;
 use App\Support\OrderLedger;
 use App\Support\ProductImage;
-use App\Support\ReceiptSnapshot;
+use App\Support\ReceiptData;
 use App\Support\ShopMailbox;
 use App\Support\StaffEmailVerification;
 use App\Support\StaffMenu;
@@ -56,6 +57,7 @@ class CafeController extends Controller
 
     public function login(Request $request, LoginAttemptService $attempts): RedirectResponse
     {
+        $this->lowercaseEmail($request);
         $data = $request->validate(['email' => 'required|email', 'password' => 'required|string']);
         $passwordIsRight = Auth::validate($data);
         $user = Auth::getLastAttempted();
@@ -367,42 +369,16 @@ class CafeController extends Controller
         $batch->place = OrderLedger::label($batch, $batch->table_name).KitchenController::onlineNote($batch);
         $items = DB::table('order_items')->where('order_batch_id', $id)->where('status', '!=', 'cancelled')->get();
 
-        return view('staff.print-ticket', compact('batch', 'items'));
+        return view('staff.print-ticket', compact('batch', 'items') + ['paperMm' => ReceiptPrinter::paperMm()]);
     }
 
     public function printReceipt(int $id): View
     {
         $this->role(['owner', 'cashier']);
-        ReceiptSnapshot::capture($id);
-        $snapshot = DB::table('receipt_snapshots')->where('order_id', $id)->first();
-        if ($snapshot) {
-            $data = json_decode($snapshot->payload, true, 512, JSON_THROW_ON_ERROR);
-            $order = (object) $data['order'];
-            $order->place = $data['place'];
-            $items = collect($data['items'])->map(fn ($item) => (object) $item);
-            $payments = collect($data['payments'])->map(fn ($payment) => (object) $payment);
-            $refunds = collect($data['refunds'])->map(fn ($refund) => (object) $refund);
+        $receipt = ReceiptData::find($id);
+        abort_unless($receipt !== null, 404);
 
-            return view('staff.print-receipt', [
-                'order' => $order, 'items' => $items, 'payments' => $payments, 'refunds' => $refunds,
-                'summary' => $data['summary'], 'receiptShop' => $data['shop'],
-                'issuedAt' => $data['issued_at'], 'receiptNumber' => 'POS-'.str_pad((string) $snapshot->id, 8, '0', STR_PAD_LEFT),
-            ]);
-        }
-        $order = DB::table('orders as o')->leftJoin('table_sessions as s', 's.id', '=', 'o.table_session_id')
-            ->leftJoin('cafe_tables as t', 't.id', '=', 's.cafe_table_id')
-            ->where('o.id', $id)->select('o.*', 't.name as table_name')->first();
-        abort_unless($order, 404);
-        $partyName = $order->status === 'open' && $order->table_session_id ? (TableGroup::labels([$order->table_session_id])[$order->table_session_id] ?? null) : null;
-        $order->place = OrderLedger::label($order, $partyName ?? $order->table_name);
-        $items = DB::table('order_items as i')->join('order_batches as b', 'b.id', '=', 'i.order_batch_id')
-            ->where('b.order_id', $id)->where('b.status', 'confirmed')->where('i.status', '!=', 'cancelled')
-            ->select('i.*')->get();
-        $payments = DB::table('payments')->where('order_id', $id)->where('status', 'succeeded')->get();
-        $refunds = DB::table('refunds')->where('order_id', $id)->get();
-        $summary = OrderLedger::summary($order);
-
-        return view('staff.print-receipt', compact('order', 'items', 'payments', 'refunds', 'summary'));
+        return view('staff.print-receipt', $receipt + ['paperMm' => ReceiptPrinter::paperMm()]);
     }
 
     public function closeEmptyTable(int $id): RedirectResponse
@@ -924,6 +900,7 @@ class CafeController extends Controller
     public function addUser(Request $request): RedirectResponse
     {
         $this->role(['owner']);
+        $this->lowercaseEmail($request);
         $data = $request->validate(['name' => 'required|string|max:120', 'email' => 'required|email|unique:users,email', 'password' => 'required|string|min:12', 'role' => ['required', Rule::in(array_keys(StaffRoles::assignable()))]]);
         $user = User::create($data);
         $user->role = $data['role'];

@@ -6,9 +6,12 @@ namespace App\Models;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 #[Fillable(['name', 'email', 'password'])]
 #[Hidden(['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes'])]
@@ -25,6 +28,29 @@ class User extends Authenticatable
     protected $attributes = [
         'active' => true,
     ];
+
+    /**
+     * Kept in lower case, the way sign-in and "forgotten password" look an account up.
+     *
+     * @return Attribute<string, string|null>
+     */
+    protected function email(): Attribute
+    {
+        return Attribute::set(fn (?string $email): ?string => $email === null ? null : Str::lower(trim($email)));
+    }
+
+    /**
+     * Address of the signed-in person's own photo, or null without one. It changes with every new photo, so browsers
+     * may keep the picture.
+     */
+    public function ownAvatarUrl(): ?string
+    {
+        if (! $this->avatar_path || ! Storage::disk('local')->exists($this->avatar_path)) {
+            return null;
+        }
+
+        return route('f01.profile.avatar', ['v' => substr(md5($this->avatar_path), 0, 12)]);
+    }
 
     /**
      * Get the attributes that should be cast.

@@ -62,5 +62,10 @@ class SampleBusinessSeederTest extends TestCase
         foreach (['/crm/e01', '/crm/e03', '/crm/e04', '/mgmt/d04', '/mgmt/d06', '/mgmt/d10', '/mgmt/d11', '/ops/c05', '/ops/c06', '/ops/c07', '/ops/c08'] as $page) {
             $this->actingAs($owner)->get($page)->assertOk();
         }
+
+        // The column holds a JSON list: MySQL refuses anything else, SQLite keeps it but the profile then shows no tag.
+        $tags = DB::table('customers')->whereNotNull('tags')->pluck('tags');
+        $this->assertNotEmpty($tags);
+        $this->assertSame([['vip']], $tags->map(fn (string $list): mixed => json_decode($list, true))->unique()->values()->all());
     }
 }

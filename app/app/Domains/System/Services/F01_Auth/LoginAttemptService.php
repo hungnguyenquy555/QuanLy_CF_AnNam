@@ -58,6 +58,30 @@ class LoginAttemptService
     }
 
     /**
+     * The shop opens a customer's account, or takes back wrong passwords that have not locked it yet (E01). False when there
+     * was nothing to take back, so a second press writes no second entry.
+     */
+    public function unlockCustomer(int $customerId): bool
+    {
+        if (! $this->customersHaveLock()) {
+            return false;
+        }
+
+        return DB::transaction(function () use ($customerId): bool {
+            $customer = DB::table('customers')->where('id', $customerId)->lockForUpdate()->first();
+            if ($this->lockedUntil($customer) === null && (int) $customer->failed_login_count === 0) {
+                return false;
+            }
+            $this->clearCustomer($customerId);
+            AuditService::record('auth.customer_unlocked', 'customer', $customerId, [],
+                ['failed_login_count' => (int) $customer->failed_login_count, 'locked_until' => $customer->locked_until],
+                ['failed_login_count' => 0, 'locked_until' => null]);
+
+            return true;
+        }, 3);
+    }
+
+    /**
      * False until the migration add_login_lock_to_customers has run: customers then sign in as before, without a lock.
      */
     private function customersHaveLock(): bool

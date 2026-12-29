@@ -28,6 +28,7 @@ Route::middleware(['web', 'auth:web', EnsureOwnerTwoFactor::class])->prefix('crm
     Route::post('/customers/{id}/tags', [E01_CrmController::class, 'tags'])->whereNumber('id')->name('customers.tags');
     Route::post('/customers/{id}/notes', [E01_CrmController::class, 'addNote'])->whereNumber('id')->name('customers.notes');
     Route::post('/customers/{id}/consent', [E01_CrmController::class, 'consent'])->whereNumber('id')->name('customers.consent');
+    Route::post('/customers/{id}/unlock-login', [E01_CrmController::class, 'unlockLogin'])->whereNumber('id')->name('customers.unlock-login');
 
     // Nhóm khách hàng tĩnh / VIP / điều kiện động (E01.14, E01.17)
     Route::get('/groups', [E01_CrmController::class, 'groups'])->name('groups.index');

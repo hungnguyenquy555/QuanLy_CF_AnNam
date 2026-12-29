@@ -161,6 +161,7 @@ class F01_AuthController extends DomainController
     public function updateProfile(Request $request): RedirectResponse|JsonResponse
     {
         $user = $this->authenticatedStaff();
+        $this->lowercaseEmail($request);
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
@@ -203,7 +204,7 @@ class F01_AuthController extends DomainController
             'Tài khoản chưa có ảnh đại diện.'
         );
 
-        return Storage::disk('local')->response((string) $user->avatar_path);
+        return Storage::disk('local')->response((string) $user->avatar_path, null, ['Cache-Control' => 'private, max-age=86400']);
     }
 
     /**

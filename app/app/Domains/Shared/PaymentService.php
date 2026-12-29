@@ -2,6 +2,7 @@
 
 namespace App\Domains\Shared;
 
+use App\Domains\Pos\Services\B05_Invoice\ReceiptPrinter;
 use App\Support\CashDrawer;
 use App\Support\Finance;
 use App\Support\Loyalty;
@@ -123,6 +124,7 @@ final class PaymentService
             ], actorId: $actorId);
 
             $completed = OrderLedger::tryComplete($orderId);
+            ReceiptPrinter::queueAfterPayment($paymentId);
             $freshOrder = DB::table('orders')->find($orderId);
             $outstanding = OrderLedger::summary($freshOrder)['outstanding'];
 

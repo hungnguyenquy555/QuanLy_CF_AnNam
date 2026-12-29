@@ -4,8 +4,10 @@ namespace Tests\Feature\F01;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class AccountPagesTest extends TestCase
@@ -55,6 +57,23 @@ class AccountPagesTest extends TestCase
         });
         $this->get(route('f01.login-history', ['ip' => '10.9.9.9']))->assertViewHas('logs', fn ($logs): bool => $logs->isEmpty());
         $this->get(route('f01.login-history', ['user_id' => $coworker->id]))->assertForbidden();
+    }
+
+    public function test_your_photo_shows_in_the_top_bar_of_every_page(): void
+    {
+        Storage::fake('local');
+        $cashier = User::factory()->create(['role' => 'cashier', 'name' => 'Lan']);
+        $this->actingAs($cashier)->get('/staff')->assertOk()->assertDontSee('profile/avatar');
+
+        $pixel = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+        $this->post(route('f01.profile.update'), ['name' => 'Lan', 'email' => $cashier->email, 'avatar' => UploadedFile::fake()->createWithContent('lan.png', $pixel)])->assertSessionHasNoErrors();
+        $url = $cashier->refresh()->ownAvatarUrl();
+        $this->assertNotNull($url);
+        $this->get('/staff')->assertOk()->assertSee($url, false);
+        $this->get($url)->assertOk()->assertHeader('Content-Type', 'image/png');
+
+        Storage::disk('local')->delete($cashier->avatar_path);
+        $this->get('/staff')->assertOk()->assertDontSee('profile/avatar');
     }
 
     public function test_changing_your_own_email_needs_the_password_and_a_new_verification(): void

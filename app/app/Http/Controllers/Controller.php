@@ -7,6 +7,7 @@ use App\Support\StaffRoles;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 abstract class Controller
 {
@@ -24,6 +25,18 @@ abstract class Controller
     protected function role(array $allowed): void
     {
         abort_unless(Auth::check() && in_array(Auth::user()->role, $allowed, true), 403);
+    }
+
+    /**
+     * Put the typed email in lower case, the way accounts are stored, before it is checked or looked up: SQLite tells
+     * "An@" from "an@", MySQL does not.
+     */
+    protected function lowercaseEmail(Request $request): void
+    {
+        $email = $request->input('email');
+        if (is_string($email)) {
+            $request->merge(['email' => Str::lower(trim($email))]);
+        }
     }
 
     /**

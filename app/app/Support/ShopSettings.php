@@ -43,6 +43,13 @@ class ShopSettings
         'notification_roles' => '',
         'debt_due_warning_days' => '3',
         'asset_maintenance_warning_days' => '7',
+        // Máy in hóa đơn trong mạng quán (B05): bật/tắt, địa chỉ, cổng, khổ giấy, tự in khi thu đủ tiền, mở két khi thu tiền mặt.
+        'printer_enabled' => '0',
+        'printer_host' => '',
+        'printer_port' => '9100',
+        'printer_paper_mm' => '80',
+        'printer_auto_receipt' => '1',
+        'printer_open_drawer' => '1',
         'qr_base_mode' => 'auto',
         'qr_base_url' => '',
         // Public website content (SRS A01, A02, A09, E07). Empty text hides its section.

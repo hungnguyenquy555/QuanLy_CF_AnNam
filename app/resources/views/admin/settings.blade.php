@@ -162,6 +162,8 @@
 <div class="mt-4"><button class="btn btn-primary"><i class="bi bi-check-lg me-1"></i> Lưu cấu hình</button></div>
 </form>
 
+@include('admin.partials.printer-card')
+
 <div class="card mt-4" id="mailbox">
     <div class="card-header d-flex justify-content-between align-items-center gap-2">
         <h2 class="h6 mb-0"><i class="bi bi-envelope-at me-2"></i>Hộp thư gửi mã (Gmail của quán)</h2>

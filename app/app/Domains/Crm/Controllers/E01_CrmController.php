@@ -11,6 +11,7 @@ use App\Domains\Crm\Services\E01_Crm\CustomerProfileService;
 use App\Domains\Crm\Services\E01_Crm\CustomerTransferService;
 use App\Domains\Shared\DomainController;
 use App\Domains\Shared\RbacService;
+use App\Domains\System\Services\F01_Auth\LoginAttemptService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -26,7 +27,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  *
  * Quyền (mã có sẵn trong F02 PermissionCatalog, không mở rộng mặc định của vai trò nào):
  * crm.lookup (thu ngân: tra cứu chính xác tại quầy), crm.view (xem danh sách/hồ sơ, liên hệ bị che),
- * crm.edit (tạo/sửa, nhãn, nhóm, ghi chú, đồng ý, nhập file, xem liên hệ đầy đủ), crm.merge (hợp nhất), crm.export (xuất).
+ * crm.edit (tạo/sửa, nhãn, nhóm, ghi chú, đồng ý, nhập file, mở khóa đăng nhập, xem liên hệ đầy đủ), crm.merge (hợp nhất), crm.export (xuất).
  */
 class E01_CrmController extends DomainController
 {
@@ -172,7 +173,7 @@ class E01_CrmController extends DomainController
     /**
      * E01.07..E01.11, E01.18: Hồ sơ khách, lịch sử mua, chỉ số, món yêu thích, ghi chú.
      */
-    public function show(Request $request, int $id): View|JsonResponse
+    public function show(Request $request, int $id, LoginAttemptService $attempts): View|JsonResponse
     {
         $this->requirePermission('crm.view');
         $period = $request->validate([
@@ -222,6 +223,8 @@ class E01_CrmController extends DomainController
             'fullContact' => $fullContact,
             'canEdit' => RbacService::allowed('crm.edit'),
             'canMerge' => RbacService::allowed('crm.merge'),
+            'lockedUntil' => $attempts->lockedUntil($customer),
+            'failedLogins' => (int) ($customer->failed_login_count ?? 0),
             'noteKinds' => CustomerProfileService::NOTE_KINDS,
             'consentSources' => CustomerProfileService::CONSENT_SOURCES,
             'consentChannels' => CustomerProfileService::CONSENT_CHANNELS,
@@ -248,6 +251,18 @@ class E01_CrmController extends DomainController
         $customer = $this->profiles->update($id, $data);
 
         return $this->respond($request, 'Đã cập nhật hồ sơ khách hàng.', $id, ['code' => $customer->code]);
+    }
+
+    /**
+     * Mở khóa đăng nhập website khi khách bị khóa tạm, hoặc xóa các lần nhập sai mật khẩu chưa tới mức khóa (A08).
+     */
+    public function unlockLogin(Request $request, int $id, LoginAttemptService $attempts): RedirectResponse|JsonResponse
+    {
+        $this->requirePermission('crm.edit');
+        $this->profiles->find($id);
+        $unlocked = $attempts->unlockCustomer($id);
+
+        return $this->respond($request, $unlocked ? 'Đã mở khóa đăng nhập website cho khách.' : 'Tài khoản của khách không bị khóa.', $id, ['unlocked' => $unlocked]);
     }
 
     /**

@@ -12,8 +12,8 @@
             <div class="card-body">
                 <form method="post" action="{{ route('f01.profile.update') }}" enctype="multipart/form-data">@csrf
                     <div class="d-flex align-items-center gap-3 mb-3">
-                        @if($user->avatar_path)
-                            <img class="rounded-circle object-fit-cover" src="{{ route('f01.profile.avatar') }}" alt="Ảnh của {{ $user->name }}" width="64" height="64">
+                        @if($avatarUrl = $user->ownAvatarUrl())
+                            <img class="rounded-circle object-fit-cover" src="{{ $avatarUrl }}" alt="Ảnh của {{ $user->name }}" width="64" height="64">
                         @else
                             <span class="user-initial" style="width:64px;height:64px;font-size:1.5rem">{{ mb_strtoupper(mb_substr($user->name, 0, 1)) }}</span>
                         @endif

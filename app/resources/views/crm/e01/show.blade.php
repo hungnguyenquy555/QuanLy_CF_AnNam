@@ -35,6 +35,20 @@
                 <dt class="col-5">Email</dt><dd class="col-7">{{ $customer['email'] }} @if($emailVerified)<span class="badge bg-success-subtle text-success-emphasis">Đã xác minh</span>@else<span class="badge bg-warning-subtle text-warning-emphasis">Chưa xác minh</span>@endif</dd>
                 <dt class="col-5">Ngày sinh</dt><dd class="col-7">{{ $fullContact ? \App\Support\VnDate::show($birthday) : ($birthday ? 'Đã có (ẩn)' : '—') }}</dd>
                 <dt class="col-5">Nhận quảng cáo</dt><dd class="col-7">Email: {{ $customer['marketing_email'] ? 'Có' : 'Không' }} · SMS: {{ $customer['marketing_sms'] ? 'Có' : 'Không' }}@if($consentAt)<div class="text-muted">Đồng ý lúc {{ \App\Support\VnDate::show($consentAt) }}</div>@endif</dd>
+                @if($lockedUntil || $failedLogins > 0)
+                <dt class="col-5">Đăng nhập website</dt><dd class="col-7">
+                    @if($lockedUntil)<span class="badge bg-warning-subtle text-warning-emphasis"><i class="bi bi-lock-fill me-1"></i>Khóa tạm đến {{ $lockedUntil->format('H:i') }}</span>
+                    <div class="text-muted">Khách nhập sai mật khẩu {{ $failedLogins }} lần. Hết giờ sẽ tự mở.</div>
+                    @else<span class="badge bg-secondary-subtle text-secondary-emphasis">Nhập sai mật khẩu {{ $failedLogins }} lần</span>
+                    <div class="text-muted">Chưa bị khóa, khách vẫn đăng nhập được.</div>@endif
+                    @if($canEdit && ! $mergedInto)
+                    <form method="post" action="{{ route('e01.customers.unlock-login', $customer['id']) }}" class="mt-2">
+                        @csrf
+                        <button class="btn btn-sm btn-outline-primary" type="submit">Mở khóa đăng nhập</button>
+                    </form>
+                    @endif
+                </dd>
+                @endif
             </dl>
             @unless($fullContact)<div class="small text-muted mt-2">Liên hệ được che theo quyền của bạn.</div>@endunless
         </div>

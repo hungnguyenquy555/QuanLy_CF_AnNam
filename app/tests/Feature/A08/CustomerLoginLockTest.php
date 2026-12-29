@@ -3,6 +3,7 @@
 namespace Tests\Feature\A08;
 
 use App\Domains\System\Services\F01_Auth\LoginAttemptService;
+use App\Domains\System\Services\F04_Audit\AuditNames;
 use App\Models\Customer;
 use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
@@ -125,6 +126,68 @@ class CustomerLoginLockTest extends TestCase
         $this->assertSame(0, DB::table('audit_logs')->where('action', 'auth.account_temp_locked')->count());
     }
 
+    private function staff(string $role): User
+    {
+        return User::factory()->create(['role' => $role, 'two_factor_confirmed_at' => $role === 'owner' ? now() : null]);
+    }
+
+    public function test_the_owner_opens_a_locked_account_and_the_customer_signs_in_at_once(): void
+    {
+        $this->wrongPassword(5);
+        $this->signIn(self::RIGHT)->assertSessionHasErrors('email');
+        $owner = $this->staff('owner');
+        $unlock = route('e01.customers.unlock-login', $this->customer->id);
+
+        $this->actingAs($owner)->get(route('e01.customers.show', $this->customer->id))->assertOk()
+            ->assertSee('Khóa tạm đến '.substr($this->row()->locked_until, 11, 5))->assertSee('Mở khóa đăng nhập')->assertSee($unlock);
+        $this->post($unlock)->assertRedirect(route('e01.customers.show', $this->customer->id))->assertSessionHas('success', 'Đã mở khóa đăng nhập website cho khách.');
+
+        $this->assertSame([0, null], [(int) $this->row()->failed_login_count, $this->row()->locked_until]);
+        $log = DB::table('audit_logs')->where('action', 'auth.customer_unlocked')->get();
+        $this->assertSame([[$owner->id, 'customer', $this->customer->id]], $log->map(fn (object $row): array => [(int) $row->user_id, $row->subject_type, (int) $row->subject_id])->all());
+        $this->assertSame(['Khóa tạm tài khoản khách do sai mật khẩu', 'Mở khóa đăng nhập cho khách'], array_map(AuditNames::action(...), ['auth.customer_temp_locked', 'auth.customer_unlocked']));
+
+        $this->signIn(self::RIGHT)->assertSessionHasNoErrors()->assertRedirect('/tai-khoan');
+    }
+
+    public function test_the_button_also_takes_back_wrong_passwords_that_have_not_locked_the_account_and_a_second_press_does_nothing(): void
+    {
+        $this->wrongPassword(3);
+        $page = route('e01.customers.show', $this->customer->id);
+        $unlock = route('e01.customers.unlock-login', $this->customer->id);
+
+        $this->actingAs($this->staff('owner'))->get($page)->assertOk()->assertSee('Nhập sai mật khẩu 3 lần')->assertDontSee('Khóa tạm đến')->assertSee($unlock);
+        $this->postJson($unlock)->assertOk()->assertJsonPath('data.unlocked', true);
+        $this->postJson($unlock)->assertOk()->assertJsonPath('data.unlocked', false);
+
+        $this->assertSame(0, (int) $this->row()->failed_login_count);
+        $this->assertSame(1, DB::table('audit_logs')->where('action', 'auth.customer_unlocked')->count());
+        $this->get($page)->assertOk()->assertDontSee('Đăng nhập website')->assertDontSee($unlock);
+        $this->postJson(route('e01.customers.unlock-login', 999999))->assertNotFound();
+    }
+
+    public function test_only_staff_who_may_edit_customers_can_open_an_account(): void
+    {
+        $this->wrongPassword(5);
+        $page = route('e01.customers.show', $this->customer->id);
+        $unlock = route('e01.customers.unlock-login', $this->customer->id);
+        $this->post($unlock)->assertRedirect('/login');
+
+        // Quản lý và marketing chỉ có quyền xem: thấy đang khóa nhưng không có nút.
+        foreach (['manager', 'marketing'] as $role) {
+            $this->actingAs($this->staff($role))->get($page)->assertOk()->assertSee('Khóa tạm đến')->assertDontSee($unlock);
+        }
+        foreach (['manager', 'marketing', 'cashier', 'barista', 'waiter', 'warehouse', 'accountant'] as $role) {
+            $this->actingAs($this->staff($role))->post($unlock)->assertForbidden();
+        }
+        $this->assertSame([5, 0], [(int) $this->row()->failed_login_count, DB::table('audit_logs')->where('action', 'auth.customer_unlocked')->count()]);
+
+        // Chủ quán cấp quyền sửa hồ sơ khách (F02) thì quản lý mở được.
+        DB::table('role_permissions')->insert(['role' => 'manager', 'permission' => 'crm.edit', 'allowed' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $this->actingAs($this->staff('manager'))->post($unlock)->assertRedirect($page);
+        $this->assertNull($this->row()->locked_until);
+    }
+
     /**
      * The web runs on the new code as soon as it is copied, before the owner has run the migration.
      */
@@ -135,5 +198,8 @@ class CustomerLoginLockTest extends TestCase
         $this->wrongPassword(6);
         $this->assertSame('Email hoặc mật khẩu chưa đúng.', session('errors')->first('email'));
         $this->signIn(self::RIGHT)->assertRedirect('/tai-khoan');
+
+        $this->actingAs($this->staff('owner'))->get(route('e01.customers.show', $this->customer->id))->assertOk()->assertDontSee('Đăng nhập website');
+        $this->postJson(route('e01.customers.unlock-login', $this->customer->id))->assertOk()->assertJsonPath('data.unlocked', false);
     }
 }

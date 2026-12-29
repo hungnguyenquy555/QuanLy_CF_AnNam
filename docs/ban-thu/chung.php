@@ -1,5 +1,7 @@
 <?php
 
+use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -38,6 +40,18 @@ function datMoiTruongThu(string $coSoDuLieu): void
         putenv("$ten=$giaTri");
         $_ENV[$ten] = $_SERVER[$ten] = $giaTri;
     }
+}
+
+/** Chạy các migration mà bản thử còn thiếu so với mã nguồn; dữ liệu đang có giữ nguyên. */
+function nangCapBanThu(string $coSoDuLieu): void
+{
+    datMoiTruongThu($coSoDuLieu);
+    require_once maNguonThu().'/vendor/autoload.php';
+    $app = require maNguonThu().'/bootstrap/app.php';
+    $app->make(ConsoleKernel::class)->bootstrap();
+    chanNgoaiBanThu();
+    Artisan::call('migrate', ['--force' => true]);
+    echo trim(preg_replace('/\s+/', ' ', Artisan::output()))."\n";
 }
 
 /** Dừng ngay nếu ứng dụng không trỏ vào thư mục dữ liệu của bản thử. */

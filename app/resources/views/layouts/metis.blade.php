@@ -53,7 +53,11 @@
                         </button>
                         <div class="dropdown">
                             <button class="btn user-menu-btn d-flex align-items-center" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                                <span class="user-initial" aria-hidden="true">{{ mb_strtoupper(mb_substr($currentUser->name, 0, 1)) }}</span>
+                                @if($avatarUrl = $currentUser->ownAvatarUrl())
+                                    <img class="user-initial object-fit-cover" src="{{ $avatarUrl }}" alt="">
+                                @else
+                                    <span class="user-initial" aria-hidden="true">{{ mb_strtoupper(mb_substr($currentUser->name, 0, 1)) }}</span>
+                                @endif
                                 <span class="d-none d-md-inline text-start lh-sm">
                                     <span class="d-block fw-semibold small">{{ $currentUser->name }}</span>
                                     <small class="d-block text-muted" style="font-size:.72rem">{{ $roleLabel }}</small>

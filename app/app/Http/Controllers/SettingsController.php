@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Domains\Pos\Services\B05_Invoice\LanPrinter;
+use App\Domains\Pos\Services\B05_Invoice\ReceiptImage;
 use App\Support\ShopMailbox;
 use App\Support\ShopNetwork;
 use App\Support\ShopSettings;
 use App\Support\VietQr;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -31,6 +34,9 @@ class SettingsController extends Controller
                 'loginUrl' => ShopNetwork::url(route('login', [], false)),
                 'loginQr' => ShopNetwork::qrSvg(ShopNetwork::url(route('login', [], false))),
             ],
+            'printerReady' => LanPrinter::enabled(),
+            'printerCanDraw' => ReceiptImage::supported(),
+            'lastPrint' => DB::table('print_jobs')->where('reference_type', 'order')->orderByDesc('id')->first(['status', 'last_error', 'updated_at']),
             'mailbox' => [
                 'ready' => ShopMailbox::configured(),
                 'address' => ShopMailbox::savedAddress(),

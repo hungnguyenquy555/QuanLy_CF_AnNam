@@ -123,10 +123,37 @@
     <div class="col-lg-5 col-xxl-4 bill-column">
         @if($canCollect && $isOpen)
         <details class="card mb-3"><summary class="card-header">Hủy toàn bộ đơn</summary>
+            @if($summary['net_paid'] > 0 && $isOwner && $order->channel !== 'delivery')
+            @php($paidMethods = $context['payments']->where('status', 'succeeded')->pluck('method')->unique())
+            <form method="post" class="card-body" action="{{ route('staff.orders.cancel-refund', $order->id) }}" onsubmit="return confirm('Hủy toàn bộ đơn và hoàn {{ $money($summary['net_paid']) }} cho khách? Không khôi phục lại được.')">@csrf
+                <input type="hidden" name="request_key" value="{{ \Illuminate\Support\Str::uuid() }}">
+                <input type="hidden" name="amount" value="{{ $summary['net_paid'] }}">
+                <p class="small mb-2">Đơn đã thu <strong>{{ $money($summary['net_paid']) }}</strong>. Nút dưới hủy hết món, hoàn đủ số tiền này và giải phóng bàn.</p>
+                <select class="form-select mb-2" name="method" aria-label="Hoàn tiền bằng">
+                    <option value="cash" @selected($paidMethods->contains('cash'))>Hoàn tiền mặt (lấy từ két)</option>
+                    <option value="transfer" @selected(! $paidMethods->contains('cash'))>Hoàn chuyển khoản</option>
+                </select>
+                @if($paidMethods->count() > 1)<p class="small text-muted mb-2">Khách đã trả bằng nhiều cách. Nút này hoàn tất cả theo một cách bạn chọn.</p>@endif
+                <input class="form-control mb-2" name="reason" maxlength="255" placeholder="Lý do hủy đơn" aria-label="Lý do hủy đơn" required>
+                <button class="btn btn-danger w-100">Hủy đơn và hoàn tiền</button>
+            </form>
+            @elseif($summary['net_paid'] > 0 && $order->channel !== 'delivery')
+            <p class="card-body small mb-0">Đơn đã thu <strong>{{ $money($summary['net_paid']) }}</strong> nên chỉ chủ quán hủy được. Nhờ chủ quán đăng nhập, mở đơn này rồi bấm <strong>Hủy đơn và hoàn tiền</strong> ở đúng mục này.</p>
+            @elseif($summary['net_paid'] > 0)
+            <div class="card-body small">
+                <p class="mb-2">Đơn đã thu <strong>{{ $money($summary['net_paid']) }}</strong> nên phải hoàn tiền trước khi hủy:</p>
+                <ol class="mb-0 ps-3">
+                    <li @class(['text-muted text-decoration-line-through' => $activeItems->isEmpty()])>Bấm <strong>Hủy món</strong> ở từng món.</li>
+                    <li>{{ $isOwner ? 'Mở mục' : 'Nhờ chủ quán đăng nhập, mở đơn này rồi vào mục' }} <strong>Hoàn tiền</strong>.</li>
+                    <li>Mở lại mục này để hủy đơn và giải phóng bàn.</li>
+                </ol>
+            </div>
+            @else
             <form method="post" class="card-body" action="{{ route('staff.orders.cancel', $order->id) }}" onsubmit="return confirm('Hủy toàn bộ đơn này?')">@csrf
                 <input class="form-control mb-2" name="reason" maxlength="255" placeholder="Lý do hủy đơn" aria-label="Lý do hủy đơn" required>
                 <button class="btn btn-outline-danger">Hủy đơn</button>
             </form>
+            @endif
         </details>
         @endif
         @if($canPay && $shift)
@@ -227,7 +254,11 @@
 
             @if($canCollect)
             <div class="bill-actions">
-                <a class="btn btn-outline-secondary" href="{{ route('staff.print-receipt', $order->id) }}" target="_blank"><i class="bi bi-printer me-1"></i> {{ $isOpen ? 'In phiếu tạm tính' : 'In hóa đơn' }}</a>
+                @php($hasPrinter = \App\Domains\Pos\Services\B05_Invoice\LanPrinter::enabled())
+                @if($hasPrinter)
+                    <form method="post" action="{{ route('staff.orders.print', $order->id) }}">@csrf <input type="hidden" name="request_key" value="{{ \Illuminate\Support\Str::uuid() }}"><button class="btn btn-outline-primary w-100"><i class="bi bi-printer-fill me-1"></i> In phiếu ra máy in</button></form>
+                @endif
+                <a class="btn btn-outline-secondary" href="{{ route('staff.print-receipt', $order->id) }}" target="_blank"><i class="bi {{ $hasPrinter ? 'bi-eye' : 'bi-printer' }} me-1"></i> {{ $hasPrinter ? 'Xem phiếu trên màn hình' : ($isOpen ? 'In phiếu tạm tính' : 'In hóa đơn') }}</a>
                 @if($table && $context['canReleaseWithoutPayment'])
                     <form method="post" action="/staff/tables/{{ $table->id }}/close-empty">@csrf <button class="btn btn-outline-secondary w-100"><i class="bi bi-door-open me-1"></i> Giải phóng bàn (không có tiền cần thu)</button></form>
                 @endif

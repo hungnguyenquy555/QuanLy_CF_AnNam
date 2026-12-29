@@ -42,10 +42,13 @@ Danh sách việc đã biết nhưng chưa làm. Mỗi mục ghi nguồn, phạm
 - **Route phân hệ A:** `routes/domain_a.php` vẫn đọc `docs/routes-proposals/`, nhưng chưa có file A nào ở đó nên không nạp gì. `domain_ef.php` đã ghép thẳng như `domain_b`, `domain_c`, `domain_d`.
 - **C03, C04, F03:** xong 2026-12-24. Việc hẹn giờ xử lý riêng từng công thức, từng lịch kiểm kê, từng nguồn thông báo; một mục hỏng không chặn các mục còn lại, cảnh báo ghi một lần mỗi ngày.
 - **D02, C03:** công thức Americano (#3) đang trừ cả Robusta 24 g lẫn Arabica 23,4 g mỗi ly. Món #56 cùng tên đã ẩn.
-- **A08:** mã nguồn và migration khóa tạm cho khách đã xong 2026-12-24 (`docs/reports/A08.md`). Migration `2026_12_24_200000_add_login_lock_to_customers` đã chạy trên dữ liệu quán lúc 20:17 cùng ngày, chủ quán duyệt. Trước khi mở web ra internet cần thêm CAPTCHA, vì ai cũng có thể cố tình gõ sai để khóa tài khoản của khách.
+- **A08:** mã nguồn và migration khóa tạm cho khách đã xong 2026-12-24 (`docs/reports/A08.md`). Migration `2026_12_24_200000_add_login_lock_to_customers` đã chạy trên dữ liệu quán lúc 20:17 cùng ngày, chủ quán duyệt; bản thử và bản thực hành cũng đã chạy. Quán mở khóa cho khách ở trang chi tiết khách (E01). Trước khi mở web ra internet cần thêm CAPTCHA, vì ai cũng có thể cố tình gõ sai để khóa tài khoản của khách.
 - **Danh sách id dài (E01, E03, E04, D02):** đã dùng `whereIntegerInRaw` để không chạm giới hạn số biến của SQLite, test ở `LargeIdListTest`. `CustomerMergeService` vẫn dùng `whereNotIn` vì danh sách chỉ gồm món yêu thích, nhóm và chiến dịch của một khách.
 - **C04:** `ingredients.avg_cost` là `DECIMAL(14,4)`, giá vốn của 1 đơn vị tồn (1 g, 1 ml) nên có phần lẻ. `reports.blade.php` chỉ làm tròn lúc hiển thị; cột Giá trị tính từ số gốc.
 - **`env()` ngoài `config/`:** `TESSERACT_BINARY` đã đọc qua `config('cafe.tesseract')`. Lệnh tạo chủ quán trong `routes/console.php` vẫn đọc `AN_NAM_OWNER_EMAIL`, `AN_NAM_OWNER_PASSWORD` bằng `env()`: không đưa mật khẩu vào config vì `config:cache` ghi nó ra file.
-- **`scripts/start-local.ps1`:** xong 2026-12-24, `.env` dùng SQLite thì nó chỉ đường sang `chay-web.bat`. Chưa chạy thử trọn vẹn với MySQL thật.
-- **`resources/views/welcome.blade.php`:** trang mẫu của Laravel (72 KB), không route hay view nào gọi. Đề xuất xóa, chờ chủ quán đồng ý.
+- **`scripts/start-local.ps1`:** xong 2026-12-24, `.env` dùng SQLite thì nó chỉ đường sang `chay-web.bat`. Đã chạy thử trọn vẹn với một MySQL 8.4 tạm ở cổng 3307, chưa thử với dữ liệu MySQL cũ của máy (`docs/reports/F07.md`).
+- **`resources/views/welcome.blade.php`:** trang mẫu của Laravel, không nơi nào gọi, đã xóa 2026-12-24.
+- **SampleBusinessSeeder:** nhãn khách mẫu nay lưu dạng danh sách JSON (sửa 2026-12-24). Trước đó MySQL từ chối, còn SQLite nhận nhưng trang khách không hiện nhãn.
+- **Màn chưa có:** `e05.index` (chiến dịch) và `e06.index` (khiếu nại) chưa có route, chỗ gọi đã bọc `Route::has`.
+- **Nhật ký khi chạy test:** `phpunit.xml` chưa tách nhật ký, test bị lỗi sẽ ghi dòng `testing.ERROR` vào `storage/logs` của quán.
 - **Dữ liệu chờ chốt:** ca két #15 (mở từ 16/12), cần người đếm két.

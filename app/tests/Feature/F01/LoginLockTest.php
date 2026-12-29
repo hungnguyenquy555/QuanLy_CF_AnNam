@@ -13,12 +13,12 @@ class LoginLockTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function signIn(User $user, string $password): TestResponse
+    private function signIn(User|string $account, string $password): TestResponse
     {
         // The per-minute limit is tested elsewhere: keep clear of it so only the account lock is at work.
         $this->travel(61)->seconds();
 
-        return $this->post('/login', ['email' => $user->email, 'password' => $password]);
+        return $this->post('/login', ['email' => is_string($account) ? $account : $account->email, 'password' => $password]);
     }
 
     public function test_five_wrong_passwords_lock_the_account_for_15_minutes_even_for_the_right_password(): void
@@ -46,6 +46,45 @@ class LoginLockTest extends TestCase
         $this->assertAuthenticatedAs($cashier);
         $this->assertSame(0, (int) $cashier->fresh()->failed_login_count);
         $this->assertNull($cashier->fresh()->locked_until);
+    }
+
+    /**
+     * SQLite tells "Cashier@" from "cashier@", MySQL does not: whatever the letter case, it is one account with one count.
+     */
+    public function test_wrong_passwords_in_mixed_letter_case_share_one_count_and_capitals_still_sign_in_after_the_lock(): void
+    {
+        $cashier = User::factory()->create(['role' => 'cashier', 'email' => 'cashier@example.test', 'password' => 'mat-khau-dung']);
+        $other = User::factory()->create(['role' => 'cashier', 'password' => 'mat-khau-dung']);
+
+        foreach (['Cashier@Example.Test', 'cashier@example.test', 'Cashier@Example.Test', 'cashier@example.test'] as $email) {
+            $this->signIn($email, 'sai-mat-khau')->assertSessionHasErrors(['email' => 'Email hoặc mật khẩu chưa đúng.']);
+        }
+        $this->assertNull($cashier->fresh()->locked_until);
+        $this->signIn('Cashier@Example.Test', 'sai-mat-khau')->assertSessionHasErrors('email');
+
+        $this->assertSame(5, (int) $cashier->fresh()->failed_login_count);
+        $this->assertSame(now()->addMinutes(15)->toDateTimeString(), (string) $cashier->fresh()->locked_until);
+        $this->assertSame(0, (int) $other->fresh()->failed_login_count);
+        $this->assertSame([$cashier->id], DB::table('audit_logs')->where('action', 'auth.account_temp_locked')->pluck('subject_id')->map(fn ($id): int => (int) $id)->all());
+
+        $this->signIn('CASHIER@EXAMPLE.TEST', 'mat-khau-dung')->assertSessionHasErrors('email');
+        $this->assertGuest();
+        $this->travel(15)->minutes();
+        $this->signIn('CASHIER@EXAMPLE.TEST', 'mat-khau-dung')->assertSessionHasNoErrors();
+        $this->assertAuthenticatedAs($cashier);
+        $this->assertSame(0, (int) $cashier->fresh()->failed_login_count);
+    }
+
+    public function test_the_limit_of_five_tries_a_minute_counts_mixed_letter_case_as_one_email(): void
+    {
+        User::factory()->create(['role' => 'cashier', 'email' => 'cashier@example.test', 'password' => 'mat-khau-dung']);
+
+        foreach (['Cashier@Example.Test', 'cashier@example.test', 'CASHIER@example.test', ' cashier@EXAMPLE.test ', 'Cashier@example.test'] as $email) {
+            $this->post('/login', ['email' => $email, 'password' => 'sai-mat-khau'])->assertSessionHasErrors('email');
+        }
+        $this->post('/login', ['email' => 'cashier@Example.test', 'password' => 'mat-khau-dung'])->assertSessionHasErrors(['action' => 'Bạn thao tác quá nhanh. Hãy chờ một chút rồi thử lại.']);
+
+        $this->assertGuest();
     }
 
     public function test_after_a_lock_runs_out_it_takes_five_new_wrong_passwords_to_lock_again(): void

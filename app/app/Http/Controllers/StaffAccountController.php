@@ -24,13 +24,13 @@ class StaffAccountController extends Controller
     {
         $this->role(['owner']);
         $staffMember = $this->manageableStaff($id);
+        $this->lowercaseEmail($request);
         $data = $request->validate([
             'name' => 'required|string|max:120',
             'email' => ['required', 'email:rfc', 'max:190', Rule::unique('users', 'email')->ignore($id)],
         ], [
             'email.unique' => 'Email này đã thuộc về một tài khoản khác.',
         ]);
-        $data['email'] = strtolower(trim($data['email']));
         $data['name'] = trim($data['name']);
         $emailChanged = $data['email'] !== strtolower((string) $staffMember->email);
         if (! $emailChanged && $data['name'] === $staffMember->name) {

@@ -2,13 +2,14 @@
 
 /**
  * Dựng bản thử từ dữ liệu quán thật (chỉ đọc quán thật): bỏ hộp thư, phiên đăng nhập và xác thực 2 lớp, thêm tài khoản chủ quán thử.
- *   php dung.php      chỉ chạy khi chưa có du-lieu/thu.sqlite; muốn dựng lại từ đầu thì đổi tên tệp cũ trước
+ *   php dung.php      đã có du-lieu/thu.sqlite thì chỉ chạy các migration còn thiếu; muốn dựng lại từ đầu thì đổi tên tệp cũ trước
  */
 require __DIR__.'/chung.php';
 date_default_timezone_set('Asia/Ho_Chi_Minh');
 $dich = choThu('du-lieu/thu.sqlite');
 if (is_file($dich)) {
-    exit("Da co ban thu, giu nguyen.\n");
+    nangCapBanThu($dich);
+    exit("Da co ban thu, giu nguyen du lieu.\n");
 }
 datMoiTruongThu($dich);
 $chon = [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION];
@@ -32,4 +33,5 @@ if (is_dir($anh)) {
         copy($tep->getPathname(), $toi);
     }
 }
+nangCapBanThu($dich);
 echo 'Da dung ban thu: '.$d->query('select count(*) from products where discontinued_at is null')->fetchColumn()." mon dang ban.\n";

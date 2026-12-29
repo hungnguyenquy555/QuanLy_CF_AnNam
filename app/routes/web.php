@@ -18,6 +18,7 @@ use App\Http\Controllers\OptionController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PaymentAttemptController;
 use App\Http\Controllers\PosController;
+use App\Http\Controllers\PrinterController;
 use App\Http\Controllers\PurchasingController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ReservationController;
@@ -117,6 +118,7 @@ Route::middleware(['auth:web', EnsureOwnerTwoFactor::class])->prefix('staff')->g
     Route::post('/tables/{id}/order', [CafeController::class, 'submitCounterOrder']);
     Route::get('/batches/{id}/print', [CafeController::class, 'printTicket'])->name('staff.print-ticket');
     Route::get('/orders/{id}/print', [CafeController::class, 'printReceipt'])->name('staff.print-receipt');
+    Route::post('/orders/{id}/print', [PrinterController::class, 'printOrder'])->whereNumber('id')->name('staff.orders.print');
     Route::post('/tables/{id}/close-empty', [CafeController::class, 'closeEmptyTable']);
     Route::post('/tables/{id}/move', [TableController::class, 'move'])->name('staff.tables.move');
     Route::post('/tables/{id}/join', [TableController::class, 'join'])->name('staff.tables.join');
@@ -135,6 +137,7 @@ Route::middleware(['auth:web', EnsureOwnerTwoFactor::class])->prefix('staff')->g
     Route::get('/orders/{id}', [OrderController::class, 'show'])->whereNumber('id')->name('staff.orders.show');
     Route::post('/orders/{id}/pay', [OrderController::class, 'pay'])->name('staff.orders.pay');
     Route::post('/orders/{id}/cancel', [OrderController::class, 'cancel'])->name('staff.orders.cancel');
+    Route::post('/orders/{id}/cancel-refund', [OrderController::class, 'cancelAndRefund'])->whereNumber('id')->name('staff.orders.cancel-refund');
     Route::post('/orders/{id}/discount', [OrderController::class, 'discount'])->name('staff.orders.discount');
     Route::post('/orders/{id}/refund', [OrderController::class, 'refund'])->name('staff.orders.refund');
     Route::get('/takeaway/new', [OrderController::class, 'takeawayPage'])->name('staff.takeaway.new');
@@ -219,6 +222,8 @@ Route::middleware(['auth:web', EnsureOwnerTwoFactor::class])->prefix('admin')->g
     Route::post('/settings/mailbox', [StaffAccountController::class, 'saveMailbox'])->middleware('throttle:5,1')->name('admin.settings.mailbox');
     Route::post('/settings/mailbox/test', [StaffAccountController::class, 'testMailbox'])->middleware('throttle:5,1')->name('admin.settings.mailbox.test');
     Route::post('/settings/mailbox/clear', [StaffAccountController::class, 'clearMailbox'])->name('admin.settings.mailbox.clear');
+    Route::post('/settings/printer', [PrinterController::class, 'update'])->name('admin.settings.printer');
+    Route::post('/settings/printer/test', [PrinterController::class, 'test'])->middleware('throttle:10,1')->name('admin.settings.printer.test');
     Route::get('/inventory', [InventoryController::class, 'index'])->name('admin.inventory');
     Route::post('/ingredients', [InventoryController::class, 'addIngredient'])->name('admin.ingredients.add');
     Route::post('/ingredients/{id}/adjust', [InventoryController::class, 'adjustStock'])->name('admin.ingredients.adjust');

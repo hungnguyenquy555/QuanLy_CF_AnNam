@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Support\CashDrawer;
 use App\Support\OrderLedger;
 use App\Support\ShopSettings;
+use App\Support\Stock;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -126,6 +127,55 @@ class PosCoreTest extends TestCase
         $this->postJson('/staff/orders/'.$order->id.'/cancel', ['reason' => 'Khách đổi ý'])->assertStatus(409);
         $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'open']);
         $this->assertSame(10000, OrderLedger::summary($order)['paid']);
+    }
+
+    public function test_owner_cancels_a_paid_order_and_returns_the_money_in_one_step(): void
+    {
+        [$cashier, $order] = $this->cashierAndOrder();
+        $page = '/staff/orders/'.$order->id;
+        $this->get($page)->assertOk()->assertSee('Lý do hủy đơn')->assertDontSee('Hủy đơn và hoàn tiền');
+        $payable = OrderLedger::summary($order)['payable'];
+        $this->post($page.'/pay', ['method' => 'cash', 'amount' => $payable, 'request_key' => (string) Str::uuid()])->assertRedirect();
+        $data = ['method' => 'cash', 'amount' => $payable, 'reason' => 'Gọi nhầm', 'request_key' => (string) Str::uuid()];
+
+        $this->get($page)->assertOk()->assertDontSee('Lý do hủy đơn')->assertSee('chỉ chủ quán hủy được');
+        $this->post($page.'/cancel-refund', $data)->assertForbidden();
+
+        $owner = User::factory()->create(['role' => 'owner']);
+        $this->actingAs($owner)->get($page)->assertOk()->assertSee('Hủy đơn và hoàn tiền');
+        $this->postJson($page.'/cancel-refund', ['amount' => $payable - 1000] + $data)->assertStatus(409);
+        $this->postJson($page.'/cancel-refund', ['reason' => ''] + $data)->assertStatus(422);
+        $this->assertSame(0, DB::table('refunds')->count());
+
+        foreach ([1, 2] as $click) {
+            $this->post($page.'/cancel-refund', $data)->assertRedirect(route('staff.orders'))->assertSessionHasNoErrors();
+        }
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'cancelled']);
+        $this->assertSame(0, DB::table('order_items')->where('status', '!=', 'cancelled')->count());
+        $this->assertSame([$payable], DB::table('refunds')->pluck('amount')->all());
+        $this->assertSame(0, OrderLedger::summary(DB::table('orders')->find($order->id))['net_paid']);
+        $this->assertSame(500000, CashDrawer::summary(CashDrawer::current())['expected']);
+        $this->assertSame(['order.cancelled', 'order.refunded'], DB::table('audit_logs')->where('user_id', $owner->id)->orderBy('action')->pluck('action')->all());
+    }
+
+    public function test_cancel_and_refund_frees_the_table_and_books_prepared_dishes_as_waste(): void
+    {
+        [$cashier, $order] = $this->cashierAndOrder();
+        $item = DB::table('order_items')->value('id');
+        $ingredient = DB::table('ingredients')->insertGetId(['name' => 'Cà phê hạt', 'unit' => 'g', 'stock_milli' => 80000, 'reserved_milli' => 0, 'avg_cost' => '200', 'created_at' => now(), 'updated_at' => now()]);
+        Stock::movement($ingredient, 'consume', -20000, 'Pha món', '200', ['order_item_id' => $item]);
+        DB::table('order_items')->update(['status' => 'preparing']);
+        $table = DB::table('cafe_tables')->insertGetId(['name' => 'Bàn hủy', 'qr_token' => (string) Str::uuid(), 'created_at' => now(), 'updated_at' => now()]);
+        $session = DB::table('table_sessions')->insertGetId(['cafe_table_id' => $table, 'status' => 'open', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('orders')->where('id', $order->id)->update(['table_session_id' => $session, 'channel' => 'dine_in']);
+        $this->post('/staff/orders/'.$order->id.'/pay', ['method' => 'transfer', 'amount' => 70000, 'transfer_verified' => '1', 'request_key' => (string) Str::uuid()])->assertSessionHasNoErrors();
+
+        $this->actingAs(User::factory()->create(['role' => 'owner']))
+            ->post('/staff/orders/'.$order->id.'/cancel-refund', ['method' => 'transfer', 'amount' => 70000, 'reason' => 'Khách về', 'request_key' => (string) Str::uuid()])->assertSessionHasNoErrors();
+
+        $this->assertSame('closed', DB::table('table_sessions')->value('status'));
+        $this->assertSame(80000, (int) DB::table('ingredients')->where('id', $ingredient)->value('stock_milli'));
+        $this->assertDatabaseHas('waste_classifications', ['order_item_id' => $item, 'quantity_milli' => 20000, 'cost_amount' => 4000]);
     }
 
     public function test_unpaid_order_cancellation_is_idempotent_and_cancels_pending_transfers(): void

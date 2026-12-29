@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Domains\Pos\Services\B05_Invoice\ReceiptPrinter;
+use App\Domains\Shared\InventoryService;
 use App\Support\CashDrawer;
 use App\Support\OrderItems;
 use App\Support\OrderLedger;
@@ -36,29 +38,78 @@ class OrderController extends Controller
             }
             abort_unless($order->status === 'open', 409, 'Đơn đã hoàn tất.');
             abort_if(OrderLedger::summary($order)['net_paid'] > 0, 409, 'Hãy hủy từng món và hoàn tiền trước khi đóng đơn.');
-            $batches = DB::table('order_batches')->where('order_id', $id)->get();
-            $items = DB::table('order_items')->whereIn('order_batch_id', $batches->where('status', 'confirmed')->pluck('id'))->where('status', '!=', 'cancelled')->get();
-            abort_if(Auth::user()->role !== 'owner' && $items->contains('status', 'served'), 409, 'Món đã giao cần chủ quán xử lý.');
-            foreach ($items as $item) {
-                Stock::releaseForItem($item->id);
-                DB::table('order_items')->where('id', $item->id)->update([
-                    'status' => 'cancelled', 'cancel_reason' => $data['reason'], 'cancelled_by' => Auth::id(), 'cancelled_at' => now(), 'updated_at' => now(),
-                ]);
-            }
-            DB::table('order_batches')->where('order_id', $id)->where('status', 'pending')->update([
-                'status' => 'rejected', 'rejection_reason' => $data['reason'], 'updated_at' => now(),
-            ]);
-            DB::table('payments')->where('order_id', $id)->where('status', 'pending')->update(['status' => 'cancelled', 'failure_reason' => $data['reason'], 'updated_at' => now()]);
-            DB::table('orders')->where('id', $id)->update(['status' => 'cancelled', 'updated_at' => now()]);
-            if ($order->table_session_id) {
-                DB::table('table_sessions')->where('id', $order->table_session_id)->update(['status' => 'closed', 'closed_at' => now(), 'updated_at' => now()]);
-                OrderLedger::closeGuestRequests($order->table_session_id);
-                TableGroup::release($order->table_session_id);
-            }
-            $this->audit('order.cancelled', 'order', $id, ['reason' => $data['reason']]);
+            $this->closeAsCancelled($order, $data['reason']);
         }, 3);
 
         return redirect()->route('staff.orders')->with('success', 'Đã hủy đơn và giải phóng bàn.');
+    }
+
+    /**
+     * Owner only: cancel an order that already took money and give all of it back, in one step. Everything happens
+     * together or not at all, so the drawer, the stock and the table always agree.
+     */
+    public function cancelAndRefund(Request $request, int $id): RedirectResponse
+    {
+        $this->role(['owner']);
+        $this->permission('orders.refund');
+        $data = $request->validate([
+            'method' => 'required|in:cash,transfer',
+            'amount' => 'required|integer|min:1|max:1000000000',
+            'reason' => 'required|string|max:255',
+            'request_key' => 'required|uuid',
+        ]);
+        DB::transaction(function () use ($id, $data) {
+            $order = DB::table('orders')->where('id', $id)->lockForUpdate()->first();
+            abort_unless($order, 404);
+            if (DB::table('refunds')->where('request_key', $data['request_key'])->where('order_id', $id)->exists()) {
+                return;
+            }
+            abort_unless($order->status === 'open', 409, $order->status === 'cancelled' ? 'Đơn đã hủy.' : 'Đơn đã hoàn tất.');
+            abort_if($order->channel === 'delivery', 409, 'Đơn giao hàng cần xử lý trả hàng và hoàn tiền ở màn Giao hàng.');
+            $received = OrderLedger::summary($order)['net_paid'];
+            abort_unless($received === (int) $data['amount'], 409, 'Số tiền đã thu vừa thay đổi. Hãy tải lại trang và kiểm tra trước khi hoàn.');
+            $shift = $data['method'] === 'cash' ? CashDrawer::requireOpen() : CashDrawer::current(true);
+            // The order never counted as a sale, so giving its money back lowers no revenue and takes back no points.
+            $refundId = DB::table('refunds')->insertGetId([
+                'order_id' => $id, 'cash_shift_id' => $shift?->id, 'user_id' => Auth::id(), 'method' => $data['method'],
+                'amount' => $received, 'revenue_adjustment' => 0, 'reason' => $data['reason'],
+                'request_key' => $data['request_key'], 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            $this->audit('order.refunded', 'order', $id, ['refund_id' => $refundId, 'method' => $data['method'], 'amount' => $received, 'revenue_adjustment' => 0, 'reason' => $data['reason']]);
+            $this->closeAsCancelled($order, $data['reason']);
+        }, 3);
+
+        return redirect()->route('staff.orders')->with('success', 'Đã hủy đơn và ghi nhận hoàn '.number_format((int) $data['amount'], 0, ',', '.').' ₫ '.($data['method'] === 'cash' ? 'tiền mặt. Hãy lấy tiền trong két trả khách.' : 'chuyển khoản. Hãy chuyển tiền lại cho khách.'));
+    }
+
+    /**
+     * Cancel every dish, waiting batch and pending payment of an open order and free its table. Call inside a
+     * transaction after locking the order row, once no money is left on it.
+     */
+    private function closeAsCancelled(object $order, string $reason): void
+    {
+        $batches = DB::table('order_batches')->where('order_id', $order->id)->get();
+        $items = DB::table('order_items')->whereIn('order_batch_id', $batches->where('status', 'confirmed')->pluck('id'))->where('status', '!=', 'cancelled')->get();
+        abort_if(Auth::user()->role !== 'owner' && $items->contains('status', 'served'), 409, 'Món đã giao cần chủ quán xử lý.');
+        foreach ($items as $item) {
+            if (! Stock::releaseForItem($item->id) && $item->status !== 'pending') {
+                InventoryService::classifyCancelledAfterPrep($item->id, $reason);
+            }
+            DB::table('order_items')->where('id', $item->id)->update([
+                'status' => 'cancelled', 'cancel_reason' => $reason, 'cancelled_by' => Auth::id(), 'cancelled_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+        DB::table('order_batches')->where('order_id', $order->id)->where('status', 'pending')->update([
+            'status' => 'rejected', 'rejection_reason' => $reason, 'updated_at' => now(),
+        ]);
+        DB::table('payments')->where('order_id', $order->id)->where('status', 'pending')->update(['status' => 'cancelled', 'failure_reason' => $reason, 'updated_at' => now()]);
+        DB::table('orders')->where('id', $order->id)->update(['status' => 'cancelled', 'updated_at' => now()]);
+        if ($order->table_session_id) {
+            DB::table('table_sessions')->where('id', $order->table_session_id)->update(['status' => 'closed', 'closed_at' => now(), 'updated_at' => now()]);
+            OrderLedger::closeGuestRequests($order->table_session_id);
+            TableGroup::release($order->table_session_id);
+        }
+        $this->audit('order.cancelled', 'order', $order->id, ['reason' => $reason]);
     }
 
     public function index(Request $request): View
@@ -224,11 +275,13 @@ class OrderController extends Controller
             if ($existing) {
                 unset($paymentValues['created_at']);
                 DB::table('payments')->where('id', $existing->id)->update($paymentValues);
+                $paymentId = (int) $existing->id;
             } else {
-                DB::table('payments')->insert($paymentValues);
+                $paymentId = (int) DB::table('payments')->insertGetId($paymentValues);
             }
             $this->audit('order.paid', 'order', $id, ['method' => $data['method'], 'amount' => $amount, 'tendered' => $tendered, 'change' => $change]);
             $completed = OrderLedger::tryComplete($id);
+            ReceiptPrinter::queueAfterPayment($paymentId);
 
             return ['order' => $order, 'completed' => $completed, 'change' => $change];
         }, 3);

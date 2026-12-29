@@ -47,7 +47,7 @@ $before = (& $php -m) | ForEach-Object { $_.Trim().ToLower() }
 $env:PHP_INI_SCAN_DIR = $iniDir
 $loaded = (& $php -m) | ForEach-Object { $_.Trim().ToLower() }
 $ext = Join-Path (Split-Path -Parent $php) 'ext'
-$need = @('pdo_mysql', 'mbstring', 'openssl', 'fileinfo', 'bcmath', 'curl', 'zip') + @($before | Where-Object { $_ -and $_ -notmatch '^\[|\s' }) |
+$need = @('pdo_mysql', 'mbstring', 'openssl', 'fileinfo', 'bcmath', 'curl', 'zip', 'gd') + @($before | Where-Object { $_ -and $_ -notmatch '^\[|\s' }) |
     Select-Object -Unique | Where-Object { $loaded -notcontains $_ -and (Test-Path -LiteralPath (Join-Path $ext "php_$_.dll")) }
 $lines = @('expose_php=Off', 'upload_max_filesize=12M', 'post_max_size=16M', 'memory_limit=1024M')
 $opcache = Join-Path $ext 'php_opcache.dll'

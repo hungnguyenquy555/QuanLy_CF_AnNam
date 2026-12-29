@@ -123,7 +123,7 @@ class CustomerAccountController extends Controller
         }
         if ($lockedUntil !== null) {
             return back()->withErrors([
-                'email' => LoginAttemptService::lockedMessage($lockedUntil, 'hoặc bấm "Quên mật khẩu?" để đặt mật khẩu mới'),
+                'email' => LoginAttemptService::lockedMessage($lockedUntil, 'bấm "Quên mật khẩu?" để đặt mật khẩu mới, hoặc nhờ quán mở khóa'),
             ])->onlyInput('email', 'remember', 'next');
         }
         $attempts->clearCustomer((int) Auth::guard('customer')->id());
@@ -396,17 +396,6 @@ class CustomerAccountController extends Controller
         $request->session()->regenerate(true);
 
         return redirect()->route('site.home')->with('guest_notice', 'Đã xóa tài khoản của bạn.');
-    }
-
-    /**
-     * Compare and store emails in lower case, so "Lan@Example.com" and "lan@example.com" are one account.
-     */
-    private function lowercaseEmail(Request $request): void
-    {
-        $email = $request->input('email');
-        if (is_string($email)) {
-            $request->merge(['email' => Str::lower(trim($email))]);
-        }
     }
 
     /**

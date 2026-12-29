@@ -3,6 +3,7 @@
 namespace App\Domains\Crm\Services\E03_Promotion;
 
 use App\Domains\Shared\InventoryService;
+use App\Support\ComboLines;
 use App\Support\StockLots;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -150,6 +151,7 @@ final class PromotionRuleEngine
                 'i.quantity',
                 'i.line_total',
                 'i.note',
+                'i.options_snapshot',
                 'p.category_id',
                 ...(Schema::hasColumn('order_items', 'combo_id') ? ['i.combo_id'] : []),
             ])
@@ -163,7 +165,8 @@ final class PromotionRuleEngine
                 'quantity' => (int) $row->quantity,
                 'line_total' => (int) $row->line_total,
                 'note' => (string) ($row->note ?? ''),
-                'combo_id' => isset($row->combo_id) ? (int) $row->combo_id : null,
+                'combo_id' => isset($row->combo_id) ? (int) $row->combo_id : (ComboLines::of($row->options_snapshot)['combo_id'] ?? null),
+                'combo_sale' => ComboLines::of($row->options_snapshot),
             ])
             ->all();
 
@@ -502,7 +505,7 @@ final class PromotionRuleEngine
         // E03.19 — Kênh bán hàng.
         $allowedChannels = array_values(array_filter(array_map('strval', $conditions['channels'] ?? [])));
         if ($allowedChannels !== [] && ! in_array((string) $ctx['channel'], $allowedChannels, true)) {
-            return ['ok' => false, 'reason' => 'Không áp dụng cho kênh bán "' . (self::CHANNELS[$ctx['channel']] ?? $ctx['channel']) . '".'];
+            return ['ok' => false, 'reason' => 'Không áp dụng cho kênh bán "'.(self::CHANNELS[$ctx['channel']] ?? $ctx['channel']).'".'];
         }
 
         // E03.18 — Cơ sở / chi nhánh.
@@ -665,7 +668,7 @@ final class PromotionRuleEngine
         if ($minOrder > 0 && $minOrderBasis < $minOrder) {
             return [
                 'ok' => false,
-                'reason' => 'Giá trị đơn hàng chưa đạt tối thiểu ' . number_format($minOrder, 0, ',', '.') . ' ₫.',
+                'reason' => 'Giá trị đơn hàng chưa đạt tối thiểu '.number_format($minOrder, 0, ',', '.').' ₫.',
             ];
         }
 
@@ -815,7 +818,7 @@ final class PromotionRuleEngine
         // Kiểm tra tồn kho/BOM món tặng (chỉ khi món tặng chưa có sẵn trong đơn thì mới cần kiểm tồn để xuất thêm,
         // hoặc luôn kiểm tra món tặng còn nguyên liệu khả dụng nếu cấu hình BOM).
         if (! $alreadyInOrder && ! $this->hasEnoughStockForGift($giftProductId, $giftQty, (string) $ctx['channel'])) {
-            return ['ok' => false, 'reason' => 'Món tặng "' . $giftProduct->name . '" không đủ nguyên liệu tồn kho.'];
+            return ['ok' => false, 'reason' => 'Món tặng "'.$giftProduct->name.'" không đủ nguyên liệu tồn kho.'];
         }
 
         $giftUnitPrice = $this->resolveProductPrice($giftProduct, (string) $ctx['channel'], $ctx['branch_id']);
@@ -905,11 +908,13 @@ final class PromotionRuleEngine
                     return true;
                 }
 
-                return $item['note'] !== '' && str_contains($item['note'], 'COMBO:' . $combo->code);
+                return $item['note'] !== '' && str_contains($item['note'], 'COMBO:'.$combo->code);
             });
 
             if ($taggedLines !== []) {
-                $matchedPackages++;
+                // Số combo đã đặt ghi sẵn trên từng món; dòng kiểu cũ tính là một combo.
+                $sales = array_filter(array_column($taggedLines, 'combo_sale'));
+                $matchedPackages += max(1, (int) array_sum(array_column($sales, 'quantity', 'key')));
                 foreach ($taggedLines as $tl) {
                     $lid = (int) $tl['id'];
                     $matchedLineIds[$lid] = true;

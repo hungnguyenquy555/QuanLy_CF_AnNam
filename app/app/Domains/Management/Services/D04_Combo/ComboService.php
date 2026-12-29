@@ -6,6 +6,7 @@ use App\Domains\Shared\AuditService;
 use App\Domains\Shared\IdempotencyService;
 use App\Domains\Shared\InventoryService;
 use App\Domains\Shared\MoneyService;
+use App\Support\ComboLines;
 use App\Support\StockLots;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
@@ -424,6 +425,16 @@ final class ComboService
     }
 
     /**
+     * D04.08: Kho hiện có đủ để làm các món này không (màn gọi món dùng để ẩn combo hoặc lựa chọn không làm được).
+     *
+     * @param  list<array{product_id: int, product_size_id: int|null, quantity: int}>  $lines
+     */
+    public function hasStockFor(array $lines): bool
+    {
+        return $this->checkAggregatedStockForLines($lines)['ok'];
+    }
+
+    /**
      * D04.05, D04.06, D04.08, D04.10: Xác thực cấu hình lựa chọn combo, kiểm tra tồn kho, phân bổ giá và tách ticket KDS.
      *
      * @param  array<string, mixed>  $input
@@ -758,7 +769,8 @@ final class ComboService
             ->where('i.status', '!=', 'cancelled')
             ->where('o.status', '!=', 'cancelled')
             ->where(function ($sub) use ($hasComboIdCol): void {
-                $sub->where('i.note', 'like', '%COMBO:%')
+                $sub->where('i.options_snapshot', 'like', '%"combo_id"%')
+                    ->orWhere('i.note', 'like', '%COMBO:%')
                     ->orWhere('i.note', 'like', '%COMBO_ID:%');
                 if ($hasComboIdCol) {
                     $sub->orWhereNotNull('i.combo_id');
@@ -786,6 +798,7 @@ final class ComboService
             'i.discount_allocated',
             'i.cogs_amount',
             'i.note',
+            'i.options_snapshot',
             'b.order_id',
             'o.channel',
         ];
@@ -807,6 +820,7 @@ final class ComboService
                 $groupedByCombo[$cid] = [
                     'combo' => $matchedCombo,
                     'batches' => [],
+                    'sold' => [],
                     'order_ids' => [],
                     'allocated_revenue' => 0,
                     'discount_total' => 0,
@@ -821,7 +835,12 @@ final class ComboService
             $discountAlloc = max(0, (int) ($item->discount_allocated ?? 0));
             $netRevenue = max(0, $lineTotal - $discountAlloc);
 
-            $groupedByCombo[$cid]['batches'][(int) $item->order_batch_id] = ($groupedByCombo[$cid]['batches'][(int) $item->order_batch_id] ?? 0) + $qty;
+            // Món bán từ màn gọi món ghi sẵn đã đặt mấy combo; dòng ghi chú kiểu cũ thì suy ra từ số món.
+            if ($sale = ComboLines::of($item->options_snapshot)) {
+                $groupedByCombo[$cid]['sold'][$sale['key']] = $sale['quantity'];
+            } else {
+                $groupedByCombo[$cid]['batches'][(int) $item->order_batch_id] = ($groupedByCombo[$cid]['batches'][(int) $item->order_batch_id] ?? 0) + $qty;
+            }
             $groupedByCombo[$cid]['order_ids'][(int) $item->order_id] = true;
             $groupedByCombo[$cid]['allocated_revenue'] += $netRevenue;
             $groupedByCombo[$cid]['discount_total'] += $discountAlloc;
@@ -845,7 +864,7 @@ final class ComboService
             $combo = $bucket['combo'];
             $unitsPerPackage = $this->unitsPerPackage($combo);
 
-            $packagesSold = 0;
+            $packagesSold = (int) array_sum($bucket['sold']);
             foreach ($bucket['batches'] as $batchItemQty) {
                 $packagesSold += max(1, intdiv((int) $batchItemQty, max(1, $unitsPerPackage)));
             }
@@ -1028,6 +1047,7 @@ final class ComboService
             if (! $product || $product->discontinued_at !== null || ! (bool) $product->available) {
                 $componentsAvailable = false;
                 $reasons[] = 'Thành phần bắt buộc “'.($product?->name ?? '#'.$pid).'” hiện hết món hoặc ngừng bán.';
+
                 continue;
             }
 
@@ -1036,6 +1056,7 @@ final class ComboService
                 if (! $size || (int) $size->product_id !== $pid || ! (bool) $size->available) {
                     $componentsAvailable = false;
                     $reasons[] = 'Size thành phần “'.$product->name.'” hiện không khả dụng.';
+
                     continue;
                 }
             }
@@ -1797,7 +1818,8 @@ final class ComboService
 
         return DB::table('order_items')
             ->where(function ($q) use ($combo, $code): void {
-                $q->where('note', 'like', '%COMBO_ID:'.$combo->id.'%');
+                $q->where('options_snapshot', 'like', '%"combo_id":'.$combo->id.',%')
+                    ->orWhere('note', 'like', '%COMBO_ID:'.$combo->id.'%');
                 if ($code !== '') {
                     $q->orWhere('note', 'like', '%COMBO:'.$code.'%');
                 }
@@ -1890,6 +1912,12 @@ final class ComboService
      */
     private function matchAllowedOption(array $options, int $productId, ?int $sizeId): ?array
     {
+        // Lựa chọn ghi đúng size này được ưu tiên, để phụ thu của size đó không bị bỏ qua.
+        foreach ($options as $opt) {
+            if ($sizeId !== null && (int) ($opt['product_id'] ?? 0) === $productId && (int) ($opt['product_size_id'] ?? 0) === $sizeId) {
+                return $opt;
+            }
+        }
         foreach ($options as $opt) {
             if ((int) ($opt['product_id'] ?? 0) !== $productId) {
                 continue;
@@ -1957,6 +1985,7 @@ final class ComboService
                     'unit' => $ing?->unit ?? '',
                 ];
                 $reasons[] = 'Nguyên liệu “'.$name.'” đã ngừng sử dụng hoặc không đủ tồn kho.';
+
                 continue;
             }
 
@@ -1999,6 +2028,10 @@ final class ComboService
      */
     private function resolveComboFromOrderItem(object $item, Collection $combosById, array $combosByCode): ?object
     {
+        if ($sale = ComboLines::of($item->options_snapshot ?? null)) {
+            return $combosById->get($sale['combo_id']);
+        }
+
         if (isset($item->combo_id) && $item->combo_id !== null) {
             $found = $combosById->get((int) $item->combo_id);
             if ($found) {

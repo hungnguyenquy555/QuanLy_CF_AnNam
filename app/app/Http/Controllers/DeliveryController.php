@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Domains\Pos\Services\B05_Invoice\ReceiptPrinter;
+use App\Support\ComboLines;
 use App\Support\OrderItems;
 use App\Support\OrderLedger;
 use App\Support\Stock;
@@ -16,7 +17,7 @@ class DeliveryController extends Controller
 {
     private function manager(): bool
     {
-        return in_array(auth()->user()->role, ['owner', 'cashier'], true);
+        return in_array(auth()->user()->role, ['owner', 'manager', 'cashier'], true);
     }
 
     public function index(): View
@@ -44,10 +45,10 @@ class DeliveryController extends Controller
 
     public function create(): View
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
 
         return view('staff.order', [
-            'table' => null, 'catalog' => OrderItems::catalog(false), 'formAction' => route('staff.deliveries.store'),
+            'table' => null, 'catalog' => OrderItems::catalog(false), 'combos' => ComboLines::catalog(ComboLines::DELIVERY), 'formAction' => route('staff.deliveries.store'),
             'backUrl' => route('staff.deliveries'), 'heading' => 'Tạo đơn giao hàng', 'cartKey' => 'delivery',
             'deliveryZones' => DB::table('delivery_zones')->where('active', true)->get(),
         ]);
@@ -55,7 +56,7 @@ class DeliveryController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
         $data = $request->validate(OrderItems::rules() + [
             'delivery_zone_id' => 'required|integer|exists:delivery_zones,id', 'recipient' => 'required|string|max:80',
             'phone' => 'required|string|max:25', 'address' => 'required|string|max:255', 'address_verified' => 'accepted',
@@ -74,7 +75,7 @@ class DeliveryController extends Controller
                 'order_id' => $orderId, 'source' => 'pos', 'request_key' => $data['request_key'], 'receipt_token' => Str::random(48),
                 'status' => 'confirmed', 'confirmed_by' => auth()->id(), 'confirmed_at' => now(), 'created_at' => now(), 'updated_at' => now(),
             ]);
-            OrderItems::insert($batch, $data['items'], false);
+            OrderItems::insert($batch, $data['items'], false, ComboLines::DELIVERY);
             Stock::reserveForBatch($batch);
             $id = DB::table('deliveries')->insertGetId([
                 'order_id' => $orderId, 'delivery_zone_id' => $zone->id, 'recipient' => $data['recipient'], 'phone' => $data['phone'], 'address' => $data['address'],
@@ -142,7 +143,7 @@ class DeliveryController extends Controller
 
     public function reconcile(Request $request, int $id): RedirectResponse
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
         $request->validate(['amount' => 'required|integer|min:1|max:1000000000', 'received' => 'accepted']);
 
         return DB::transaction(function () use ($request, $id) {

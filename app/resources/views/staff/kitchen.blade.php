@@ -5,7 +5,7 @@
 @section('content')
 @php
     $statusLabels = ['pending' => 'Chờ pha', 'preparing' => 'Đang pha', 'ready' => 'Sẵn sàng'];
-    $canServe = in_array(auth()->user()->role, ['owner', 'cashier'], true);
+    $canServe = in_array(auth()->user()->role, ['owner', 'manager', 'cashier'], true);
 @endphp
 <div class="kds-screen" id="kds-screen">
 <header class="kds-bar">

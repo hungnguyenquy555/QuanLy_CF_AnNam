@@ -2,11 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Domains\Shared\RbacService;
+use App\Domains\System\Services\F02_Rbac\PermissionCatalog;
 use App\Domains\System\Services\F03_Notification\NotificationInbox;
 use App\Domains\System\Services\F07_SecurityBackup\BackupService;
 use App\Models\User;
 use App\Support\BackupVault;
 use App\Support\SchedulerHeartbeat;
+use App\Support\StaffRoles;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -19,24 +22,10 @@ use Throwable;
 
 class SystemController extends Controller
 {
-    public const PERMISSIONS = [
-        'orders.view' => 'Xem đơn hàng',
-        'orders.pay' => 'Thu tiền',
-        'orders.discount' => 'Giảm giá',
-        'orders.refund' => 'Hoàn tiền',
-        'kitchen.operate' => 'Vận hành pha chế',
-        'inventory.manage' => 'Quản lý kho',
-        'reports.view' => 'Xem báo cáo',
-        'users.manage' => 'Quản lý nhân viên',
-        'settings.manage' => 'Cấu hình hệ thống',
-        'audit.view' => 'Xem nhật ký',
-    ];
-
     public function index(NotificationInbox $inbox): View
     {
         $this->role(['owner']);
         $branches = DB::table('branches')->orderBy('name')->get();
-        $permissions = DB::table('role_permissions')->get()->keyBy(fn ($row) => $row->role.'|'.$row->permission);
         $integrations = DB::table('system_integrations')->orderBy('kind')->orderBy('name')->get();
         $documents = DB::table('document_records as d')->leftJoin('users as u', 'u.id', '=', 'd.uploaded_by')
             ->select('d.*', 'u.name as uploader_name')->orderByDesc('d.id')->limit(50)->get();
@@ -52,14 +41,15 @@ class SystemController extends Controller
 
         return view('admin.system', [
             'branches' => $branches,
-            'permissions' => $permissions,
+            'permissionRoles' => StaffRoles::assignable(),
+            'permissionGroups' => self::permissionGroups(),
+            'rolePermissions' => array_map(fn (string $role): array => RbacService::permissionsOfRole($role), array_combine($roles = array_keys(StaffRoles::assignable()), $roles)),
             'staff' => User::query()->where('active', true)->orderBy('name')->get(['id', 'name', 'role']),
             'sentMessages' => $inbox->sentMessages(),
             'integrations' => $integrations,
             'documents' => $documents,
             'insights' => $insights,
             'backups' => $backups,
-            'permissionCatalog' => self::PERMISSIONS,
             'backupConfigured' => BackupVault::key() !== null && BackupVault::disk() !== null,
             'schedulerIsAlive' => SchedulerHeartbeat::isAlive(),
             'schedulerLastBeat' => SchedulerHeartbeat::lastBeat(),
@@ -88,24 +78,50 @@ class SystemController extends Controller
         return $page->with('success', 'Đã sao lưu và mở thử thành công'.($result['offsite'] === null ? '. Bản này mới chỉ nằm trên máy quán.' : ', bản mã hóa đã nằm ngoài máy quán.'));
     }
 
+    /**
+     * The permissions an owner can hand out, by topic. Managing staff, roles and settings stays with the owner.
+     *
+     * @return list<array{label: string, permissions: array<string, string>}>
+     */
+    private static function permissionGroups(): array
+    {
+        $groups = array_map(fn (array $group): array => [
+            'label' => $group['label'], 'permissions' => array_diff_key($group['permissions'], array_flip(PermissionCatalog::OWNER_ONLY)),
+        ], array_values(PermissionCatalog::GROUPS));
+
+        return array_values(array_filter($groups, fn (array $group): bool => $group['permissions'] !== []));
+    }
+
     public function savePermissions(Request $request): RedirectResponse
     {
         $this->role(['owner']);
         $data = $request->validate([
             'allowed' => 'nullable|array',
-            'allowed.*' => 'string',
+            'allowed.*' => 'string|max:100',
         ]);
-        $allowed = collect($data['allowed'] ?? []);
-        foreach (['cashier', 'barista'] as $role) {
-            foreach (array_keys(self::PERMISSIONS) as $permission) {
-                $value = $allowed->contains($role.'|'.$permission);
-                DB::table('role_permissions')->updateOrInsert(
-                    ['role' => $role, 'permission' => $permission],
-                    ['allowed' => $value, 'updated_at' => now(), 'created_at' => now()],
-                );
+        $chosen = array_fill_keys($data['allowed'] ?? [], true);
+        $codes = array_merge(...array_map(fn (array $group): array => array_keys($group['permissions']), self::permissionGroups()));
+        DB::transaction(function () use ($chosen, $codes): void {
+            $changes = [];
+            foreach (array_keys(StaffRoles::assignable()) as $role) {
+                $held = RbacService::permissionsOfRole($role);
+                foreach ($codes as $code) {
+                    $allow = isset($chosen[$role.'|'.$code]);
+                    // Untouched boxes are not saved, so the usual permissions of a role stay the usual ones.
+                    if ($allow === in_array($code, $held, true)) {
+                        continue;
+                    }
+                    DB::table('role_permissions')->updateOrInsert(
+                        ['role' => $role, 'permission' => $code],
+                        fn (bool $exists): array => ['allowed' => $allow, 'updated_at' => now()] + ($exists ? [] : ['created_at' => now()]),
+                    );
+                    $changes[StaffRoles::label($role)][$allow ? 'added' : 'removed'][] = $code;
+                }
             }
-        }
-        $this->audit('system.permissions_updated', 'role_permissions', 0);
+            if ($changes !== []) {
+                $this->audit('system.permissions_updated', 'role_permissions', 0, ['changes' => $changes]);
+            }
+        });
 
         return back()->with('success', 'Đã lưu ma trận phân quyền.');
     }

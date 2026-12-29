@@ -14,14 +14,18 @@ class OrderItems
      * Validation rules for an order request with its lines. Repeated ids inside one line are refused in price();
      * a "distinct" rule here would also wrongly refuse two lines that share a topping or an option such as "Ít đá".
      *
-     * @return array<string, string>
+     * @return array<string, string|list<string>>
      */
     public static function rules(): array
     {
         return [
             'request_key' => 'required|uuid',
             'items' => 'required|array|min:1|max:30',
-            'items.*.product_id' => 'required|integer|exists:products,id',
+            // A line is a dish, or a combo with the dishes the guest chose in it.
+            'items.*.product_id' => 'required_without:items.*.combo_id|nullable|integer|exists:products,id',
+            'items.*.combo_id' => 'nullable|integer|exists:combo_deals,id',
+            'items.*.combo_choices' => 'nullable|array|max:20',
+            'items.*.combo_choices.*' => ['string', 'regex:'.ComboLines::CHOICE_PATTERN],
             'items.*.size_id' => 'nullable|integer',
             'items.*.topping_ids' => 'nullable|array|max:5',
             'items.*.topping_ids.*' => 'integer',
@@ -88,28 +92,70 @@ class OrderItems
     }
 
     /**
+     * Whether the saved lines of a batch are what this request asks for. A request sent twice gets the same order back,
+     * while a different cart under the same key is refused (BR-06). The dishes of one combo count as one requested line.
+     *
+     * @param  Collection<int, object>  $stored  order_items rows in the order they were saved
+     * @param  array<int, array<string, mixed>>  $lines
+     */
+    public static function sameLines(Collection $stored, array $lines): bool
+    {
+        ksort($lines);
+        $ids = fn ($values): array => collect(is_array($values) ? $values : [])->map(fn ($id) => (int) $id)->sort()->values()->all();
+        $saved = [];
+        foreach ($stored as $item) {
+            $combo = ComboLines::of($item->options_snapshot);
+            if ($combo) {
+                $saved['combo-'.$combo['key']] ??= [$combo['combo_id'], $combo['choices'], $combo['quantity'], (string) $item->note];
+
+                continue;
+            }
+            $saved[] = [
+                (int) $item->product_id, $item->product_size_id === null ? null : (int) $item->product_size_id,
+                $ids(json_decode($item->topping_ids ?? '[]', true)), $ids(json_decode($item->option_value_ids ?? '[]', true)),
+                (int) $item->quantity, (string) $item->note,
+            ];
+        }
+        $requested = array_map(fn (array $line) => ! empty($line['combo_id'])
+            ? [(int) $line['combo_id'], ComboLines::choices($line['combo_choices'] ?? []), (int) $line['quantity'], (string) ($line['note'] ?? '')]
+            : [
+                (int) $line['product_id'], isset($line['size_id']) ? (int) $line['size_id'] : null,
+                $ids($line['topping_ids'] ?? []), $ids($line['option_value_ids'] ?? []), (int) $line['quantity'], (string) ($line['note'] ?? ''),
+            ], array_values($lines));
+
+        return array_values($saved) === $requested;
+    }
+
+    /**
      * Insert order lines with server-side prices, rejecting anything no longer on sale.
      *
      * @param  array<int, array<string, mixed>>  $lines
      */
-    public static function insert(int $batchId, array $lines, bool $isDemo): void
+    public static function insert(int $batchId, array $lines, bool $isDemo, string $place = ComboLines::TABLE): void
     {
-        foreach (self::price($lines, $isDemo) as $row) {
+        foreach (self::price($lines, $isDemo, $place) as $row) {
             DB::table('order_items')->insert(['order_batch_id' => $batchId] + $row + ['status' => 'pending', 'created_at' => now(), 'updated_at' => now()]);
         }
     }
 
     /**
      * Price order lines on the server from what is on sale now, without saving them. Stops the request with the
-     * reason when a dish, size, topping or option is no longer on sale.
+     * reason when a dish, size, topping or option is no longer on sale. A combo gives one row per dish in it; $place is
+     * the kind of order (see ComboLines), since a combo can be sold in some of them only.
      *
      * @param  array<int, array<string, mixed>>  $lines
      * @return list<array<string, mixed>>
      */
-    public static function price(array $lines, bool $isDemo): array
+    public static function price(array $lines, bool $isDemo, string $place = ComboLines::TABLE): array
     {
         $rows = [];
+        ksort($lines); // validate() lists dishes before combos; keep the order they were added in.
         foreach ($lines as $line) {
+            if (! empty($line['combo_id'])) {
+                array_push($rows, ...ComboLines::expand($line, $place, $isDemo));
+
+                continue;
+            }
             $product = DB::table('products')->where('id', $line['product_id'])->where('available', true)->where('is_demo', $isDemo)->first();
             abort_unless($product, 422, 'Món vừa chọn hiện không còn bán.');
             $sizeId = isset($line['size_id']) ? (int) $line['size_id'] : null;

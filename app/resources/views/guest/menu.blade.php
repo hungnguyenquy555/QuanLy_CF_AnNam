@@ -29,12 +29,39 @@
         </div>
         <div id="cats-sentinel" aria-hidden="true"></div>
         <nav class="g-cats" id="category-nav" aria-label="Danh mục">
+            @if($combos->isNotEmpty())
+                <a class="g-cat-chip active" href="#category-combo" data-target="category-combo"><span aria-hidden="true">🎁</span>Combo</a>
+            @endif
             @foreach($categories as $categoryName => $group)
-                <a class="g-cat-chip {{ $loop->first ? 'active' : '' }}" href="#category-{{ $loop->index }}" data-target="category-{{ $loop->index }}">@if($group->first()->category_icon)<span aria-hidden="true">{{ $group->first()->category_icon }}</span>@endif{{ $categoryName }}</a>
+                <a class="g-cat-chip {{ $loop->first && $combos->isEmpty() ? 'active' : '' }}" href="#category-{{ $loop->index }}" data-target="category-{{ $loop->index }}">@if($group->first()->category_icon)<span aria-hidden="true">{{ $group->first()->category_icon }}</span>@endif{{ $categoryName }}</a>
             @endforeach
         </nav>
 
         <div id="menu-sections">
+        @if($combos->isNotEmpty())
+            <section class="g-section" id="category-combo" aria-labelledby="category-title-combo">
+                <div class="g-section-head"><h2 id="category-title-combo">🎁 Combo</h2><span>{{ $combos->count() }} combo</span></div>
+                <div class="g-list">
+                @foreach($combos as $combo)
+                    <article class="g-item g-combo" data-combo-id="{{ $combo['id'] }}" data-search="{{ $combo['name'] }} {{ $combo['summary'] }} {{ $combo['description'] }}">
+                        <button class="g-item-open" type="button" aria-label="Xem {{ $combo['name'] }}">
+                            <span class="g-thumb">
+                                @if($combo['image'])<img src="{{ $combo['image'] }}" alt="" loading="lazy" decoding="async" width="96" height="96">@else<span class="g-thumb-fallback" aria-hidden="true">🎁</span>@endif
+                                <span class="g-qty-badge" hidden></span>
+                            </span>
+                            <span class="g-item-text">
+                                <span class="g-item-name">{{ $combo['name'] }}</span>
+                                <span class="g-item-desc">{{ $combo['summary'] }}</span>
+                                @if($combo['groups'])<span class="g-item-opts">@include('guest.partials.icon', ['name' => 'plus']) Chọn món</span>@endif
+                                <span class="g-price">{{ $money($combo['price']) }}@if($combo['savings'] > 0) <small>rẻ hơn {{ $money($combo['savings']) }}</small>@endif</span>
+                            </span>
+                        </button>
+                        <button class="g-add" type="button" data-quick-add aria-label="{{ $combo['groups'] ? 'Chọn món và thêm '.$combo['name'] : 'Thêm nhanh '.$combo['name'].' vào giỏ' }}">@include('guest.partials.icon', ['name' => 'plus'])</button>
+                    </article>
+                @endforeach
+                </div>
+            </section>
+        @endif
         @foreach($categories as $categoryName => $group)
             <section class="g-section" id="category-{{ $loop->index }}" aria-labelledby="category-title-{{ $loop->index }}">
                 <div class="g-section-head"><h2 id="category-title-{{ $loop->index }}">{{ $group->first()->category_icon }} {{ $categoryName }}</h2><span>{{ $group->count() }} món</span></div>
@@ -152,11 +179,14 @@
 </div>
 <div class="g-toast" id="toast" role="status" aria-live="polite" hidden></div>
 
+<script src="{{ asset('combo-picker.js') }}?v={{ filemtime(public_path('combo-picker.js')) }}"></script>
 <script>
 (() => {
     const storageKey = 'an-nam-cart:{{ $table->qr_token }}';
     const MAX_QTY = 20;
-    const items = [...document.querySelectorAll('.g-item')];
+    const items = [...document.querySelectorAll('.g-item:not(.g-combo)')];
+    const comboItems = [...document.querySelectorAll('.g-combo')];
+    const combos = new Map(@json($combos).map((combo) => [String(combo.id), combo]));
     const byId = new Map(items.map((item) => [item.dataset.id, item]));
     const money = (value) => new Intl.NumberFormat('vi-VN').format(value) + ' ₫';
     const readCart = () => { try { return JSON.parse(sessionStorage.getItem(storageKey) || '{}'); } catch { return {}; } };
@@ -165,6 +195,10 @@
     const sortIds = (ids) => ids.map(String).sort((a, b) => Number(a) - Number(b));
     const cartKey = (id, sizeId, toppingIds, optionIds) => [id, sizeId || '', sortIds(toppingIds).join(','), sortIds(optionIds).join(',')].join(':').replace(/:+$/, '');
     const parseKey = (key) => { const [id, sizeId, toppings, options] = key.split(':'); return { id, sizeId: sizeId || null, toppingIds: (toppings || '').split(',').filter(Boolean), optionIds: (options || '').split(',').filter(Boolean) }; };
+
+    // A combo in the cart is kept as "combo:id:choice,choice".
+    const comboKey = (id, choices) => ['combo', id, [...choices].sort().join(',')].join(':');
+    const parseCombo = (key) => { const [kind, id, choices] = key.split(':'); return kind === 'combo' ? { id, combo: combos.get(id), choices: (choices || '').split(',').filter(Boolean) } : null; };
 
     function unitPrice(item, sizeId, toppingIds) {
         const root = config(item);
@@ -188,15 +222,17 @@
         const perItem = new Map();
         let count = 0, total = 0;
         for (const [key, line] of Object.entries(cart)) {
-            const parsed = parseKey(key), item = byId.get(parsed.id);
-            const price = item ? unitPrice(item, parsed.sizeId, parsed.toppingIds) : null;
-            const quantity = Number(line.quantity || 0);
+            const chosen = parseCombo(key), parsed = parseKey(key), item = byId.get(parsed.id);
+            const price = chosen
+                ? (chosen.combo && ComboPicker.fits(chosen.combo, chosen.choices) ? ComboPicker.price(chosen.combo, chosen.choices) : null)
+                : (item ? unitPrice(item, parsed.sizeId, parsed.toppingIds) : null);
+            const quantity = Number(line.quantity || 0), itemKey = chosen ? 'combo-' + chosen.id : parsed.id;
             if (price === null || quantity < 1) { continue; }
             count += quantity; total += quantity * price;
-            perItem.set(parsed.id, (perItem.get(parsed.id) || 0) + quantity);
+            perItem.set(itemKey, (perItem.get(itemKey) || 0) + quantity);
         }
-        items.forEach((item) => {
-            const badge = item.querySelector('.g-qty-badge'), quantity = perItem.get(item.dataset.id) || 0;
+        [...items, ...comboItems].forEach((item) => {
+            const badge = item.querySelector('.g-qty-badge'), quantity = perItem.get(item.dataset.comboId ? 'combo-' + item.dataset.comboId : item.dataset.id) || 0;
             badge.hidden = ! quantity; badge.textContent = quantity ? '×' + quantity : '';
         });
         document.getElementById('cart-count').textContent = count;
@@ -234,6 +270,18 @@
             toast(added ? 'Đã thêm ' + item.dataset.name + (size ? ' (size ' + size.dataset.label + ')' : '') : 'Tối đa ' + MAX_QTY + ' ly mỗi lựa chọn');
         });
         item.querySelector('.g-item-open').addEventListener('click', () => openSheet(item));
+    });
+
+    // Combos: the dishes are fixed, or picked in each group first.
+    comboItems.forEach((item) => {
+        const combo = combos.get(item.dataset.comboId);
+        const add = (choices, quantity, note) => {
+            const added = addToCart(comboKey(combo.id, choices), quantity, note);
+            toast(added ? 'Đã thêm ' + (added > 1 ? added + ' × ' : '') + combo.name : 'Tối đa ' + MAX_QTY + ' combo mỗi lựa chọn');
+        };
+        const pick = () => ComboPicker.open(combo, { max: MAX_QTY, button: 'Thêm vào giỏ', buttonClass: 'g-btn' }, (chosen) => add(chosen.choices, chosen.quantity, chosen.note));
+        item.querySelector('.g-item-open').addEventListener('click', pick);
+        item.querySelector('[data-quick-add]').addEventListener('click', () => { if (combo.groups.length) { pick(); } else { add([], 1, ''); } });
     });
 
     // Product sheet.
@@ -292,7 +340,7 @@
     document.getElementById('menu-search').addEventListener('input', (event) => {
         const query = normalize(event.target.value.trim());
         let visible = 0;
-        items.forEach((item) => { const match = normalize(item.dataset.search).includes(query); item.hidden = ! match; if (match) { visible++; } });
+        [...items, ...comboItems].forEach((item) => { const match = normalize(item.dataset.search).includes(query); item.hidden = ! match; if (match) { visible++; } });
         document.querySelectorAll('.g-section').forEach((section) => { section.hidden = ! section.querySelector('.g-item:not([hidden])'); });
         document.getElementById('search-empty').hidden = visible > 0;
     });

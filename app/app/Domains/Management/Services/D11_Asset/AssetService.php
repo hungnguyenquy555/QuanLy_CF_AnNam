@@ -109,9 +109,59 @@ final class AssetService
         return self::CATEGORIES[$category]['group'] ?? 'other';
     }
 
+    /**
+     * Số ngày báo trước khi hết bảo hành (D11.10).
+     */
+    public const WARRANTY_NOTICE_DAYS = 30;
+
+    /**
+     * Thông tin nhận diện, vị trí và bảo hành: cột => số ký tự tối đa (0 = ngày).
+     */
+    private const DETAIL_COLUMNS = [
+        'model' => 80, 'serial_number' => 80, 'location' => 120, 'in_service_on' => 0, 'warranty_until' => 0, 'warranty_terms' => 255,
+    ];
+
     public function __construct(
         private readonly DepreciationService $depreciation,
     ) {}
+
+    /**
+     * Các ô chi tiết có trong dữ liệu gửi lên; ô không gửi thì giữ nguyên giá trị cũ.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, int|string|null>
+     */
+    private static function details(array $data, object $actor): array
+    {
+        $details = [];
+        foreach (self::DETAIL_COLUMNS as $column => $length) {
+            if (array_key_exists($column, $data)) {
+                $value = trim((string) $data[$column]);
+                $details[$column] = $value === '' ? null : ($length > 0 ? mb_substr($value, 0, $length) : $value);
+            }
+        }
+        if (array_key_exists('useful_life_months', $data)) {
+            abort_unless(self::canSeeCost($actor), 403, 'Chỉ Chủ quán hoặc Kế toán được đặt thời gian khấu hao.');
+            $details['useful_life_months'] = $data['useful_life_months'] === null ? null : (int) $data['useful_life_months'];
+        }
+
+        return $details;
+    }
+
+    /**
+     * D11.10: Tài sản đang dùng có bảo hành hết trong số ngày báo trước, gần hết nhất đứng đầu.
+     *
+     * @param  Collection<int, object>  $assets
+     * @return Collection<int, object>
+     */
+    public static function endingWarranties(Collection $assets): Collection
+    {
+        return $assets
+            ->filter(fn (object $asset): bool => $asset->status !== 'disposed' && $asset->warranty_days_left !== null
+                && $asset->warranty_days_left >= 0 && $asset->warranty_days_left <= self::WARRANTY_NOTICE_DAYS)
+            ->sortBy('warranty_days_left')
+            ->values();
+    }
 
     /**
      * @param  array<string, mixed>  $filters
@@ -135,7 +185,9 @@ final class AssetService
             })
             ->when($q !== '', function ($query) use ($q): void {
                 $query->where(function ($inner) use ($q): void {
-                    $inner->where('name', 'like', '%'.$q.'%')->orWhere('note', 'like', '%'.$q.'%');
+                    foreach (['name', 'note', 'model', 'serial_number', 'device_code', 'location'] as $column) {
+                        $inner->orWhere($column, 'like', '%'.$q.'%');
+                    }
                     if (preg_match('/^(?:TS-)?0*(\d+)$/i', $q, $m)) {
                         $inner->orWhere('id', (int) $m[1]);
                     }
@@ -231,11 +283,12 @@ final class AssetService
             'status' => $status,
             'note' => trim((string) ($data['note'] ?? '')),
             'payment' => $payment,
+            'details' => self::details($data, $actor),
         ];
 
         $result = IdempotencyService::run('d11.asset.create', $requestKey, $payload, function () use ($payload, $actor): array {
             $now = now();
-            $id = (int) DB::table('business_assets')->insertGetId([
+            $id = (int) DB::table('business_assets')->insertGetId($payload['details'] + [
                 'name' => mb_substr($payload['name'], 0, 120),
                 'category' => $payload['category'],
                 'acquired_on' => $payload['acquired_on'],
@@ -293,7 +346,7 @@ final class AssetService
                 'acquired_on' => (string) $data['acquired_on'],
                 'quantity' => (int) $data['quantity'],
                 'note' => trim((string) ($data['note'] ?? '')) !== '' ? mb_substr(trim((string) $data['note']), 0, 255) : null,
-            ];
+            ] + self::details($data, $actor);
             $changes = AuditService::diff($asset, $after);
             if ($changes === []) {
                 return;
@@ -617,6 +670,11 @@ final class AssetService
         $row->group_label = self::GROUPS[$row->group];
         $row->status_label = self::STATUSES[$row->status] ?? (string) $row->status;
         $row->acquired_on = substr((string) $row->acquired_on, 0, 10);
+        foreach (['in_service_on', 'warranty_until'] as $column) {
+            $row->{$column} = $row->{$column} === null ? null : substr((string) $row->{$column}, 0, 10);
+        }
+        $row->warranty_days_left = $row->warranty_until === null ? null
+            : (int) CarbonImmutable::parse($today ?? CarbonImmutable::now()->toDateString())->diffInDays(CarbonImmutable::parse($row->warranty_until), false);
 
         if ($withCost) {
             $row->cost = (int) $row->cost;
@@ -624,7 +682,7 @@ final class AssetService
             $row->depreciation = $this->depreciation->summary($row, $today);
             $row->purchase_voucher_id = DB::table('finance_vouchers')->where('source_key', self::purchaseSourceKey($row->id))->value('id');
         } else {
-            unset($row->cost, $row->residual_value);
+            unset($row->cost, $row->residual_value, $row->related_cost, $row->useful_life_months);
         }
 
         return $row;

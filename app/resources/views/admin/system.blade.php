@@ -16,20 +16,31 @@
 <div class="tab-content">
     <div class="tab-pane fade show active" id="auth">
         <div class="row g-3">
-            <div class="col-lg-8">
+            <div class="col-xl-9">
                 <div class="card mb-3"><div class="card-header"><h2 class="h6 mb-0">Ma trận phân quyền nhân viên</h2></div><div class="card-body">
                     <form method="post" action="{{ route('admin.system.permissions') }}">@csrf
-                        <div class="table-responsive"><table class="table table-sm align-middle mb-3"><thead><tr><th class="ps-2">Quyền</th><th class="text-center">Thu ngân</th><th class="text-center">Pha chế</th></tr></thead><tbody>
-                        @foreach($permissionCatalog as $key => $label)
-                            @php $cash = (bool) ($permissions['cashier|'.$key]->allowed ?? false); $bar = (bool) ($permissions['barista|'.$key]->allowed ?? false); @endphp
-                            <tr><td class="ps-2">{{ $label }}</td><td class="text-center"><input type="checkbox" name="allowed[]" value="cashier|{{ $key }}" @checked($cash)></td><td class="text-center"><input type="checkbox" name="allowed[]" value="barista|{{ $key }}" @checked($bar)></td></tr>
-                        @endforeach
-                        </tbody></table></div>
+                        <p class="text-muted small">Ô được đánh dấu là việc vai trò đó đang được làm. Chủ quán luôn có mọi quyền. Tài khoản nhân viên, phân quyền và cấu hình quán chỉ chủ quán quản lý được.</p>
+                        <div class="table-responsive mb-3" style="max-height: 70vh"><table class="table table-sm align-middle mb-0">
+                            <thead class="sticky-top"><tr><th class="ps-2">Quyền</th>@foreach($permissionRoles as $roleLabel)<th class="text-center small">{{ $roleLabel }}</th>@endforeach</tr></thead>
+                            @foreach($permissionGroups as $group)
+                            <tbody>
+                                <tr class="table-light"><th class="ps-2 small" colspan="{{ count($permissionRoles) + 1 }}">{{ $group['label'] }}</th></tr>
+                                @foreach($group['permissions'] as $code => $label)
+                                <tr>
+                                    <td class="ps-2">{{ $label }}</td>
+                                    @foreach($permissionRoles as $role => $roleLabel)
+                                    <td class="text-center"><input class="form-check-input" type="checkbox" name="allowed[]" value="{{ $role }}|{{ $code }}" aria-label="{{ $roleLabel }}: {{ $label }}" @checked(in_array($code, $rolePermissions[$role], true))></td>
+                                    @endforeach
+                                </tr>
+                                @endforeach
+                            </tbody>
+                            @endforeach
+                        </table></div>
                         <button class="btn btn-primary">Lưu phân quyền</button>
                     </form>
                 </div></div>
             </div>
-            <div class="col-lg-4">
+            <div class="col-xl-3">
                 <div class="card mb-3"><div class="card-header"><h2 class="h6 mb-0">Xác thực 2 lớp</h2></div><div class="card-body"><p class="text-muted small mb-2">Chủ quán và nhân viên có thể bật TOTP hoặc email trong mục tài khoản.</p><a class="btn btn-outline-primary w-100" href="{{ route('account.two-factor') }}">Quản lý xác thực của tôi</a></div></div>
                 <div class="card"><div class="card-header"><h2 class="h6 mb-0">Chi nhánh</h2></div><div class="card-body">
                     <form method="post" action="{{ route('admin.system.branches') }}" class="mb-3">@csrf

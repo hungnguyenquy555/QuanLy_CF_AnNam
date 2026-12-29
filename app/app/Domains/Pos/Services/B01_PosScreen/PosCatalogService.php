@@ -2,6 +2,7 @@
 
 namespace App\Domains\Pos\Services\B01_PosScreen;
 
+use App\Support\ComboLines;
 use App\Support\ProductImage;
 use App\Support\TableGroup;
 use Illuminate\Support\Collection;
@@ -50,6 +51,20 @@ final class PosCatalogService
         }
 
         return $products->values()->all();
+    }
+
+    /**
+     * D04.10 — Combo bán được ngay cho hình thức này; ẩn combo có món đang ngoài mùa hoặc ngoài khung giờ bán.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function combos(bool $isDemo = false, string $channel = 'dine_in'): array
+    {
+        $combos = ComboLines::catalog(ComboLines::placeOf($channel), $isDemo);
+        $products = DB::table('products')->whereIn('id', $combos->pluck('product_ids')->flatten())->get()->keyBy('id');
+
+        return $combos->filter(fn (array $combo) => collect($combo['product_ids'])->every(fn (int $id) => $this->sellability($products[$id])['sellable']))
+            ->values()->all();
     }
 
     /**

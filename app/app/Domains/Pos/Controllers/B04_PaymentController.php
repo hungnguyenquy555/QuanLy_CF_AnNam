@@ -5,6 +5,7 @@ namespace App\Domains\Pos\Controllers;
 use App\Domains\Pos\Services\B04_Payment\OrderAdjustmentService;
 use App\Domains\Pos\Services\B04_Payment\PaymentCollectionService;
 use App\Domains\Shared\DomainController;
+use App\Domains\Shared\MoneyService;
 use App\Domains\Shared\PaymentService;
 use App\Domains\Shared\RbacService;
 use App\Support\OrderLedger;
@@ -183,10 +184,32 @@ final class B04_PaymentController extends DomainController
     {
         $this->requirePermission('orders.pay');
         $this->order($orderId);
-        $data = $request->validate(['code' => 'required|string|max:40']);
-        $result = $this->adjustments->applyVoucher($orderId, $data['code'], (int) Auth::id());
+        $data = $request->validate(['code' => 'required|string|max:40', 'phone' => 'nullable|string|max:20'], ['code.required' => 'Hãy nhập mã voucher.']);
+        $result = $this->adjustments->applyVoucher($orderId, $data['code'], $data['phone'] ?? null);
 
-        return $this->respond($request, $result, 'Đã áp voucher.', 200, $orderId);
+        return $this->voucherReply($request, $result, 'Đã áp voucher '.$result['code'].', giảm '.MoneyService::formatVnd($result['discount']).'.');
+    }
+
+    /**
+     * B04.16 — Gỡ voucher khi chưa thu tiền.
+     */
+    public function removeVoucher(Request $request, int $orderId): RedirectResponse|JsonResponse
+    {
+        $this->requirePermission('orders.pay');
+        $this->order($orderId);
+        $result = $this->adjustments->removeVoucher($orderId, (int) Auth::id());
+
+        return $this->voucherReply($request, $result, 'Đã gỡ voucher '.$result['code'].'.');
+    }
+
+    /**
+     * Voucher được nhập ở cả trang thanh toán, trang bàn và trang đơn, nên trả nhân viên về đúng trang vừa bấm.
+     *
+     * @param  array<string, mixed>  $result
+     */
+    private function voucherReply(Request $request, array $result, string $message): RedirectResponse|JsonResponse
+    {
+        return $request->expectsJson() ? response()->json(['message' => $message, 'data' => $result]) : back()->with('success', $message);
     }
 
     /**

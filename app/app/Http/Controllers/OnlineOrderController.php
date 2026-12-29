@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\ComboLines;
 use App\Support\OrderItems;
 use App\Support\OrderLedger;
 use App\Support\ShopSettings;
@@ -41,6 +42,7 @@ class OnlineOrderController extends Controller
         'items.max' => 'Mỗi đơn có tối đa :max dòng món.',
         'items.*' => 'Giỏ hàng chưa hợp lệ. Hãy tải lại trang giỏ hàng.',
         'items.*.product_id.*' => 'Có món trong giỏ không còn trong thực đơn. Hãy xem lại giỏ hàng.',
+        'items.*.combo_id.*' => 'Có combo trong giỏ không còn bán. Hãy xem lại giỏ hàng.',
         'items.*.quantity.*' => 'Số lượng mỗi món từ 1 đến 20.',
         'items.*.topping_ids.max' => 'Mỗi món chọn tối đa :max topping.',
         'items.*.note.*' => 'Ghi chú mỗi món tối đa 300 ký tự.',
@@ -145,7 +147,7 @@ class OnlineOrderController extends Controller
      */
     private function create(array $data, ?int $customerId): string
     {
-        $rows = OrderItems::price($data['items'], false);
+        $rows = OrderItems::price($data['items'], false, ComboLines::WEB);
         $total = (int) array_sum(array_column($rows, 'line_total'));
         abort_if($total !== (int) $data['expected_total'], 409, 'Giá món vừa thay đổi. Tổng mới là '.number_format($total, 0, ',', '.').' ₫. Hãy xem lại giỏ hàng rồi đặt lại.');
         $pickupAt = CarbonImmutable::createFromFormat('Y-m-d H:i|', $data['pickup_at']);
@@ -167,7 +169,7 @@ class OnlineOrderController extends Controller
             'is_demo' => false, 'status' => 'open', 'created_at' => now(), 'updated_at' => now(),
         ]);
         if (filled($data['voucher_code'] ?? null)) {
-            Voucher::applyToOrder($orderId, (string) $data['voucher_code']);
+            Voucher::applyToOrder($orderId, (string) $data['voucher_code'], $total);
         }
         $batchId = DB::table('order_batches')->insertGetId([
             'source' => 'web',
@@ -217,27 +219,8 @@ class OnlineOrderController extends Controller
             || CarbonImmutable::parse($existing->pickup_at)->format('Y-m-d H:i') !== $data['pickup_at']) {
             return false;
         }
-        $stored = DB::table('order_items')->where('order_batch_id', $existing->batch_id)->orderBy('id')
-            ->get(['product_id', 'product_size_id', 'topping_ids', 'option_value_ids', 'quantity', 'note'])->values();
-        $lines = array_values($data['items']);
-        if ($stored->count() !== count($lines)) {
-            return false;
-        }
-        $ids = fn ($values): array => collect(is_array($values) ? $values : [])->map(fn ($id) => (int) $id)->sort()->values()->all();
-        foreach ($lines as $index => $line) {
-            $item = $stored[$index];
-            $sizeId = isset($line['size_id']) ? (int) $line['size_id'] : null;
-            if ((int) $item->product_id !== (int) $line['product_id']
-                || ($item->product_size_id === null ? null : (int) $item->product_size_id) !== $sizeId
-                || $ids(json_decode($item->topping_ids ?? '[]', true)) !== $ids($line['topping_ids'] ?? [])
-                || $ids(json_decode($item->option_value_ids ?? '[]', true)) !== $ids($line['option_value_ids'] ?? [])
-                || (int) $item->quantity !== (int) $line['quantity']
-                || (string) ($item->note ?? '') !== (string) ($line['note'] ?? '')) {
-                return false;
-            }
-        }
 
-        return true;
+        return OrderItems::sameLines(DB::table('order_items')->where('order_batch_id', $existing->batch_id)->orderBy('id')->get(), $data['items']);
     }
 
     private function placed(string $token): RedirectResponse

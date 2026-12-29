@@ -97,6 +97,7 @@ Route::middleware(['web', 'auth:web', EnsureOwnerTwoFactor::class])->group(funct
         Route::post('/orders/{orderId}/discount', [B04_PaymentController::class, 'discount'])->whereNumber('orderId')->name('discount');
         Route::post('/orders/{orderId}/surcharge', [B04_PaymentController::class, 'surcharge'])->whereNumber('orderId')->name('surcharge');
         Route::post('/orders/{orderId}/voucher', [B04_PaymentController::class, 'voucher'])->whereNumber('orderId')->name('voucher');
+        Route::post('/orders/{orderId}/voucher/remove', [B04_PaymentController::class, 'removeVoucher'])->whereNumber('orderId')->name('voucher.remove');
         Route::post('/orders/{orderId}/split', [B04_PaymentController::class, 'split'])->whereNumber('orderId')->name('split');
         Route::post('/orders/{orderId}/refund', [B04_PaymentController::class, 'refund'])->whereNumber('orderId')->name('refund');
     });

@@ -29,7 +29,7 @@
         <div class="card mb-3"><div class="card-body">
             <dl class="row small mb-0">
                 <dt class="col-7">Tiền món</dt><dd class="col-5 text-end">{{ $money($summary['subtotal']) }}</dd>
-                <dt class="col-7">Giảm giá</dt><dd class="col-5 text-end">−{{ $money($summary['discount']) }}</dd>
+                <dt class="col-7">Giảm giá @if($order->discount_reason)<small class="text-muted">· {{ $order->discount_reason }}</small>@endif</dt><dd class="col-5 text-end">−{{ $money($summary['discount']) }}</dd>
                 <dt class="col-7">Phụ thu</dt><dd class="col-5 text-end">{{ $money($summary['surcharge']) }}</dd>
                 <dt class="col-7">Phí giao hàng</dt><dd class="col-5 text-end">{{ $money($summary['delivery_fee']) }}</dd>
                 <dt class="col-7 fw-bold">Phải trả</dt><dd class="col-5 text-end fw-bold">{{ $money($summary['payable']) }}</dd>
@@ -103,8 +103,15 @@
         </div></div>
         @endif
 
+        @if($canPay && $order->status === 'open' && ($summary['subtotal'] > 0 || $order->voucher_id))
+        <div class="card mb-3"><div class="card-header">Voucher</div><div class="card-body">@include('pos.b04.voucher')</div></div>
+        @endif
+
         @if($canDiscount && $order->status === 'open')
         <div class="card mb-3"><div class="card-header">Giảm giá</div><div class="card-body">
+            @if($order->voucher_id)
+            <p class="small text-muted mb-0">Đơn đang dùng voucher {{ $order->voucher_code }}. Gỡ mã trước khi giảm giá tay.</p>
+            @else
             <form method="post" action="{{ route('b04.discount', $order->id) }}" class="row g-2">
                 @csrf
                 <div class="col-4"><select class="form-select form-select-sm" name="type" aria-label="Loại giảm"><option value="percent">%</option><option value="amount">₫</option></select></div>
@@ -112,6 +119,7 @@
                 <div class="col-12"><input class="form-control form-control-sm" name="reason" maxlength="255" placeholder="Lý do giảm giá"></div>
                 <div class="col-12"><button class="btn btn-outline-secondary btn-sm">Áp dụng</button></div>
             </form>
+            @endif
         </div></div>
         @endif
 

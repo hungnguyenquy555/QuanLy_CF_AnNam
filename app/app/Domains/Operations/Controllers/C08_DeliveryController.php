@@ -7,6 +7,7 @@ use App\Domains\Operations\Services\C08_Delivery\DeliveryOrderService;
 use App\Domains\Operations\Services\C08_Delivery\DeliveryStatsService;
 use App\Domains\Operations\Services\C08_Delivery\DeliveryZoneService;
 use App\Domains\Shared\DomainController;
+use App\Support\ComboLines;
 use App\Support\OrderItems;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -82,7 +83,7 @@ final class C08_DeliveryController extends DomainController
         $this->requireRoles(['owner', 'manager', 'cashier']);
 
         return view('staff.order', [
-            'table' => null, 'catalog' => OrderItems::catalog(false), 'formAction' => route('c08.orders.store'),
+            'table' => null, 'catalog' => OrderItems::catalog(false), 'combos' => ComboLines::catalog(ComboLines::DELIVERY), 'formAction' => route('c08.orders.store'),
             'backUrl' => route('c08.index'), 'heading' => 'Tạo đơn giao hàng', 'cartKey' => 'delivery',
             'deliveryZones' => $this->zones->listZones(true),
             'couriers' => DB::table('users')

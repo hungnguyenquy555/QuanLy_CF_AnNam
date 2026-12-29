@@ -12,7 +12,7 @@ class PaymentAttemptController extends Controller
 {
     public function store(Request $request, int $id): RedirectResponse
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
         $data = $request->validate(['amount' => 'required|integer|min:1|max:1000000000', 'request_key' => 'required|uuid']);
         DB::transaction(function () use ($id, $data) {
             $order = DB::table('orders')->where('id', $id)->lockForUpdate()->first();
@@ -40,7 +40,7 @@ class PaymentAttemptController extends Controller
 
     public function resolve(Request $request, int $id, int $payment): RedirectResponse
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
         $data = $request->validate([
             'status' => 'required|in:succeeded,failed,cancelled',
             'reason' => 'required_unless:status,succeeded|nullable|string|max:255',

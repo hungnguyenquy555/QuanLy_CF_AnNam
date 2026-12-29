@@ -8,6 +8,7 @@ use App\Domains\Pos\Services\B01_PosScreen\PosSendService;
 use App\Domains\Pos\Services\B05_Invoice\ReceiptPrinter;
 use App\Domains\Shared\DomainController;
 use App\Support\CashDrawer;
+use App\Support\ComboLines;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -40,6 +41,7 @@ final class B01_PosScreenController extends DomainController
         $data = [
             'categories' => $this->catalog->categories(),
             'products' => $this->catalog->products(null, null, false, 'dine_in', $branchId),
+            'combos' => $this->catalog->combos(),
             'bestSellers' => $this->catalog->bestSellers(),
             'channels' => $this->catalog->channels(),
             'deliveryZones' => $this->catalog->deliveryZones(),
@@ -54,8 +56,8 @@ final class B01_PosScreenController extends DomainController
         }
 
         return view('pos.b01.index', $data + [
-            // The full order page takes these two roles only; the others open the payment page.
-            'usesOrderPage' => in_array(Auth::guard('web')->user()?->role, ['owner', 'cashier'], true),
+            // The full order page takes these roles only; the others open the payment page.
+            'usesOrderPage' => in_array(Auth::guard('web')->user()?->role, ['owner', 'manager', 'cashier'], true),
         ]);
     }
 
@@ -76,6 +78,7 @@ final class B01_PosScreenController extends DomainController
 
         return response()->json([
             'products' => $this->catalog->products($filters['category_id'] ?? null, $filters['q'] ?? null, $isDemo, $filters['channel'] ?? 'dine_in', $branchId),
+            'combos' => $this->catalog->combos($isDemo, $filters['channel'] ?? 'dine_in'),
         ]);
     }
 
@@ -171,7 +174,10 @@ final class B01_PosScreenController extends DomainController
     {
         return [
             'lines' => ($required ? 'required' : 'nullable').'|array|max:'.PosDraftService::MAX_LINES,
-            'lines.*.product_id' => 'required|integer|exists:products,id',
+            'lines.*.product_id' => 'required_without:lines.*.combo_id|nullable|integer|exists:products,id',
+            'lines.*.combo_id' => 'nullable|integer|exists:combo_deals,id',
+            'lines.*.combo_choices' => 'nullable|array|max:20',
+            'lines.*.combo_choices.*' => ['string', 'regex:'.ComboLines::CHOICE_PATTERN],
             'lines.*.size_id' => 'nullable|integer',
             'lines.*.topping_ids' => 'nullable|array|max:20',
             'lines.*.topping_ids.*' => 'integer',

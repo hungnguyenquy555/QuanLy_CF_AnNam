@@ -3,7 +3,7 @@
 @section('topbar', 'Chi tiết bàn')
 @section('content')
 @php
-    $canCollect = in_array(auth()->user()->role, ['owner', 'cashier'], true);
+    $canCollect = in_array(auth()->user()->role, ['owner', 'manager', 'cashier'], true);
     $tableSubtitle = ($table->area_name ?: 'Khu vực chung').($table->capacity ? ' · '.$table->capacity.' chỗ' : '')
         .($session ? ' · Khách vào lúc '.\Carbon\Carbon::parse($session->created_at)->format('H:i') : '');
     $partyName = $joinedTables->pluck('name')->prepend($table->name)->implode(' + ');

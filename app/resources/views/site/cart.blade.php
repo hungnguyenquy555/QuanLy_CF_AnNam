@@ -273,10 +273,11 @@
     function normalize(raw) {
         if (!raw || typeof raw !== 'object') { return null; }
         var productId = parseInt(raw.product_id, 10);
-        if (!(productId > 0)) { return null; }
+        var comboId = parseInt(raw.combo_id, 10);
+        if (!(productId > 0) && !(comboId > 0)) { return null; }
         var sizeId = parseInt(raw.size_id, 10);
         var line = {
-            product_id: productId,
+            product_id: comboId > 0 ? null : productId,
             name: String(raw.name || 'Món').slice(0, 120),
             image: typeof raw.image === 'string' ? raw.image : null,
             size_id: sizeId > 0 ? sizeId : null,
@@ -289,6 +290,10 @@
             quantity: Math.max(1, Math.min(MAX_QTY, parseInt(raw.quantity, 10) || 1)),
             unit_price: Math.max(0, parseInt(raw.unit_price, 10) || 0)
         };
+        if (comboId > 0) {
+            line.combo_id = comboId;
+            line.combo_choices = texts(raw.combo_choices).slice(0, 20);
+        }
         line.key = SiteCart.lineKey(line);
         return line;
     }
@@ -329,7 +334,7 @@
     // What an order request would contain, to tell whether the cart changed since it was sent.
     function signature() {
         return JSON.stringify(state.cart.items.map(function (line) {
-            return [line.product_id, line.size_id, line.topping_ids, line.option_value_ids, line.quantity, line.note];
+            return [line.combo_id || line.product_id, line.combo_choices || line.size_id, line.topping_ids, line.option_value_ids, line.quantity, line.note];
         }));
     }
 
@@ -376,6 +381,7 @@
         if (items.length > MAX_LINES) { state.checking = false; state.problem = 'too-many'; render(); return; }
         var body = JSON.stringify({
             items: items.map(function (line) {
+                if (line.combo_id) { return { combo_id: line.combo_id, combo_choices: line.combo_choices, quantity: line.quantity }; }
                 return { product_id: line.product_id, size_id: line.size_id, topping_ids: line.topping_ids, option_value_ids: line.option_value_ids, quantity: line.quantity };
             })
         });
@@ -471,7 +477,7 @@
                     el('button', { type: 'button', 'data-step': '1', 'data-index': index, 'data-focus': 'plus-' + index, 'aria-label': 'Tăng số lượng ' + line.name, text: '+' })
                 ]),
                 el('button', { type: 'button', 'class': 's-btn light small', 'data-note-toggle': index, 'data-focus': 'note-toggle-' + index, 'aria-expanded': state.noteOpen === index ? 'true' : 'false', text: line.note ? 'Sửa ghi chú' : 'Thêm ghi chú' }),
-                el('a', { href: productUrl.replace('999999999', String(line.product_id)), 'data-edit': index, text: 'Đổi size/topping' }),
+                line.combo_id ? null : el('a', { href: productUrl.replace('999999999', String(line.product_id)), 'data-edit': index, text: 'Đổi size/topping' }),
                 el('button', { type: 'button', 'class': 's-btn danger small', 'data-remove': index, 'aria-label': 'Xóa ' + line.name + ' khỏi giỏ', text: 'Xóa' })
             ]),
             state.noteOpen === index ? noteEditor(line, index) : null
@@ -806,7 +812,12 @@
             }
             state.cart.items.forEach(function (line, i) {
                 var prefix = 'items[' + i + ']';
-                hidden(prefix + '[product_id]', line.product_id);
+                if (line.combo_id) {
+                    hidden(prefix + '[combo_id]', line.combo_id);
+                    line.combo_choices.forEach(function (choice) { hidden(prefix + '[combo_choices][]', choice); });
+                } else {
+                    hidden(prefix + '[product_id]', line.product_id);
+                }
                 if (line.size_id) { hidden(prefix + '[size_id]', line.size_id); }
                 line.topping_ids.forEach(function (id) { hidden(prefix + '[topping_ids][]', id); });
                 line.option_value_ids.forEach(function (id) { hidden(prefix + '[option_value_ids][]', id); });

@@ -21,7 +21,7 @@ class ReservationController extends Controller
 {
     public function staffStore(Request $request): RedirectResponse
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
         $data = $request->validate([
             'name' => 'required|string|max:80', 'phone' => 'required|string|max:20',
             'reserved_at' => 'required|date', 'guests' => 'required|integer|min:1|max:100',
@@ -47,7 +47,7 @@ class ReservationController extends Controller
 
     public function seat(Request $request, int $id): RedirectResponse
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
         $data = $request->validate(['cafe_table_id' => 'required|integer|exists:cafe_tables,id', 'action' => 'required|in:assign,arrive']);
         DB::transaction(function () use ($id, $data) {
             $table = DB::table('cafe_tables')->where('id', $data['cafe_table_id'])->lockForUpdate()->first();
@@ -86,7 +86,7 @@ class ReservationController extends Controller
 
     public function waiting(Request $request, ?int $id = null): RedirectResponse
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
         if ($id) {
             $data = $request->validate(['status' => 'required|in:called,seated,cancelled']);
             $current = DB::table('waiting_guests')->where('id', $id)->first();
@@ -278,7 +278,7 @@ class ReservationController extends Controller
 
     public function index(Request $request): View
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
         $request->validate(['ngay' => 'nullable|date_format:Y-m-d'], ['ngay.date_format' => 'Ngày cần xem chưa đúng định dạng năm-tháng-ngày.']);
         $day = CarbonImmutable::parse((string) $request->query('ngay', now()->toDateString()))->startOfDay();
         $reservations = DB::table('reservations as r')->leftJoin('areas as a', 'a.id', '=', 'r.area_id')
@@ -302,7 +302,7 @@ class ReservationController extends Controller
      */
     public function decide(Request $request, int $id): RedirectResponse
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
         if ($request->input('status') === 'arrived') {
             $booking = DB::table('reservations')->find($id);
             abort_unless($booking, 404);

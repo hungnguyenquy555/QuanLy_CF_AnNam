@@ -78,6 +78,20 @@
     @endif
 </div>
 
+@if($warranties->isNotEmpty())
+<div class="card mb-4 border-warning">
+    <div class="card-header"><h2 class="h6 mb-0">Sắp hết bảo hành trong {{ \App\Domains\Management\Services\D11_Asset\AssetService::WARRANTY_NOTICE_DAYS }} ngày tới</h2></div>
+    <ul class="list-group list-group-flush">
+        @foreach($warranties as $asset)
+        <li class="list-group-item d-flex flex-wrap justify-content-between gap-2">
+            <a href="{{ route('d11.assets.show', $asset->id) }}">{{ $asset->code }} · {{ $asset->name }}</a>
+            <span>{{ \App\Support\VnDate::show($asset->warranty_until) }} @include('admin.d11.warranty-badge')</span>
+        </li>
+        @endforeach
+    </ul>
+</div>
+@endif
+
 <div class="card mb-4">
     <div class="card-header"><h2 class="h6 mb-0">Thêm tài sản</h2></div>
     <div class="card-body">
@@ -133,9 +147,10 @@
                 </div>
             @endif
             <div class="col-md-3">
-                <label class="form-label" for="asset-note">Ghi chú / vị trí</label>
+                <label class="form-label" for="asset-note">Ghi chú</label>
                 <input class="form-control" id="asset-note" name="note" maxlength="255">
             </div>
+            @include('admin.d11.detail-fields', ['prefix' => 'asset', 'size' => '', 'asset' => null])
             <div class="col-12 d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <button class="btn btn-primary" type="submit">Thêm tài sản</button>
                 @if($withCost)
@@ -149,7 +164,7 @@
 <div class="card">
     <div class="card-header">
         <form method="get" action="{{ route('d11.index') }}" class="row g-2 align-items-end">
-            <div class="col-md-3"><input class="form-control form-control-sm" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Tìm tên, mã TS-…, ghi chú"></div>
+            <div class="col-md-3"><input class="form-control form-control-sm" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Tìm tên, mã TS-…, số sê-ri, vị trí"></div>
             <div class="col-md-2">
                 <select class="form-select form-select-sm" name="group">
                     <option value="">Tất cả nhóm</option>
@@ -179,7 +194,7 @@
                 @foreach($assets as $asset)
                     <tr>
                         <td class="ps-3"><a href="{{ route('d11.assets.show', $asset->id) }}">{{ $asset->code }}</a></td>
-                        <td>{{ $asset->name }}</td>
+                        <td>{{ $asset->name }}@if($asset->serial_number)<div class="small text-muted">Sê-ri: {{ $asset->serial_number }}</div>@endif @include('admin.d11.warranty-badge')</td>
                         <td class="small">{{ $asset->group_label }} · {{ $asset->category_label }}</td>
                         <td class="text-end">{{ $asset->quantity }}</td>
                         <td>{{ \App\Support\VnDate::show($asset->acquired_on) }}</td>

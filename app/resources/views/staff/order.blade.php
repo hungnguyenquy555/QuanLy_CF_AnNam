@@ -33,13 +33,37 @@
                 <input type="search" id="product-search" placeholder="Tìm món… (phím /)" aria-label="Tìm món" autocomplete="off">
             </div>
             <div class="pos-cats" id="category-filter" role="group" aria-label="Lọc danh mục">
-                <button type="button" class="pos-cat is-active" data-category="">Tất cả <span>{{ $catalog->count() }}</span></button>
+                <button type="button" class="pos-cat is-active" data-category="">Tất cả <span>{{ $catalog->count() + $combos->count() }}</span></button>
+                @if($combos->isNotEmpty())
+                    <button type="button" class="pos-cat" data-category="*combo">🎁 Combo <span>{{ $combos->count() }}</span></button>
+                @endif
                 @foreach($groups as $categoryName => $categoryProducts)
                     <button type="button" class="pos-cat" data-category="{{ $categoryName }}">{{ $categoryProducts->first()['icon'] }} {{ $categoryName }} <span>{{ $categoryProducts->count() }}</span></button>
                 @endforeach
             </div>
         </div>
         <div id="product-list">
+            @if($combos->isNotEmpty())
+            <section class="pos-section" data-section="*combo">
+                <h2 class="pos-section-title">🎁 Combo</h2>
+                <div class="pos-grid">
+                    @foreach($combos as $combo)
+                    <div class="pos-tile" data-combo-id="{{ $combo['id'] }}" data-name="{{ mb_strtolower($combo['name'].' '.$combo['summary']) }}" data-category="*combo">
+                        <button type="button" class="pos-tile-main" data-add-combo="{{ $combo['id'] }}" aria-label="Chọn {{ $combo['name'] }}">
+                            <span class="pos-tile-img">@if($combo['image'])<img src="{{ $combo['image'] }}" alt="" loading="lazy">@else<span>🎁</span>@endif</span>
+                            <span class="pos-tile-body">
+                                <span class="pos-tile-name">{{ $combo['name'] }}</span>
+                                <span class="pos-tile-price">{{ number_format($combo['price'], 0, ',', '.') }} ₫@if($combo['savings'] > 0) · rẻ hơn {{ number_format($combo['savings'], 0, ',', '.') }} ₫@endif</span>
+                                <span class="pos-tile-opts">{{ $combo['summary'] }}</span>
+                            </span>
+                        </button>
+                        <span class="pos-tile-count" data-tile-count hidden></span>
+                        <button type="button" class="pos-tile-add" data-quick-combo="{{ $combo['id'] }}" title="{{ $combo['groups'] ? 'Chọn món trong combo' : 'Thêm nhanh 1 combo' }}" aria-label="Thêm {{ $combo['name'] }}"><i class="bi bi-plus-lg"></i></button>
+                    </div>
+                    @endforeach
+                </div>
+            </section>
+            @endif
             @foreach($groups as $categoryName => $categoryProducts)
             <section class="pos-section" data-section="{{ $categoryName }}">
                 <h2 class="pos-section-title">{{ $categoryProducts->first()['icon'] }} {{ $categoryName }}</h2>
@@ -155,9 +179,11 @@
     </form>
 </dialog>
 
+<script src="{{ asset('combo-picker.js') }}?v={{ filemtime(public_path('combo-picker.js')) }}"></script>
 <script>
 (() => {
     const catalog = new Map(@json($catalog).map((product) => [product.id, product]));
+    const combos = new Map(@json($combos).map((combo) => [combo.id, combo]));
     const storageKey = 'an-nam-counter-cart:{{ auth()->id() }}:{{ $cartKey }}';
     const savedLines = @json($savedDraft ? json_decode($savedDraft->lines, true) : []);
     const restoreAfterError = @json($errors->any());
@@ -169,27 +195,32 @@
     const surchargeBox = document.querySelector('[name=apply_surcharge]');
     const dialog = document.getElementById('pick-dialog');
     const el = (tag, className, text) => { const node = document.createElement(tag); if (className) { node.className = className; } if (text !== undefined) { node.textContent = text; } return node; };
-    let lines = savedLines.filter((line) => catalog.has(line.productId)).map((line) => ({...line, note: line.note || ''}));
+    // A line is a dish, or a combo with the dishes picked in it. Lines no longer on sale are dropped.
+    const isOnSale = (line) => line.comboId ? combos.has(line.comboId) && ComboPicker.fits(combos.get(line.comboId), line.choices) : catalog.has(line.productId);
+    let lines = savedLines.filter(isOnSale).map((line) => ({...line, note: line.note || ''}));
 
     if (restoreAfterError) {
-        try { lines = JSON.parse(sessionStorage.getItem(storageKey) || '[]').filter((line) => catalog.has(line.productId)); } catch { lines = []; }
+        try { lines = JSON.parse(sessionStorage.getItem(storageKey) || '[]').filter(isOnSale); } catch { lines = []; }
     } else {
         sessionStorage.removeItem(storageKey);
     }
 
     const unitPrice = (line) => {
+        if (line.comboId) { return ComboPicker.price(combos.get(line.comboId), line.choices); }
         const product = catalog.get(line.productId);
         const size = product.sizes.find((item) => item.id === line.sizeId);
         const toppingTotal = product.toppings.filter((item) => line.toppingIds.includes(item.id)).reduce((sum, item) => sum + item.price, 0);
         return (size ? size.price : product.price) + toppingTotal;
     };
     const describe = (line) => {
+        if (line.comboId) { return ComboPicker.dishes(combos.get(line.comboId), line.choices).join(' · '); }
         const product = catalog.get(line.productId);
         const parts = (product.options || []).map((group) => group.values.find((value) => value.id === (line.options || {})[group.id])?.name).filter(Boolean);
         product.toppings.filter((item) => line.toppingIds.includes(item.id)).forEach((item) => parts.push('+ ' + item.name));
         return parts.join(' · ');
     };
-    const sameChoice = (a, b) => a.productId === b.productId && a.sizeId === b.sizeId && a.note.trim() === b.note.trim()
+    const sameChoice = (a, b) => a.productId === b.productId && a.comboId === b.comboId && a.sizeId === b.sizeId && a.note.trim() === b.note.trim()
+        && [...(a.choices || [])].sort().join() === [...(b.choices || [])].sort().join()
         && [...a.toppingIds].sort().join() === [...b.toppingIds].sort().join()
         && JSON.stringify(Object.entries(a.options || {}).sort()) === JSON.stringify(Object.entries(b.options || {}).sort());
 
@@ -260,9 +291,22 @@
         if (editIndex !== null) {
             lines[editIndex] = draft;
         } else {
-            const same = lines.find((line) => sameChoice(line, draft));
-            if (same) { same.quantity = Math.min(20, same.quantity + draft.quantity); } else { lines.push(draft); }
+            addLine(draft);
         }
+        render();
+    });
+
+    /* ---------- Combo ---------- */
+    const addLine = (line) => {
+        const same = lines.find((existing) => sameChoice(existing, line));
+        if (same) { same.quantity = Math.min(20, same.quantity + line.quantity); } else { lines.push(line); }
+    };
+    const comboLine = (combo) => ({ comboId: combo.id, choices: [], sizeId: null, toppingIds: [], options: {}, quantity: 1, note: '' });
+    const openCombo = (line, index = null) => ComboPicker.open(combos.get(line.comboId), {
+        choices: line.choices, quantity: line.quantity, note: line.note, button: index === null ? 'Thêm vào đơn' : 'Cập nhật', buttonClass: 'btn btn-primary',
+    }, (picked) => {
+        const next = { ...line, ...picked };
+        if (index === null) { addLine(next); } else { lines[index] = next; }
         render();
     });
 
@@ -271,7 +315,7 @@
         linesBox.querySelectorAll('.cart-line').forEach((element) => element.remove());
         emptyText.classList.toggle('d-none', lines.length > 0);
         lines.forEach((line, index) => {
-            const product = catalog.get(line.productId);
+            const product = line.comboId ? { ...combos.get(line.comboId), icon: '🎁', sizes: [] } : catalog.get(line.productId);
             const size = product.sizes.find((item) => item.id === line.sizeId);
             const row = el('div', 'cart-line');
             const thumb = el('span', 'dish-thumb dish-thumb-sm');
@@ -285,7 +329,7 @@
             const detail = describe(line);
             if (detail) { info.append(el('span', 'cart-line-detail', detail)); }
             if (line.note) { info.append(el('span', 'cart-line-note', '✎ ' + line.note)); }
-            info.addEventListener('click', () => openDialog(line, index));
+            info.addEventListener('click', () => (line.comboId ? openCombo : openDialog)(line, index));
             const side = el('div', 'cart-line-side');
             side.append(el('span', 'cart-line-price', formatMoney(unitPrice(line) * line.quantity)));
             const qty = el('div', 'cart-qty');
@@ -321,10 +365,10 @@
         document.getElementById('cart-clear').hidden = count === 0;
         submitButton.disabled = lines.length === 0;
         const perProduct = {};
-        lines.forEach((line) => { perProduct[line.productId] = (perProduct[line.productId] || 0) + line.quantity; });
+        lines.forEach((line) => { const key = line.comboId ? 'combo-' + line.comboId : line.productId; perProduct[key] = (perProduct[key] || 0) + line.quantity; });
         document.querySelectorAll('#product-list .pos-tile').forEach((tile) => {
             const badge = tile.querySelector('[data-tile-count]');
-            const quantity = perProduct[tile.dataset.productId] || 0;
+            const quantity = perProduct[tile.dataset.comboId ? 'combo-' + tile.dataset.comboId : tile.dataset.productId] || 0;
             badge.hidden = quantity === 0;
             badge.textContent = quantity;
             tile.classList.toggle('is-picked', quantity > 0);
@@ -335,16 +379,22 @@
         productId: product.id, sizeId: product.sizes.length ? product.sizes[0].id : null, toppingIds: [], quantity: 1, note: '',
         options: Object.fromEntries((product.options || []).map((group) => [group.id, (group.values.find((value) => value.is_default) || group.values[0]).id])),
     });
+    const bump = (tile) => { tile.classList.remove('is-bump'); void tile.offsetWidth; tile.classList.add('is-bump'); };
     document.querySelectorAll('[data-add-product]').forEach((button) => button.addEventListener('click', () => openDialog(freshLine(catalog.get(Number(button.dataset.addProduct))))));
     document.querySelectorAll('[data-quick-add]').forEach((button) => button.addEventListener('click', () => {
         const product = catalog.get(Number(button.dataset.quickAdd));
         if (button.dataset.simple !== '1') { openDialog(freshLine(product)); return; }
-        const line = freshLine(product);
-        const same = lines.find((existing) => sameChoice(existing, line));
-        if (same) { same.quantity = Math.min(20, same.quantity + 1); } else { lines.push(line); }
+        addLine(freshLine(product));
         render();
-        const tile = button.closest('.pos-tile');
-        tile.classList.remove('is-bump'); void tile.offsetWidth; tile.classList.add('is-bump');
+        bump(button.closest('.pos-tile'));
+    }));
+    document.querySelectorAll('[data-add-combo]').forEach((button) => button.addEventListener('click', () => openCombo(comboLine(combos.get(Number(button.dataset.addCombo))))));
+    document.querySelectorAll('[data-quick-combo]').forEach((button) => button.addEventListener('click', () => {
+        const combo = combos.get(Number(button.dataset.quickCombo));
+        if (combo.groups.length) { openCombo(comboLine(combo)); return; }
+        addLine(comboLine(combo));
+        render();
+        bump(button.closest('.pos-tile'));
     }));
     document.getElementById('cart-clear').addEventListener('click', () => {
         if (confirm('Xóa hết món đang chọn?')) { lines = []; render(); }
@@ -363,7 +413,7 @@
         let shown = 0;
         document.querySelectorAll('#product-list [data-section]').forEach((section) => {
             let sectionShown = 0;
-            section.querySelectorAll('[data-product-id]').forEach((row) => {
+            section.querySelectorAll('.pos-tile').forEach((row) => {
                 const visible = (!activeCategory || row.dataset.category === activeCategory) && (!query || normalize(row.dataset.name).includes(query) || String(row.dataset.productId) === query);
                 row.classList.toggle('d-none', !visible);
                 sectionShown += visible ? 1 : 0;
@@ -386,7 +436,12 @@
         hidden.innerHTML = '';
         const add = (name, value) => { const input = document.createElement('input'); input.type = 'hidden'; input.name = name; input.value = value; hidden.append(input); };
         lines.forEach((line, index) => {
-            add(`items[${index}][product_id]`, line.productId);
+            if (line.comboId) {
+                add(`items[${index}][combo_id]`, line.comboId);
+                line.choices.forEach((choice) => add(`items[${index}][combo_choices][]`, choice));
+            } else {
+                add(`items[${index}][product_id]`, line.productId);
+            }
             add(`items[${index}][quantity]`, line.quantity);
             if (line.sizeId) add(`items[${index}][size_id]`, line.sizeId);
             line.toppingIds.forEach((toppingId) => add(`items[${index}][topping_ids][]`, toppingId));

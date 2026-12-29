@@ -9,7 +9,7 @@ class ComplaintController extends Controller
 {
     public function index(): RedirectResponse
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
 
         return redirect(Route::has('e06.index') ? route('e06.index') : route('admin.website'));
     }

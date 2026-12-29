@@ -3,7 +3,7 @@
 @section('topbar', 'Vận hành')
 @include('staff.partials.live-refresh')
 @php
-    $canHandle = in_array(auth()->user()->role, ['owner', 'cashier'], true);
+    $canHandle = in_array(auth()->user()->role, ['owner', 'manager', 'cashier'], true);
     $money = fn ($amount) => number_format((int) $amount, 0, ',', '.').' ₫';
     $preparing = $tickets->whereIn('status', ['pending', 'preparing'])->groupBy('order_batch_id');
     $ready = $tickets->where('status', 'ready')->groupBy('order_batch_id');

@@ -3,6 +3,7 @@
 namespace App\Domains\Pos\Services\B01_PosScreen;
 
 use App\Domains\Shared\MoneyService;
+use App\Support\ComboLines;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -14,19 +15,19 @@ final class PosDraftService
 
     public const MAX_QUANTITY = 99;
 
-    public function __construct(private readonly PosCatalogService $catalog)
-    {
-    }
+    public function __construct(private readonly PosCatalogService $catalog) {}
 
     /**
      * B01.09 — Chuẩn hóa dòng và gộp các dòng giống hệt (cùng món, size, topping, tùy chọn, ghi chú) chưa gửi KDS.
+     * Một combo là một dòng, có thêm combo_id và các món khách chọn trong combo.
      *
      * @param  array<int, array<string, mixed>>  $lines
-     * @return list<array{product_id: int, size_id: ?int, topping_ids: list<int>, option_value_ids: list<int>, quantity: int, note: ?string}>
+     * @return list<array{product_id: ?int, size_id: ?int, topping_ids: list<int>, option_value_ids: list<int>, quantity: int, note: ?string, combo_id?: int, combo_choices?: list<string>}>
      */
     public function normalize(array $lines): array
     {
         $merged = [];
+        ksort($lines); // validate() lists dishes before combos; keep the order they were added in.
         foreach ($lines as $line) {
             $toppings = collect($line['topping_ids'] ?? [])->map(fn ($id) => (int) $id)->sort()->values()->all();
             $options = collect($line['option_value_ids'] ?? [])->map(fn ($id) => (int) $id)->sort()->values()->all();
@@ -34,14 +35,20 @@ final class PosDraftService
             $note = $note === '' ? null : $note;
             $sizeId = isset($line['size_id']) && $line['size_id'] !== '' ? (int) $line['size_id'] : null;
             $canonical = [
-                'product_id' => (int) $line['product_id'],
+                'product_id' => isset($line['product_id']) ? (int) $line['product_id'] : null,
                 'size_id' => $sizeId,
                 'topping_ids' => $toppings,
                 'option_value_ids' => $options,
                 'quantity' => (int) $line['quantity'],
                 'note' => $note,
             ];
-            $key = md5(json_encode([$canonical['product_id'], $sizeId, $toppings, $options, $note], JSON_UNESCAPED_UNICODE));
+            if (! empty($line['combo_id'])) {
+                $canonical = [
+                    'product_id' => null, 'size_id' => null, 'topping_ids' => [], 'option_value_ids' => [], 'quantity' => (int) $line['quantity'], 'note' => $note,
+                    'combo_id' => (int) $line['combo_id'], 'combo_choices' => ComboLines::choices($line['combo_choices'] ?? []),
+                ];
+            }
+            $key = md5(json_encode(array_diff_key($canonical, ['quantity' => true]), JSON_UNESCAPED_UNICODE));
             if (isset($merged[$key])) {
                 $merged[$key]['quantity'] += $canonical['quantity'];
             } else {
@@ -67,13 +74,17 @@ final class PosDraftService
     public function price(array $lines, string $channel, bool $isDemo, ?int $branchId, ?int $deliveryZoneId = null): array
     {
         $normalized = $this->normalize($lines);
+        $priced = [];
         foreach ($normalized as $line) {
-            $product = DB::table('products')->find($line['product_id']);
-            abort_unless($product, 422, 'Món vừa chọn hiện không còn bán.');
-            $state = $this->catalog->sellability($product);
-            abort_unless($state['sellable'], 422, $product->name.': '.($state['reason'] ?? 'không còn bán').'.');
+            if (isset($line['product_id'])) {
+                $this->assertSellable($line['product_id']);
+            }
+            $rows = MoneyService::priceLines([$line], $isDemo, $channel, $branchId);
+            if (isset($line['combo_id'])) {
+                array_map(fn (array $row) => $this->assertSellable((int) $row['product_id']), $rows);
+            }
+            $priced[] = (isset($line['combo_id']) ? $this->comboLine($rows, $line) : $this->dishLine($rows[0])) + ['input' => $line];
         }
-        $rows = $normalized === [] ? [] : MoneyService::priceLines($normalized, $isDemo, $channel, $branchId);
 
         $deliveryFee = 0;
         if ($channel === 'delivery') {
@@ -82,20 +93,10 @@ final class PosDraftService
             abort_unless($zone, 422, 'Khu vực giao hàng không còn hoạt động.');
             $deliveryFee = (int) $zone->fee;
         }
-        $subtotal = (int) array_sum(array_column($rows, 'line_total'));
+        $subtotal = (int) array_sum(array_column($priced, 'line_total'));
 
         return [
-            'lines' => array_map(fn (array $row, array $line) => [
-                'product_id' => (int) $row['product_id'],
-                'name' => $row['name_snapshot'],
-                'size' => $row['size_name_snapshot'],
-                'toppings' => json_decode((string) $row['toppings_snapshot'], true) ?: [],
-                'options' => json_decode((string) $row['options_snapshot'], true) ?: [],
-                'quantity' => (int) $row['quantity'],
-                'unit_price' => (int) $row['unit_price'],
-                'line_total' => (int) $row['line_total'],
-                'note' => $row['note'],
-            ] + ['input' => $line], $rows, $normalized),
+            'lines' => $priced,
             'subtotal' => $subtotal,
             'discount' => 0,
             'surcharge' => 0,
@@ -124,7 +125,8 @@ final class PosDraftService
             return ['saved' => true, 'cleared' => true, 'code' => null];
         }
         foreach ($normalized as $line) {
-            abort_unless(DB::table('products')->where('id', $line['product_id'])->exists(), 422, 'Món trong đơn nháp không tồn tại.');
+            $exists = isset($line['combo_id']) ? DB::table('combo_deals')->where('id', $line['combo_id'])->exists() : DB::table('products')->where('id', $line['product_id'])->exists();
+            abort_unless($exists, 422, 'Món trong đơn nháp không tồn tại.');
         }
 
         DB::transaction(function () use ($userId, $cartKey, $normalized, $requestKey): void {
@@ -187,7 +189,8 @@ final class PosDraftService
     }
 
     /**
-     * Lưu cùng định dạng với màn gọi món cũ (productId, sizeId, toppingIds, options{nhóm: giá trị}) để hai màn dùng chung bảng nháp.
+     * Lưu cùng định dạng với màn gọi món cũ (productId, sizeId, toppingIds, options{nhóm: giá trị}; combo có thêm comboId, choices)
+     * để hai màn dùng chung bảng nháp.
      *
      * @param  list<array<string, mixed>>  $lines
      * @return list<array<string, mixed>>
@@ -203,7 +206,7 @@ final class PosDraftService
             'options' => collect($line['option_value_ids'])->mapWithKeys(fn ($id) => [(string) ($groupOf[$id] ?? $id) => $id])->all(),
             'quantity' => $line['quantity'],
             'note' => $line['note'],
-        ], $lines);
+        ] + (isset($line['combo_id']) ? ['comboId' => $line['combo_id'], 'choices' => $line['combo_choices']] : []), $lines);
     }
 
     /**
@@ -213,12 +216,64 @@ final class PosDraftService
     private function fromStored(array $stored): array
     {
         return array_map(fn (array $line) => [
-            'product_id' => (int) ($line['productId'] ?? 0),
+            'product_id' => isset($line['productId']) ? (int) $line['productId'] : null,
             'size_id' => isset($line['sizeId']) ? (int) $line['sizeId'] : null,
             'topping_ids' => array_map('intval', $line['toppingIds'] ?? []),
             'option_value_ids' => array_values(array_map('intval', (array) ($line['options'] ?? []))),
             'quantity' => (int) ($line['quantity'] ?? 1),
             'note' => $line['note'] ?? null,
-        ], $stored);
+        ] + (isset($line['comboId']) ? ['combo_id' => (int) $line['comboId'], 'combo_choices' => ComboLines::choices($line['choices'] ?? [])] : []), $stored);
+    }
+
+    private function assertSellable(int $productId): void
+    {
+        $product = DB::table('products')->find($productId);
+        abort_unless($product, 422, 'Món vừa chọn hiện không còn bán.');
+        $state = $this->catalog->sellability($product);
+        abort_unless($state['sellable'], 422, $product->name.': '.($state['reason'] ?? 'không còn bán').'.');
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     * @return array<string, mixed>
+     */
+    private function dishLine(array $row): array
+    {
+        return [
+            'product_id' => (int) $row['product_id'],
+            'name' => $row['name_snapshot'],
+            'size' => $row['size_name_snapshot'],
+            'toppings' => json_decode((string) $row['toppings_snapshot'], true) ?: [],
+            'options' => json_decode((string) $row['options_snapshot'], true) ?: [],
+            'quantity' => (int) $row['quantity'],
+            'unit_price' => (int) $row['unit_price'],
+            'line_total' => (int) $row['line_total'],
+            'note' => $row['note'],
+        ];
+    }
+
+    /**
+     * Combo hiện thành một dòng trong giỏ, kèm tên các món bên trong.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @param  array<string, mixed>  $line
+     * @return array<string, mixed>
+     */
+    private function comboLine(array $rows, array $line): array
+    {
+        $total = (int) array_sum(array_column($rows, 'line_total'));
+
+        return [
+            'product_id' => null,
+            'combo_id' => $line['combo_id'],
+            'name' => ComboLines::of($rows[0]['options_snapshot'])['value'],
+            'size' => null,
+            'toppings' => [],
+            'options' => array_map(fn (string $dish) => ['group' => 'Combo', 'value' => $dish], ComboLines::dishNames($rows, $line['quantity'])),
+            'quantity' => $line['quantity'],
+            'unit_price' => intdiv($total, $line['quantity']),
+            'line_total' => $total,
+            'note' => $line['note'],
+        ];
     }
 }

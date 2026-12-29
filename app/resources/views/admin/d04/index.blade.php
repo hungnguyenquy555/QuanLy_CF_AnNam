@@ -23,7 +23,7 @@
 </x-page-header>
 
 <div class="alert alert-info" role="note">
-    <strong>Combo chưa chọn được khi bán.</strong> Màn bán hàng, mã QR và web chưa có chỗ chọn combo. Muốn bán ngay, hãy tạo một món mới trong Thực đơn với giá combo và công thức gồm đủ nguyên liệu của các món.
+    <strong>Combo đang bật sẽ hiện ở nơi bán đã chọn:</strong> màn gọi món, màn POS, mã QR tại bàn và web. Khách mua một combo, quầy pha chế nhận từng món. Combo tự ẩn khi thiếu nguyên liệu hoặc có món ngừng bán.
 </div>
 
 <div class="row g-3 mb-4">

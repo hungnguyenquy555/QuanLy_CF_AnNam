@@ -8,6 +8,7 @@ use App\Domains\Shared\InventoryService;
 use App\Domains\System\Services\F01_Auth\LoginAttemptService;
 use App\Models\User;
 use App\Support\CashDrawer;
+use App\Support\ComboLines;
 use App\Support\DashboardStats;
 use App\Support\OrderItems;
 use App\Support\OrderLedger;
@@ -23,6 +24,7 @@ use App\Support\TableGroup;
 use App\Support\TableQrCard;
 use App\Support\TicketData;
 use App\Support\TwoFactorEmail;
+use App\Support\Voucher;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -142,8 +144,9 @@ class CafeController extends Controller
         [$products, $sizes, $toppings, $options] = $this->guestCatalog($table);
         $categories = $products->groupBy(fn (object $product) => $product->category ?: 'Món khác');
         $photoCredits = ProductImage::credits($products->pluck('image_path'));
+        $combos = ComboLines::catalog(ComboLines::QR, (bool) $table->is_demo);
 
-        return view('guest.menu', compact('table', 'products', 'categories', 'sizes', 'toppings', 'options', 'photoCredits'));
+        return view('guest.menu', compact('table', 'products', 'categories', 'sizes', 'toppings', 'options', 'combos', 'photoCredits'));
     }
 
     public function cart(string $token): View
@@ -157,7 +160,9 @@ class CafeController extends Controller
         $sizes = $sizes->map(fn (Collection $rows) => $rows->map(fn (object $size) => ['id' => $size->id, 'name' => $size->name, 'price' => (int) $size->price])->values());
         $toppings = $toppings->map(fn (Collection $rows) => $rows->map(fn (object $topping) => ['id' => $topping->id, 'name' => $topping->name, 'price' => (int) $topping->price])->values());
 
-        return view('guest.cart', compact('table', 'products', 'sizes', 'toppings', 'options'));
+        $combos = ComboLines::catalog(ComboLines::QR, (bool) $table->is_demo);
+
+        return view('guest.cart', compact('table', 'products', 'sizes', 'toppings', 'options', 'combos'));
     }
 
     /**
@@ -192,14 +197,7 @@ class CafeController extends Controller
                 ->select('b.id', 'b.receipt_token', 's.cafe_table_id')->first();
             if ($existing) {
                 abort_unless(in_array($existing->cafe_table_id, [$table->id, TableGroup::hostTableId($table->id)], true), 409);
-                $stored = DB::table('order_items')->where('order_batch_id', $existing->id)->orderBy('id')->get(['product_id', 'product_size_id', 'topping_ids', 'option_value_ids', 'quantity', 'note']);
-                abort_unless($stored->count() === count($data['items']), 409);
-                foreach ($stored as $index => $item) {
-                    $incoming = $data['items'][$index];
-                    $incomingToppingIds = collect($incoming['topping_ids'] ?? [])->map(fn ($id) => (int) $id)->sort()->values()->all();
-                    $incomingOptionIds = collect($incoming['option_value_ids'] ?? [])->map(fn ($id) => (int) $id)->sort()->values()->all();
-                    abort_unless($item->product_id === (int) $incoming['product_id'] && $item->product_size_id === (isset($incoming['size_id']) ? (int) $incoming['size_id'] : null) && (json_decode($item->topping_ids ?? '[]', true) ?: []) === $incomingToppingIds && (json_decode($item->option_value_ids ?? '[]', true) ?: []) === $incomingOptionIds && $item->quantity === (int) $incoming['quantity'] && ($item->note ?? '') === ($incoming['note'] ?? ''), 409);
-                }
+                abort_unless(OrderItems::sameLines(DB::table('order_items')->where('order_batch_id', $existing->id)->orderBy('id')->get(), $data['items']), 409);
 
                 return $existing->receipt_token;
             }
@@ -209,7 +207,7 @@ class CafeController extends Controller
                 'order_id' => $orderId, 'request_key' => $data['request_key'], 'receipt_token' => $receipt,
                 'status' => 'pending', 'source' => 'qr', 'created_at' => now(), 'updated_at' => now(),
             ]);
-            OrderItems::insert($batchId, $data['items'], (bool) $table->is_demo);
+            OrderItems::insert($batchId, $data['items'], (bool) $table->is_demo, ComboLines::QR);
 
             return $receipt;
         }, 3);
@@ -288,7 +286,7 @@ class CafeController extends Controller
 
     public function tableDetail(int $id): View|RedirectResponse
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
         $table = DB::table('cafe_tables')->whereNull('deleted_at')->find($id);
         abort_unless($table, 404);
         $table->area_name = $table->area_id ? DB::table('areas')->where('id', $table->area_id)->value('name') : $table->area;
@@ -319,20 +317,20 @@ class CafeController extends Controller
 
     public function counterOrderPage(int $id): View
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
         $table = DB::table('cafe_tables')->where('id', $id)->where('active', true)->whereNull('deleted_at')->first();
         abort_unless($table, 404);
         $catalog = OrderItems::catalog((bool) $table->is_demo);
 
         return view('staff.order', [
-            'table' => $table, 'catalog' => $catalog, 'formAction' => url('/staff/tables/'.$table->id.'/order'),
+            'table' => $table, 'catalog' => $catalog, 'combos' => ComboLines::catalog(ComboLines::TABLE, (bool) $table->is_demo), 'formAction' => url('/staff/tables/'.$table->id.'/order'),
             'backUrl' => route('staff.table', $table->id), 'heading' => 'Gọi món cho '.$table->name, 'cartKey' => 'table-'.$table->id,
         ]);
     }
 
     public function submitCounterOrder(Request $request, int $id): RedirectResponse
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
         $data = $request->validate(OrderItems::rules());
         DB::transaction(function () use ($data, $id) {
             $table = DB::table('cafe_tables')->where('id', $id)->where('active', true)->whereNull('deleted_at')->lockForUpdate()->first();
@@ -348,6 +346,7 @@ class CafeController extends Controller
             ]);
             OrderItems::insert($batchId, $data['items'], (bool) $table->is_demo);
             Stock::reserveForBatch($batchId);
+            Voucher::refresh($orderId);
             $order = DB::table('orders')->find($orderId);
             DB::table('table_sessions')->where('id', $order->table_session_id)->update(['status' => 'active', 'updated_at' => now()]);
             $this->audit('batch.created_at_counter', 'order_batch', $batchId);
@@ -361,7 +360,7 @@ class CafeController extends Controller
 
     public function printTicket(int $id): View
     {
-        $this->role(['owner', 'cashier', 'barista']);
+        $this->role(['owner', 'manager', 'cashier', 'barista']);
         $ticket = TicketData::find($id);
         abort_unless($ticket, 404);
 
@@ -370,7 +369,7 @@ class CafeController extends Controller
 
     public function printReceipt(int $id): View
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
         $receipt = ReceiptData::find($id);
         abort_unless($receipt !== null, 404);
 
@@ -379,7 +378,7 @@ class CafeController extends Controller
 
     public function closeEmptyTable(int $id): RedirectResponse
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
         DB::transaction(function () use ($id) {
             $table = DB::table('cafe_tables')->where('id', $id)->whereNull('deleted_at')->lockForUpdate()->first();
             abort_unless($table, 404);
@@ -404,7 +403,7 @@ class CafeController extends Controller
 
     public function confirmBatch(int $id): RedirectResponse
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
         $isOnline = DB::transaction(function () use ($id) {
             $batch = DB::table('order_batches')->where('id', $id)->lockForUpdate()->first();
             abort_unless($batch, 409);
@@ -415,6 +414,11 @@ class CafeController extends Controller
             abort_unless($order->status === 'open', 409, 'Đơn này đã đóng hoặc đã bị hủy.');
             $items = DB::table('order_items')->where('order_batch_id', $id)->get();
             foreach ($items as $item) {
+                if ($combo = ComboLines::of($item->options_snapshot)) {
+                    abort_unless(ComboLines::stillOnSale($combo, $item), 409, 'Combo “'.$combo['value'].'” đã đổi giá, đổi món hoặc tạm hết. Hãy từ chối để khách chọn lại.');
+
+                    continue;
+                }
                 $product = DB::table('products')->find($item->product_id);
                 $size = $item->product_size_id ? DB::table('product_sizes')->find($item->product_size_id) : null;
                 $toppingIds = json_decode($item->topping_ids ?? '[]', true) ?: [];
@@ -429,6 +433,7 @@ class CafeController extends Controller
             if ($order->table_session_id) {
                 DB::table('table_sessions')->where('id', $order->table_session_id)->update(['status' => 'active', 'updated_at' => now()]);
             }
+            Voucher::refresh((int) $order->id);
             $this->audit('batch.confirmed', 'order_batch', $id);
             ReceiptPrinter::queueTicket($id);
 
@@ -440,7 +445,7 @@ class CafeController extends Controller
 
     public function rejectBatch(Request $request, int $id): RedirectResponse
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
         $data = $request->validate(['reason' => 'required|string|max:255']);
         $isOnline = DB::transaction(function () use ($id, $data) {
             $batch = DB::table('order_batches')->where('id', $id)->lockForUpdate()->first();
@@ -460,9 +465,9 @@ class CafeController extends Controller
 
     public function cancelItem(Request $request, int $id): RedirectResponse
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
         $data = $request->validate(['reason' => 'required|string|max:255']);
-        $restored = DB::transaction(function () use ($id, $data) {
+        [$restored, $voucherNote] = DB::transaction(function () use ($id, $data) {
             $item = DB::table('order_items as i')->join('order_batches as b', 'b.id', '=', 'i.order_batch_id')
                 ->join('orders as o', 'o.id', '=', 'b.order_id')
                 ->where('i.id', $id)->select('i.*', 'b.status as batch_status', 'b.order_id', 'o.status as order_status')->lockForUpdate()->first();
@@ -479,13 +484,15 @@ class CafeController extends Controller
                 'cancelled_at' => now(), 'updated_at' => now(),
             ]);
             $this->audit('item.cancelled', 'order_item', $id, ['reason' => $data['reason'], 'previous_status' => $item->status, 'stock_released' => $restored]);
+            $voucherNote = Voucher::refresh((int) $item->order_id);
             OrderLedger::tryComplete($item->order_id);
             $this->cancelEmptyWebOrder($item->order_id);
 
-            return $restored;
+            return [$restored, $voucherNote];
         }, 3);
 
-        return back()->with('success', $restored ? 'Đã hủy món và trả lại nguyên liệu đang giữ.' : 'Đã hủy món. Nguyên liệu đã pha được tính là hao hụt.');
+        return back()->with('success', $restored ? 'Đã hủy món và trả lại nguyên liệu đang giữ.' : 'Đã hủy món. Nguyên liệu đã pha được tính là hao hụt.')
+            ->with('warning', $voucherNote);
     }
 
     /**
@@ -513,7 +520,7 @@ class CafeController extends Controller
 
     public function itemStatus(Request $request, int $id): RedirectResponse
     {
-        $this->role(['owner', 'cashier', 'barista']);
+        $this->role(['owner', 'manager', 'cashier', 'barista']);
         $data = $request->validate(['status' => 'required|in:preparing,ready,served']);
         $completed = DB::transaction(function () use ($id, $data) {
             $item = DB::table('order_items as i')->join('order_batches as b', 'b.id', '=', 'i.order_batch_id')
@@ -522,7 +529,7 @@ class CafeController extends Controller
             $next = ['pending' => 'preparing', 'preparing' => 'ready', 'ready' => 'served'];
             abort_unless(($next[$item->status] ?? null) === $data['status'], 409);
             if ($data['status'] === 'served') {
-                $this->role(['owner', 'cashier']);
+                $this->role(['owner', 'manager', 'cashier']);
             }
             DB::table('order_items')->where('id', $id)->update(['status' => $data['status'], 'updated_at' => now()]);
             if ($data['status'] === 'preparing') {

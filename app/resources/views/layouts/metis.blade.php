@@ -30,7 +30,7 @@
                     <a class="header-mobile-brand" href="{{ $staffHome }}"><img src="{{ asset('an-nam-logo.svg') }}" alt="" width="30" height="30"><span>{{ $shop['shop_name'] }}</span></a>
                     <span class="header-title">@yield('topbar', 'Tổng quan')</span>
                     <div class="header-actions">
-                        @if(in_array($currentUser->role, ['owner', 'cashier'], true) && ! request()->is('staff/takeaway*'))
+                        @if(in_array($currentUser->role, ['owner', 'manager', 'cashier'], true) && ! request()->is('staff/takeaway*'))
                             <a class="btn btn-primary d-none d-sm-inline-flex" href="{{ route('staff.takeaway.new') }}"><i class="bi bi-bag-plus me-1"></i> Đơn mang đi</a>
                         @endif
                         <div class="dropdown" data-notify="{{ $currentUser->id }}" data-notify-feed="{{ route('f03.feed', absolute: false) }}">

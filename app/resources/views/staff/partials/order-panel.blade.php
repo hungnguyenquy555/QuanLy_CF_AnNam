@@ -1,6 +1,6 @@
 @php
     $role = auth()->user()->role;
-    $canCollect = in_array($role, ['owner', 'cashier'], true);
+    $canCollect = in_array($role, ['owner', 'manager', 'cashier'], true);
     $isOwner = $role === 'owner';
     $money = fn ($value) => number_format((int) $value, 0, ',', '.').' ₫';
     $summary = $context['summary'];
@@ -288,12 +288,22 @@
                 @endif
             </div>
         </details>
-        <details class="card fold-card mb-3" @if($summary['discount'] - $cardDiscount > 0) open @endif>
+        <details class="card fold-card mb-3" @if($order->voucher_id || old('code')) open @endif>
+            <summary class="card-header d-flex justify-content-between align-items-center">
+                <span class="fold-title"><i class="bi bi-ticket-perforated me-2"></i>Voucher</span>
+                @if($order->voucher_id)<span class="badge bg-success-subtle text-success-emphasis">Đã giảm {{ $money($order->voucher_discount) }}</span>@endif
+            </summary>
+            <div class="card-body">@include('pos.b04.voucher')</div>
+        </details>
+        <details class="card fold-card mb-3" @if(! $order->voucher_id && (int) $order->discount_amount > 0) open @endif>
             <summary class="card-header d-flex justify-content-between align-items-center">
                 <span class="fold-title"><i class="bi bi-percent me-2"></i>Giảm giá đơn</span>
-                @if($summary['discount'] > 0)<span class="badge bg-success-subtle text-success-emphasis">Đang giảm {{ $money($summary['discount']) }}</span>@endif
+                @if(! $order->voucher_id && (int) $order->discount_amount > 0)<span class="badge bg-success-subtle text-success-emphasis">Đang giảm {{ $money($order->discount_amount) }}</span>@endif
             </summary>
             <div class="card-body">
+                @if($order->voucher_id)
+                <div class="form-text mt-0">Đơn đang dùng voucher {{ $order->voucher_code }}. Gỡ mã ở mục Voucher trước khi giảm giá tay.</div>
+                @else
                 <form method="post" action="{{ route('staff.orders.discount', $order->id) }}" class="row g-2">@csrf
                     <div class="col-5">
                         <select class="form-select" name="type" aria-label="Kiểu giảm giá">
@@ -306,6 +316,7 @@
                     <div class="col-12 d-grid"><button class="btn btn-outline-primary">Áp dụng giảm giá</button></div>
                 </form>
                 <div class="form-text">Nhập 0 để bỏ giảm giá. @if(! $isOwner)Thu ngân được giảm tối đa {{ $shop['cashier_discount_limit'] }}% tiền món.@endif</div>
+                @endif
             </div>
         </details>
         @endif

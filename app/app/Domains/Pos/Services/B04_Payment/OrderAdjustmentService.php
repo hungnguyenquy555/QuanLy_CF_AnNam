@@ -2,6 +2,8 @@
 
 namespace App\Domains\Pos\Services\B04_Payment;
 
+use App\Domains\Crm\Services\E01_Crm\CustomerContact;
+use App\Domains\Crm\Services\E04_Voucher\VoucherService;
 use App\Domains\Shared\AuditService;
 use App\Domains\Shared\MoneyService;
 use App\Domains\Shared\RbacService;
@@ -31,7 +33,7 @@ final class OrderAdjustmentService
 
         return DB::transaction(function () use ($orderId, $type, $value, $reason, $actor): array {
             $order = $this->lockOpenOrder($orderId);
-            abort_if($order->voucher_id !== null, 409, 'Đơn đang áp voucher, không thể giảm giá thủ công cùng lúc.');
+            abort_if($order->voucher_id !== null, 409, 'Đơn đang dùng voucher '.$order->voucher_code.'. Hãy gỡ mã trước khi giảm giá tay.');
             $summary = OrderLedger::summary($order);
             abort_if($type === 'percent' && $value > 100, 422, 'Phần trăm giảm giá tối đa 100%.');
             $discount = $type === 'percent' ? intdiv($summary['subtotal'] * $value, 100) : $value;
@@ -104,26 +106,49 @@ final class OrderAdjustmentService
 
     /**
      * B04.16 — Áp voucher: kiểm tra hợp lệ ngay; lượt dùng ghi nguyên tử khi đơn hoàn tất (Voucher::redeemForOrder).
+     * Số điện thoại chỉ cần khi mã dành riêng cho một khách hoặc một nhóm khách.
      *
-     * @return array{discount: int, outstanding: int}
+     * @return array{discount: int, outstanding: int, code: string}
      */
-    public function applyVoucher(int $orderId, string $code, int $actorId): array
+    public function applyVoucher(int $orderId, string $code, ?string $phone = null): array
     {
         $code = strtoupper(trim($code));
         abort_if($code === '', 422, 'Hãy nhập mã voucher.');
+        $customerId = filled($phone) ? $this->customerByPhone((string) $phone) : null;
 
-        return DB::transaction(function () use ($orderId, $code, $actorId): array {
-            $order = $this->lockOpenOrder($orderId);
-            if ($order->voucher_code !== null && strtoupper((string) $order->voucher_code) === $code) {
-                return ['discount' => (int) $order->voucher_discount, 'outstanding' => $this->outstanding($orderId)];
-            }
-            abort_if($order->voucher_id !== null, 409, 'Đơn đã áp một voucher khác.');
-            abort_if(OrderLedger::summary($order)['net_paid'] > 0, 409, 'Đơn đã có khoản thu, không thể áp voucher sau khi thu tiền.');
-            $discount = Voucher::applyToOrder($orderId, $code);
-            AuditService::record('order.voucher_applied', 'order', $orderId, ['code' => $code, 'discount' => $discount], actorId: $actorId);
+        return DB::transaction(function () use ($orderId, $code, $customerId): array {
+            $this->lockOpenOrder($orderId);
+            $discount = Voucher::applyToOrder($orderId, $code, customerId: $customerId);
 
-            return ['discount' => $discount, 'outstanding' => $this->outstanding($orderId)];
+            return ['discount' => $discount, 'outstanding' => $this->outstanding($orderId), 'code' => $code];
         }, 3);
+    }
+
+    /**
+     * B04.16 — Gỡ voucher khỏi đơn khi chưa thu tiền: trả lại lượt dùng đang giữ.
+     *
+     * @return array{released: bool, outstanding: int, code: string}
+     */
+    public function removeVoucher(int $orderId, int $actorId): array
+    {
+        return DB::transaction(function () use ($orderId, $actorId): array {
+            $order = $this->lockOpenOrder($orderId);
+            abort_if($order->voucher_id === null, 409, 'Đơn này không dùng voucher nào.');
+            abort_if(OrderLedger::summary($order)['net_paid'] > 0, 409, 'Đơn đã có khoản thu, không gỡ được voucher nữa.');
+            app(VoucherService::class)->releaseHold($orderId, 'Gỡ mã ở quầy', $actorId);
+
+            return ['released' => true, 'outstanding' => $this->outstanding($orderId), 'code' => (string) $order->voucher_code];
+        }, 3);
+    }
+
+    private function customerByPhone(string $phone): int
+    {
+        $normalized = CustomerContact::normalizePhone($phone);
+        abort_if($normalized === null, 422, 'Số điện thoại khách chưa đúng.');
+        $customerId = DB::table('customers')->where('phone', $normalized)->whereNull('merged_into_id')->value('id');
+        abort_if($customerId === null, 422, 'Chưa có khách hàng nào dùng số điện thoại này.');
+
+        return (int) $customerId;
     }
 
     /**

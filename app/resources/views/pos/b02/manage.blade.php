@@ -3,7 +3,7 @@
 @section('topbar', 'Quản trị Bàn & Khu vực')
 
 @section('content')
-<x-page-header title="Thiết lập khu vực, tầng, bàn & mã QR" subtitle="Tạo khu vực, gán tầng, thêm bàn, chỉnh sơ đồ tọa độ và cấp lại mã QR." :back="['url' => route('b02.index'), 'label' => 'Sơ đồ bàn']">
+<x-page-header title="Thiết lập khu vực, tầng, bàn & mã QR" subtitle="Tạo khu vực, gán tầng, thêm bàn, chỉnh sơ đồ tọa độ và cấp lại mã QR." :back="['url' => route(\App\Support\StaffMenu::offers(auth()->user(), 'staff.floor') ? 'staff.floor' : 'b02.index'), 'label' => 'Sơ đồ bàn']">
 </x-page-header>
 
 <div class="row g-4">

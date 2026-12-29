@@ -10,7 +10,6 @@ use App\Support\TableGroup;
 use App\Support\TableQrCard;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -86,7 +85,7 @@ final class TableManagementService
             ? DB::table('service_requests')
                 ->whereIn('table_session_id', $sessionIds)
                 ->where('status', 'open')
-                ->get(['table_session_id', 'type', 'created_at'])
+                ->get(['id', 'table_session_id', 'cafe_table_id', 'type', 'created_at'])
                 ->groupBy('table_session_id')
             : collect();
 
@@ -213,6 +212,12 @@ final class TableManagementService
             'tables' => $filteredTables,
             'allTablesCount' => $tables->count(),
             'counts' => $counts,
+            'guestCalls' => $openRequests->flatten(1)->sortBy('created_at')->map(fn (object $call): object => (object) [
+                'id' => (int) $call->id,
+                'type' => (string) $call->type,
+                'table_name' => (string) $tables->firstWhere('id', $call->cafe_table_id)?->name,
+                'created_at' => $call->created_at,
+            ])->values(),
             'statusMeta' => self::STATUS_META,
             'upcomingReservations' => $upcomingReservations,
             'filters' => $filters,

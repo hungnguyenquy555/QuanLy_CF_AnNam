@@ -2,17 +2,9 @@
 
 Danh sách việc đã biết nhưng chưa làm. Mỗi mục ghi nguồn, phạm vi và điều kiện xong.
 
-## D11 — Form nhập hồ sơ tài sản (ghi 2026-12-07)
-- **Nguồn:** commit `8647b6a` (chief), `docs/contract-requests/D11.md` mục "Trạng thái".
-- **Hiện trạng:** migration `2026_12_07_075933_add_asset_register_and_maintenance_contract_columns.php` đã thêm cột cho `business_assets` và `asset_maintenances`, nhưng D11 chưa có form, validate và hiển thị cho:
-  - `business_assets`: `model`, `serial_number`, `location`, `specs` (thông số, phụ kiện), `device_code`, `pos_station`, `document_ref`, `related_cost`, `in_service_on`, `warranty_supplier_id`, `warranty_until`, `warranty_terms`, `maintenance_interval_days`, `depreciation_method`, `useful_life_months`, `depreciation_approved_by/at`.
-  - `asset_maintenances`: `work_done`, `vendor_name`, chức năng liên kết phiếu chi D08 đã có thay vì ghi phiếu mới (D11.15).
-- **Việc cần làm:** lượt bổ sung W-D11:
-  - Form tạo/sửa và màn chi tiết.
-  - Khấu hao dùng `in_service_on` + `useful_life_months` khi có (D11.09, D11.16).
-  - Cảnh báo hết bảo hành theo `warranty_until` (D11.10).
-  - Tìm kiếm theo serial/mã thiết bị (D11.04, D11.07).
-- **Xong khi:** các mục D11.02–D11.10, D11.14, D11.16 trong `docs/reports/D11.md` chuyển sang "Xong", có test cho từng cột mới.
+## D11 — Hồ sơ tài sản (cập nhật 2026-12-29)
+- **Đã xong:** hãng/model, số sê-ri, vị trí, ngày đưa vào sử dụng, hạn và điều kiện bảo hành, số tháng khấu hao riêng; báo trước 30 ngày khi sắp hết bảo hành; tìm theo số sê-ri và vị trí.
+- **Còn lại:** các cột `specs`, `device_code`, `pos_station`, `document_ref`, `related_cost`, `warranty_supplier_id`, `maintenance_interval_days` chưa có ô nhập; `asset_maintenances` còn thiếu `work_done`, `vendor_name` và liên kết phiếu chi D08 đã có (D11.15).
 
 ## Phụ thuộc phân hệ F (ghi 2026-12-07)
 - **D11, D10:** xong 2026-12-23. Số ngày báo trước đặt ở Thông báo → Cài đặt thông báo, F03 tự báo khi đến hạn.
@@ -29,11 +21,7 @@ Danh sách việc đã biết nhưng chưa làm. Mỗi mục ghi nguồn, phạm
 ## Màn hình và phân quyền (ghi 2026-12-23)
 - **Màn trùng đã ẩn khỏi menu (2026-12-23):** code và địa chỉ của các màn đã ẩn vẫn còn, danh sách ở `docs/reports/giai-doan-1.md`. Muốn xóa hẳn phải hỏi chủ quán, và chuyển các test đang gọi vào địa chỉ cũ (`CafeFlowTest`, `PosCoreTest`, `OperationsCoreTest`, `WebsiteTest`).
 - **B02, D02:** khóa bàn, tách món sang bàn khác, sửa nhiều món và nhập xuất file chỉ có ở màn chủ quán đã ẩn; cần thì đưa sang `staff/floor` và `admin/products`.
-- **D04 ↔ B01, A03, A05:** combo khai báo được nhưng chưa bán được ở quầy, QR và web.
-- **F02:** bảng phân quyền chỉ chỉnh được thu ngân và pha chế; chưa chỉnh được 5 vai trò còn lại.
-- **B03:** quản lý chưa mở được trang đơn đầy đủ `staff/orders/{id}` (nơi có ô thẻ thành viên).
-- **B04, E04:** hai màn thu tiền ở quầy chưa có ô nhập mã voucher; phần xử lý đã có, voucher hiện chỉ dùng được khi đặt trên web.
-- **B02:** phục vụ chưa đánh dấu xong được lượt khách gọi.
+- **D04:** combo đã bán được ở quầy, QR và web (2026-12-29). Nhóm món cho khách chọn vẫn khai báo bằng JSON trong form Combo, chưa có ô nhập trực quan.
 - **F03.15, F03.18:** lỗi hệ thống mới báo khi sao lưu lỗi; chưa có âm thanh, email, SMS, thông báo đẩy.
 - **F04:** `AuditRecorder` và `AuditQueryService` chưa nối vào màn nào, chưa có test; chưa có xuất nhật ký (F04.17) và phát hiện bất thường (F04.18).
 

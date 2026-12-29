@@ -11,6 +11,7 @@ use App\Domains\Shared\MoneyService;
 use App\Domains\Shared\OutboxService;
 use App\Domains\Shared\RbacService;
 use App\Support\TableGroup;
+use App\Support\Voucher;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -83,6 +84,7 @@ final class PosSendService
                 ]);
             }
             InventoryService::reserveForBatch($batchId);
+            Voucher::refresh($orderId);
             ReceiptPrinter::queueTicket($batchId);
 
             if ($channel === 'delivery') {

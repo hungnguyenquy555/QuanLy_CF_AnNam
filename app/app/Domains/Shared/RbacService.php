@@ -138,6 +138,26 @@ final class RbacService
         return array_keys($held);
     }
 
+    /**
+     * The permissions of one role: what the owner saved, or the usual ones of the role where nothing was saved.
+     *
+     * @return list<string>
+     */
+    public static function permissionsOfRole(string $role): array
+    {
+        $chosen = DB::table('role_permissions')->where('role', $role)->pluck('allowed', 'permission')->all();
+
+        return array_keys(array_filter([...array_fill_keys(self::DEFAULT_PERMISSIONS[$role] ?? [], true), ...$chosen]));
+    }
+
+    /**
+     * Whether a role usually holds a permission, before the owner changes it.
+     */
+    public static function allowsByDefault(string $role, string $permission): bool
+    {
+        return in_array($permission, self::DEFAULT_PERMISSIONS[$role] ?? [], true);
+    }
+
     public static function requireRoles(array $allowedRoles): void
     {
         $user = Auth::guard('web')->user();

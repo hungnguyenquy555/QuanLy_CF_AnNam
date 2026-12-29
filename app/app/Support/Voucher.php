@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use App\Domains\Crm\Services\E04_Voucher\VoucherService;
+use App\Domains\Shared\AuditService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
@@ -58,27 +60,49 @@ final class Voucher
         return ['ok' => true, 'voucher' => $voucher, 'discount' => self::calculate($voucher, $subtotal), 'message' => ''];
     }
 
-    public static function applyToOrder(int $orderId, string $code): int
+    /**
+     * Put a voucher on an open order. The counter, the website and the payment form all come through here, so a
+     * code obeys the same rules everywhere (E04.11): uses held by other open orders count too.
+     *
+     * @param  int|null  $subtotal  money of the dishes when they still wait for the shop's confirmation (website orders)
+     */
+    public static function applyToOrder(int $orderId, string $code, ?int $subtotal = null, ?int $customerId = null): int
     {
-        $order = DB::table('orders')->find($orderId);
-        abort_unless($order && $order->status === 'open', 409, 'Đơn không còn mở.');
-        abort_if((int) $order->discount_amount > 0, 409, 'Đơn đã có giảm giá. Hãy bỏ giảm giá thủ công trước khi dùng voucher.');
-        $summary = OrderLedger::summary($order);
-        $validation = self::validateCode($code, $summary['subtotal'], $order->customer_id ? (int) $order->customer_id : null);
-        abort_unless($validation['ok'], 422, $validation['message']);
-        $voucher = $validation['voucher'];
-        $discount = (int) $validation['discount'];
-        DB::table('orders')->where('id', $orderId)->update([
-            'voucher_id' => $voucher->id,
-            'voucher_code' => $voucher->code,
-            'voucher_discount' => $discount,
-            'discount_amount' => $discount,
-            'discount_reason' => 'Voucher '.$voucher->code,
-            'discount_by' => Auth::guard('web')->id(),
-            'updated_at' => now(),
-        ]);
+        return (int) app(VoucherService::class)
+            ->holdOnOrder($orderId, $code, $customerId, Auth::guard('web')->id(), pendingSubtotal: $subtotal)['discount'];
+    }
 
-        return $discount;
+    /**
+     * Work out an open order's voucher again after its dishes changed, as long as no money was collected. When the
+     * order falls below the voucher's minimum the code comes off, so it is not used up, and a note for the staff is
+     * returned. Call inside a transaction.
+     */
+    public static function refresh(int $orderId): ?string
+    {
+        $order = DB::table('orders')->where('id', $orderId)->lockForUpdate()->first();
+        if (! $order || $order->status !== 'open' || ! $order->voucher_id) {
+            return null;
+        }
+        $voucher = DB::table('marketing_vouchers')->find($order->voucher_id);
+        $summary = OrderLedger::summary($order);
+        if (! $voucher || $summary['net_paid'] !== 0) {
+            return null;
+        }
+        if ($summary['subtotal'] < (int) $voucher->min_order) {
+            app(VoucherService::class)->releaseHold($orderId, 'Đơn xuống dưới mức tối thiểu của voucher', Auth::guard('web')->id());
+
+            return 'Đơn còn dưới mức tối thiểu '.number_format((int) $voucher->min_order, 0, ',', '.').' ₫ của voucher '.$voucher->code.' nên mã đã được gỡ.';
+        }
+        $discount = self::calculate($voucher, $summary['subtotal']);
+        if ($discount !== (int) $order->voucher_discount) {
+            DB::table('orders')->where('id', $orderId)->update([
+                'voucher_discount' => $discount, 'discount_amount' => $discount, 'updated_at' => now(),
+            ]);
+            AuditService::record('e04.voucher.recalculated', 'order', $orderId, ['voucher_code' => $voucher->code, 'subtotal' => $summary['subtotal']],
+                ['discount' => (int) $order->voucher_discount], ['discount' => $discount]);
+        }
+
+        return null;
     }
 
     public static function redeemForOrder(int $orderId): void

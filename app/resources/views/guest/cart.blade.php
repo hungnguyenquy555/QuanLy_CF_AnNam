@@ -33,6 +33,7 @@
         <div class="g-checkout-bar"><div><button class="g-btn block" type="submit" id="submit-order">@include('guest.partials.icon', ['name' => 'send']) Gửi món cho quán · <span id="submit-total">0 ₫</span></button></div></div>
     </form>
 </main>
+<script src="{{ asset('combo-picker.js') }}?v={{ filemtime(public_path('combo-picker.js')) }}"></script>
 <script>
 (() => {
     const storageKey = 'an-nam-cart:{{ $table->qr_token }}';
@@ -41,12 +42,22 @@
     const sizes = @json($sizes);
     const toppings = @json($toppings);
     const options = @json($options);
+    const combos = new Map(@json($combos).map((combo) => [String(combo.id), combo]));
     const money = (value) => new Intl.NumberFormat('vi-VN').format(value) + ' ₫';
     const readCart = () => { try { return JSON.parse(sessionStorage.getItem(storageKey) || '{}'); } catch { return {}; } };
     const writeCart = (cart) => sessionStorage.setItem(storageKey, JSON.stringify(cart));
     const el = (tag, className, text) => { const node = document.createElement(tag); if (className) { node.className = className; } if (text !== undefined) { node.textContent = text; } return node; };
 
+    // Combos are kept as "combo:id:choice,choice", dishes as "id:size:toppings:options".
+    function resolveCombo(key, line) {
+        const [, id, choicePart] = key.split(':');
+        const combo = combos.get(id), choices = (choicePart || '').split(',').filter(Boolean), quantity = Number(line.quantity);
+        if (! combo || ! Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QTY || ! ComboPicker.fits(combo, choices)) { return null; }
+        return { combo, choices, product: combo, size: null, quantity, selectedToppings: [], selectedOptions: ComboPicker.dishes(combo, choices).map((name) => ({ name })), unitPrice: ComboPicker.price(combo, choices) };
+    }
+
     function resolve(key, line) {
+        if (key.startsWith('combo:')) { return resolveCombo(key, line); }
         const [id, sizeId, toppingPart, optionPart] = key.split(':');
         const product = products.get(id);
         const productSizes = sizes[id] || [];
@@ -79,12 +90,12 @@
         for (const [key, line] of Object.entries(cart)) {
             const resolved = resolve(key, line);
             if (! resolved) { delete cart[key]; changed = true; continue; }
-            const { product, size, quantity, selectedToppings, selectedOptions, unitPrice } = resolved;
+            const { combo, product, size, quantity, selectedToppings, selectedOptions, unitPrice } = resolved;
             count += quantity; total += unitPrice * quantity;
 
             const row = el('article', 'g-cart-line');
             const thumb = el('span', 'g-thumb');
-            if (product.image) { const img = el('img'); img.src = product.image; img.alt = ''; img.loading = 'lazy'; thumb.append(img); } else { thumb.append(el('span', 'g-thumb-fallback', '☕')); }
+            if (product.image) { const img = el('img'); img.src = product.image; img.alt = ''; img.loading = 'lazy'; thumb.append(img); } else { thumb.append(el('span', 'g-thumb-fallback', combo ? '🎁' : '☕')); }
             const info = el('div', 'g-cart-info');
             info.append(el('strong', '', product.name + (size ? ' · Size ' + size.name : '')));
             if (selectedOptions.length) { info.append(el('span', 'g-meta', selectedOptions.map((item) => item.name).join(' · '))); }
@@ -121,12 +132,17 @@
         for (const [key, line] of Object.entries(readCart())) {
             const resolved = resolve(key, line);
             if (! resolved) { continue; }
-            hidden('items[' + index + '][product_id]', resolved.id);
+            if (resolved.combo) {
+                hidden('items[' + index + '][combo_id]', resolved.combo.id);
+                resolved.choices.forEach((choice, position) => hidden('items[' + index + '][combo_choices][' + position + ']', choice));
+            } else {
+                hidden('items[' + index + '][product_id]', resolved.id);
+            }
             hidden('items[' + index + '][quantity]', line.quantity);
             hidden('items[' + index + '][note]', line.note || '');
             if (resolved.size) { hidden('items[' + index + '][size_id]', resolved.size.id); }
             resolved.selectedToppings.forEach((topping, position) => hidden('items[' + index + '][topping_ids][' + position + ']', topping.id));
-            resolved.selectedOptions.forEach((option, position) => hidden('items[' + index + '][option_value_ids][' + position + ']', option.id));
+            if (! resolved.combo) { resolved.selectedOptions.forEach((option, position) => hidden('items[' + index + '][option_value_ids][' + position + ']', option.id)); }
             index++;
         }
         if (! index) { event.preventDefault(); render(); return; }

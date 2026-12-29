@@ -25,13 +25,24 @@
     $itemLabels = ['pending' => 'Chờ pha chế', 'preparing' => 'Đang pha chế', 'ready' => 'Sẵn sàng', 'served' => 'Đã giao', 'cancelled' => 'Đã hủy'];
     $itemTones = ['ready' => 'ok', 'served' => 'ok', 'cancelled' => 'bad'];
     $estimate = (int) $items->where('status', '!=', 'cancelled')->sum('line_total');
+    $estimateDiscount = min((int) $order->discount_amount, $estimate);
     $reviewRef = $order->status === 'completed' ? $order->tracking_token : $batch->receipt_token;
     $phoneHref = $shop['shop_phone'] ? \App\Support\Website::telHref($shop['shop_phone']) : null;
     $mapUrl = \App\Support\Website::safeUrl((string) $shop['map_url']) ? $shop['map_url'] : null;
     // Lines for "Đặt lại", in the shape the dish page puts in the cart (the cart checks prices again). Dishes the
-    // shop cancelled are left out, unless the whole order was cancelled.
+    // shop cancelled are left out, unless the whole order was cancelled. The dishes of a combo go back as that combo.
+    $comboOf = fn ($item) => \App\Support\ComboLines::of($item->options_snapshot ?? null);
     $reorder = ($isCancelled ? $items : $items->where('status', '!=', 'cancelled'))
-        ->filter(fn ($item) => $item->product_id)->map(fn ($item) => [
+        ->filter(fn ($item) => $item->product_id)->unique(fn ($item) => $comboOf($item)['key'] ?? 'item-'.$item->id)->map(fn ($item) => ($combo = $comboOf($item)) ? [
+        'combo_id' => (int) $combo['combo_id'],
+        'combo_choices' => $combo['choices'],
+        'name' => $combo['value'],
+        'image' => null,
+        'option_names' => \App\Support\ComboLines::dishNames($items->filter(fn ($row) => ($comboOf($row)['key'] ?? null) === $combo['key'])->map(fn ($row) => (array) $row)->all(), (int) $combo['quantity']),
+        'note' => (string) ($item->note ?? ''),
+        'quantity' => (int) $combo['quantity'],
+        'unit_price' => intdiv((int) $items->filter(fn ($row) => ($comboOf($row)['key'] ?? null) === $combo['key'])->sum('line_total'), (int) $combo['quantity']),
+    ] : [
         'product_id' => (int) $item->product_id,
         'name' => $item->name_snapshot,
         'image' => null,
@@ -183,12 +194,13 @@
                 @elseif(! $isConfirmed)
                     <div class="s-sum"><span>Tạm tính</span><span>{{ $money($estimate) }}</span></div>
                     <div class="s-sum"><span>Phụ phí</span><span>Không có</span></div>
-                    <div class="s-sum total"><span>Dự kiến cần trả</span><span>{{ $money($estimate) }}</span></div>
+                    @if($estimateDiscount > 0)<div class="s-sum"><span>Voucher {{ $order->voucher_code }}</span><span>−{{ $money($estimateDiscount) }}</span></div>@endif
+                    <div class="s-sum total"><span>Dự kiến cần trả</span><span>{{ $money($estimate - $estimateDiscount) }}</span></div>
                     <p><small class="s-order-note">Số tiền chính thức có khi quán xác nhận đơn. Bạn trả tiền khi nhận món.</small></p>
                 @else
                     <div class="s-sum"><span>Tạm tính</span><span>{{ $money($summary['subtotal']) }}</span></div>
                     @if($summary['discount'] > 0)
-                        <div class="s-sum"><span>Giảm giá</span><span>−{{ $money($summary['discount']) }}</span></div>
+                        <div class="s-sum"><span>{{ $order->voucher_code && $summary['discount'] === (int) $order->voucher_discount ? 'Voucher '.$order->voucher_code : 'Giảm giá' }}</span><span>−{{ $money($summary['discount']) }}</span></div>
                     @endif
                     <div class="s-sum"><span>Phụ phí</span><span>Không có</span></div>
                     <div class="s-sum total"><span>Tổng cộng</span><span>{{ $money($summary['payable']) }}</span></div>

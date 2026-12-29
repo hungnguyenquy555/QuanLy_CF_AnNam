@@ -14,7 +14,7 @@ class ShiftController extends Controller
 {
     public function report(int $id): View
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
         $shift = DB::table('cash_shifts')->find($id);
         abort_unless($shift && $shift->status === 'closed', 404);
         $summary = $shift->close_snapshot ? json_decode($shift->close_snapshot, true) : CashDrawer::summary($shift);
@@ -24,7 +24,7 @@ class ShiftController extends Controller
 
     public function index(): View
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
         $shift = CashDrawer::current();
         $summary = $shift ? CashDrawer::summary($shift) : null;
         $movements = $shift ? DB::table('cash_movements as m')->join('users as u', 'u.id', '=', 'm.user_id')
@@ -39,7 +39,7 @@ class ShiftController extends Controller
 
     public function open(Request $request): RedirectResponse
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
         $data = $request->validate(['opening_cash' => 'required|integer|min:0|max:1000000000']);
         try {
             $shiftId = DB::table('cash_shifts')->insertGetId([
@@ -56,7 +56,7 @@ class ShiftController extends Controller
 
     public function movement(Request $request): RedirectResponse
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
         $data = $request->validate([
             'type' => 'required|in:in,out',
             'amount' => 'required|integer|min:1|max:1000000000',
@@ -79,7 +79,7 @@ class ShiftController extends Controller
 
     public function close(Request $request): RedirectResponse
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
         $data = $request->validate([
             'counted_cash' => 'required|integer|min:0|max:1000000000',
             'close_note' => 'nullable|string|max:255',

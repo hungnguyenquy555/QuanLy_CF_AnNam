@@ -26,7 +26,7 @@ class KitchenController extends Controller
      */
     public function index(): View
     {
-        $this->role(['owner', 'cashier', 'barista']);
+        $this->role(['owner', 'manager', 'cashier', 'barista']);
         $this->permission('kitchen.operate');
         $items = DB::table('order_items as i')->join('order_batches as b', 'b.id', '=', 'i.order_batch_id')
             ->join('orders as o', 'o.id', '=', 'b.order_id')
@@ -87,13 +87,13 @@ class KitchenController extends Controller
      */
     public function pulse(): JsonResponse
     {
-        $this->role(['owner', 'cashier', 'barista']);
+        $this->role(['owner', 'manager', 'cashier', 'barista']);
         $batches = DB::table('order_batches')->selectRaw('max(id) as max_id, max(confirmed_at) as confirmed, max(updated_at) as updated, sum(case when status = ? then 1 else 0 end) as pending', ['pending'])->first();
         $items = DB::table('order_items')->selectRaw('max(updated_at) as updated, max(cancelled_at) as cancelled')->first();
         $requests = DB::table('service_requests')->selectRaw('max(id) as max_id, max(updated_at) as updated, sum(case when status = ? then 1 else 0 end) as open', ['open'])->first();
         $bookings = DB::table('reservations')->selectRaw('max(id) as max_id, max(updated_at) as updated')->first();
         // A new booking request beeps only for the people who confirm bookings (SRS A07.07).
-        $newBooking = in_array(Auth::user()->role, ['owner', 'cashier'], true) ? $bookings->max_id : null;
+        $newBooking = in_array(Auth::user()->role, ['owner', 'manager', 'cashier'], true) ? $bookings->max_id : null;
         $alertKey = implode('|', [$batches->max_id, $batches->confirmed, $items->cancelled, $requests->max_id, $newBooking]);
         $state = implode('|', [
             $alertKey, $batches->updated, $batches->pending, $items->updated, $requests->updated, $requests->open,
@@ -106,7 +106,7 @@ class KitchenController extends Controller
 
     public function reprepare(Request $request, int $itemId): RedirectResponse
     {
-        $this->role(['owner', 'cashier', 'barista']);
+        $this->role(['owner', 'manager', 'cashier', 'barista']);
         $this->permission('kitchen.operate');
         $data = $request->validate([
             'reason' => 'required|string|max:255',
@@ -133,7 +133,7 @@ class KitchenController extends Controller
      */
     public function advanceBatch(Request $request, int $id): RedirectResponse
     {
-        $this->role(['owner', 'cashier', 'barista']);
+        $this->role(['owner', 'manager', 'cashier', 'barista']);
         $data = $request->validate(['status' => 'required|in:preparing,ready']);
         $from = $data['status'] === 'preparing' ? 'pending' : 'preparing';
         $count = DB::transaction(function () use ($id, $data, $from): int {

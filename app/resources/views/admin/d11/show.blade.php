@@ -21,7 +21,13 @@
                     <dt class="col-5">Số lượng</dt><dd class="col-7">{{ $asset->quantity }}</dd>
                     <dt class="col-5">Ngày mua</dt><dd class="col-7">{{ \App\Support\VnDate::show($asset->acquired_on) }}</dd>
                     <dt class="col-5">Tình trạng</dt><dd class="col-7"><span class="badge bg-secondary-subtle text-secondary-emphasis">{{ $asset->status_label }}</span></dd>
-                    <dt class="col-5">Ghi chú / vị trí</dt><dd class="col-7">{{ $asset->note ?? '—' }}</dd>
+                    <dt class="col-5">Hãng / model</dt><dd class="col-7">{{ $asset->model ?? '—' }}</dd>
+                    <dt class="col-5">Số sê-ri</dt><dd class="col-7">{{ $asset->serial_number ?? '—' }}</dd>
+                    <dt class="col-5">Vị trí đặt</dt><dd class="col-7">{{ $asset->location ?? '—' }}</dd>
+                    <dt class="col-5">Đưa vào sử dụng</dt><dd class="col-7">{{ $asset->in_service_on ? \App\Support\VnDate::show($asset->in_service_on) : 'Chưa ghi (tính từ ngày mua)' }}</dd>
+                    <dt class="col-5">Bảo hành đến</dt><dd class="col-7">{{ $asset->warranty_until ? \App\Support\VnDate::show($asset->warranty_until) : '—' }} @include('admin.d11.warranty-badge')</dd>
+                    <dt class="col-5">Nơi / điều kiện bảo hành</dt><dd class="col-7">{{ $asset->warranty_terms ?? '—' }}</dd>
+                    <dt class="col-5">Ghi chú</dt><dd class="col-7">{{ $asset->note ?? '—' }}</dd>
                     @if($withCost)
                         <dt class="col-5">Nguyên giá</dt><dd class="col-7">{{ $vnd($asset->cost) }}</dd>
                         <dt class="col-5">Giá trị thu hồi ước tính</dt><dd class="col-7">{{ $vnd($asset->residual_value) }}</dd>
@@ -69,7 +75,8 @@
                     </div>
                     <div class="col-md-4"><label class="form-label small" for="edit-acquired">Ngày mua</label><input class="form-control form-control-sm" id="edit-acquired" type="date" name="acquired_on" value="{{ $asset->acquired_on }}" required></div>
                     <div class="col-md-3"><label class="form-label small" for="edit-qty">Số lượng</label><input class="form-control form-control-sm" id="edit-qty" type="number" min="1" name="quantity" value="{{ $asset->quantity }}" required></div>
-                    <div class="col-md-5"><label class="form-label small" for="edit-note">Ghi chú / vị trí</label><input class="form-control form-control-sm" id="edit-note" name="note" value="{{ $asset->note }}" maxlength="255"></div>
+                    <div class="col-md-5"><label class="form-label small" for="edit-note">Ghi chú</label><input class="form-control form-control-sm" id="edit-note" name="note" value="{{ $asset->note }}" maxlength="255"></div>
+                    @include('admin.d11.detail-fields', ['prefix' => 'edit', 'size' => '-sm'])
                     <div class="col-12"><button class="btn btn-sm btn-outline-primary" type="submit">Lưu thông tin</button></div>
                 </form>
             </div>

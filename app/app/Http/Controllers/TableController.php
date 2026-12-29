@@ -40,7 +40,7 @@ class TableController extends Controller
      */
     public function floor(): View
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
 
         return view('staff.floor', ['board' => TableBoard::build()]);
     }
@@ -71,7 +71,7 @@ class TableController extends Controller
      */
     public function move(Request $request, int $id): RedirectResponse
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
         $data = $request->validate(['target_table_id' => 'required|integer|different:id']);
         $targetId = (int) $data['target_table_id'];
         abort_if($targetId === $id, 422, 'Hãy chọn một bàn khác.');
@@ -124,7 +124,7 @@ class TableController extends Controller
      */
     public function join(Request $request, int $id): RedirectResponse
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
         $data = $request->validate(['table_ids' => 'required|array|min:1|max:10', 'table_ids.*' => 'integer|distinct']);
         $names = DB::transaction(function () use ($id, $data) {
             $hostId = TableGroup::hostTableId($id);
@@ -163,7 +163,7 @@ class TableController extends Controller
      */
     public function unjoin(int $id): RedirectResponse
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
         $result = DB::transaction(function () use ($id) {
             $table = DB::table('cafe_tables')->where('id', $id)->whereNull('deleted_at')->lockForUpdate()->first();
             abort_unless($table && $table->joined_session_id, 409, 'Bàn này không ghép với bàn nào.');
@@ -206,7 +206,7 @@ class TableController extends Controller
 
     public function handleRequest(int $id): RedirectResponse
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier', 'waiter']);
         $updated = DB::table('service_requests')->where('id', $id)->where('status', 'open')
             ->update(['status' => 'done', 'handled_by' => Auth::id(), 'handled_at' => now(), 'updated_at' => now()]);
         abort_unless($updated === 1, 409, 'Yêu cầu đã được xử lý.');

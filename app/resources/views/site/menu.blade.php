@@ -8,7 +8,7 @@
         <form class="s-toolbar" role="search" method="get" action="{{ route('site.menu') }}" data-menu-filter>
             <div class="s-field"><label for="menu-search">Tìm món</label><input id="menu-search" name="q" type="search" value="{{ $search }}" maxlength="100" placeholder="Ví dụ: bac xiu, trà đào" autocomplete="off"></div>
             <div class="s-field"><label for="menu-category">Danh mục</label>
-                <select id="menu-category" name="danh-muc"><option value="">Tất cả</option>@foreach($categories->keys() as $name)<option value="{{ $name }}" @selected($selected === (string) $name)>{{ $name }}</option>@endforeach</select></div>
+                <select id="menu-category" name="danh-muc"><option value="">Tất cả</option>@if($combos->isNotEmpty())<option value="{{ $comboCategory }}" @selected($selected === $comboCategory)>Combo</option>@endif @foreach($categories->keys() as $name)<option value="{{ $name }}" @selected($selected === (string) $name)>{{ $name }}</option>@endforeach</select></div>
             <div class="s-field"><label for="menu-price">Khoảng giá</label>
                 <select id="menu-price" name="gia"><option value="">Mọi mức giá</option>@foreach($priceRanges as $key => $range)<option value="{{ $key }}" data-min="{{ $range['min'] }}" data-max="{{ $range['max'] }}" @selected($price === $key)>{{ $range['label'] }}</option>@endforeach</select></div>
             <div class="s-field"><label for="menu-sort">Sắp xếp</label>
@@ -16,6 +16,32 @@
             <noscript><button class="s-btn small" type="submit">Lọc món</button></noscript>
         </form>
         @php $visibleTotal = 0; @endphp
+        @if($combos->isNotEmpty())
+            @php
+                $shown = $combos->where('matches', true)->count();
+                $sectionHidden = $shown === 0 || ($selected !== '' && $selected !== $comboCategory);
+                $visibleTotal += $sectionHidden ? 0 : $shown;
+            @endphp
+            <section class="s-menu-category" data-category="{{ $comboCategory }}" @if($sectionHidden) hidden @endif>
+                <h2 class="s-category-title">🎁 Combo</h2>
+                <p class="s-notice" data-combo-added role="status" hidden><span></span> <a href="{{ route('site.cart') }}">Xem giỏ hàng</a></p>
+                <div class="s-grid" data-grid>
+                @foreach($combos as $combo)
+                    <article class="s-card" data-name="{{ $combo['name'] }} {{ $combo['summary'] }} {{ $combo['description'] }}" data-price="{{ $combo['price'] }}" data-order="{{ $loop->index }}" data-popular="0" @if(! $combo['matches']) hidden @endif>
+                        <div class="s-thumb">@if($combo['image'])<img src="{{ $combo['image'] }}" alt="" loading="lazy" onerror="this.hidden = true; this.nextElementSibling.hidden = false"><span hidden>🎁</span>@else<span>🎁</span>@endif</div>
+                        <div class="s-card-body">
+                            @if($combo['savings'] > 0)<div><span class="s-tag">Rẻ hơn {{ number_format($combo['savings'], 0, ',', '.') }} ₫</span></div>@endif
+                            <h3>{{ $combo['name'] }}</h3>
+                            <p>{{ $combo['summary'] }}</p>
+                            @if($combo['description'])<p>{{ \Illuminate\Support\Str::limit($combo['description'], 90) }}</p>@endif
+                            <span class="s-price">{{ number_format($combo['price'], 0, ',', '.') }} ₫</span>
+                            <button class="s-btn small" type="button" data-combo="{{ $combo['id'] }}" aria-label="Chọn {{ $combo['name'] }}">Chọn combo</button>
+                        </div>
+                    </article>
+                @endforeach
+                </div>
+            </section>
+        @endif
         @forelse($categories as $name => $items)
             @php
                 $shown = $items->where('matches', true)->count();
@@ -40,6 +66,33 @@
     </div>
 </section>
 @push('scripts')
+@if($combos->isNotEmpty())
+<script src="{{ asset('site-cart.js') }}?v={{ filemtime(public_path('site-cart.js')) }}"></script>
+<script src="{{ asset('combo-picker.js') }}?v={{ filemtime(public_path('combo-picker.js')) }}"></script>
+<script>
+(function () {
+    // Combos go into the cart from here; they have no page of their own.
+    var combos = {};
+    @json($combos).forEach(function (combo) { combos[combo.id] = combo; });
+    var added = document.querySelector('[data-combo-added]');
+    document.querySelectorAll('[data-combo]').forEach(function (button) {
+        button.addEventListener('click', function () {
+            var combo = combos[button.getAttribute('data-combo')];
+            ComboPicker.open(combo, { max: 20, button: 'Thêm vào giỏ', buttonClass: 's-btn' }, function (chosen) {
+                var cart = SiteCart.add({
+                    combo_id: combo.id, combo_choices: chosen.choices, name: combo.name, image: combo.image, option_names: ComboPicker.dishes(combo, chosen.choices),
+                    note: chosen.note, quantity: chosen.quantity, unit_price: ComboPicker.price(combo, chosen.choices)
+                });
+                added.querySelector('span').textContent = cart.stored ? 'Đã thêm “' + combo.name + '” vào giỏ.' : 'Trình duyệt không lưu được giỏ hàng. Hãy tắt chế độ ẩn danh rồi thử lại.';
+                added.hidden = false;
+                var badge = document.querySelector('[data-cart-count]');
+                if (badge) { badge.textContent = String(SiteCart.count()); badge.hidden = SiteCart.count() === 0; }
+            });
+        });
+    });
+})();
+</script>
+@endif
 <script>
 (function () {
     // Live filter (SRS A03.02–A03.05). The server already applied the same filter from the address, so this only

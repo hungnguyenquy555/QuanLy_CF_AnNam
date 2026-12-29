@@ -25,6 +25,7 @@
                     </div>
                     <div class="col-md-7 d-flex flex-wrap gap-1" id="pos-categories">
                         <button type="button" class="btn btn-sm btn-primary" data-category="">Tất cả</button>
+                        <button type="button" class="btn btn-sm btn-outline-primary" data-category="combo" id="pos-combo-filter" @if(count($combos) === 0) hidden @endif>🎁 Combo</button>
                         @foreach($categories as $category)
                             <button type="button" class="btn btn-sm btn-outline-primary" data-category="{{ $category['id'] }}">{{ $category['icon'] }} {{ $category['name'] }} ({{ $category['count'] }})</button>
                         @endforeach
@@ -47,6 +48,7 @@
             </div>
         </div>
 
+        <div class="row g-2 mb-2" id="pos-combos" aria-label="Combo"></div>
         <div class="row g-2" id="pos-products"></div>
         <p class="text-muted" id="pos-products-empty" hidden>Chưa có dữ liệu món phù hợp.</p>
     </div>
@@ -94,7 +96,7 @@
                     <dt class="col-7">Phí giao hàng</dt><dd class="col-5 text-end" id="pos-delivery-fee">0 ₫</dd>
                     <dt class="col-7 fw-bold">Tổng cộng</dt><dd class="col-5 text-end fw-bold" id="pos-total">0 ₫</dd>
                 </dl>
-                <p class="text-muted small mb-2">{{ $usesOrderPage ? 'Thẻ thành viên và giảm giá' : 'Giảm giá' }} chọn ở bước thu tiền. Voucher chỉ nhập được khi khách đặt trên web.</p>
+                <p class="text-muted small mb-2">{{ $usesOrderPage ? 'Thẻ thành viên và giảm giá' : 'Giảm giá' }} và mã voucher nhập ở bước thu tiền.</p>
 
                 <div class="d-flex gap-2">
                     <button type="button" class="btn btn-outline-secondary flex-fill" id="pos-save">Lưu nháp</button>
@@ -136,6 +138,7 @@
 @endsection
 
 @push('scripts')
+<script src="{{ asset('combo-picker.js') }}?v={{ filemtime(public_path('combo-picker.js')) }}"></script>
 <script>
 (() => {
     const routes = {
@@ -149,8 +152,9 @@
     };
     const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
     const money = (n) => new Intl.NumberFormat('vi-VN').format(n) + ' ₫';
-    const uuid = () => crypto.randomUUID();
-    const state = { lines: [], category: '', q: '', requestKey: uuid(), products: @json($products) };
+    // crypto.randomUUID only exists on https and localhost; the POS machine opens the shop's LAN address over http.
+    const uuid = () => crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
+    const state = { lines: [], category: '', q: '', requestKey: uuid(), products: @json($products), combos: @json($combos) };
     const $ = (id) => document.getElementById(id);
 
     const api = async (url, method = 'GET', body = null) => {
@@ -167,10 +171,36 @@
     const cartKey = () => $('pos-channel').value === 'dine_in' ? ($('pos-table').value ? 'table-' + $('pos-table').value : 'dine_in') : $('pos-channel').value;
     const tableId = () => $('pos-channel').value === 'dine_in' && $('pos-table').value ? Number($('pos-table').value) : null;
 
+    const plain = (value) => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+    // Combos show with "Tất cả" and under their own button; a search looks at the combo's name and its dishes.
+    const renderCombos = () => {
+        const box = $('pos-combos');
+        box.innerHTML = '';
+        const shown = state.category && state.category !== 'combo' ? [] : state.combos.filter((combo) => plain(combo.name + ' ' + combo.summary).includes(plain(state.q)));
+        shown.forEach((combo) => {
+            const col = document.createElement('div');
+            col.className = 'col-12 col-md-6 col-xl-4';
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'btn btn-outline-primary w-100 text-start h-100';
+            btn.dataset.combo = combo.id;
+            const name = document.createElement('div'); name.className = 'fw-semibold'; name.textContent = '🎁 ' + combo.name;
+            const price = document.createElement('div'); price.className = 'small'; price.textContent = money(combo.price);
+            const dishes = document.createElement('div'); dishes.className = 'small'; dishes.textContent = combo.summary;
+            btn.append(name, price, dishes);
+            col.append(btn);
+            box.append(col);
+        });
+        $('pos-combo-filter').hidden = state.combos.length === 0;
+        return shown.length;
+    };
+
     const renderProducts = () => {
+        const comboCount = renderCombos();
+        const products = state.category === 'combo' ? [] : state.products;
         const box = $('pos-products');
         box.innerHTML = '';
-        state.products.forEach((product) => {
+        products.forEach((product) => {
             const col = document.createElement('div');
             col.className = 'col-6 col-md-4 col-xl-3';
             const btn = document.createElement('button');
@@ -185,21 +215,25 @@
             col.append(btn);
             box.append(col);
         });
-        $('pos-products-empty').hidden = state.products.length > 0;
+        $('pos-products-empty').hidden = products.length + comboCount > 0;
     };
 
     const loadProducts = async () => {
         const params = new URLSearchParams({ channel: $('pos-channel').value });
-        if (state.category) { params.set('category_id', state.category); }
+        if (state.category && state.category !== 'combo') { params.set('category_id', state.category); }
         if (state.q) { params.set('q', state.q); }
         if (tableId()) { params.set('table_id', tableId()); }
-        state.products = (await api(routes.products + '?' + params)).products;
+        const result = await api(routes.products + '?' + params);
+        state.products = result.products;
+        state.combos = result.combos;
         renderProducts();
     };
 
     const payload = () => ({
         channel: $('pos-channel').value, table_id: tableId(), delivery_zone_id: $('pos-zone').value || null,
-        lines: state.lines.map(({ product_id, size_id, topping_ids, option_value_ids, quantity, note }) => ({ product_id, size_id, topping_ids, option_value_ids, quantity, note })),
+        lines: state.lines.map(({ product_id, size_id, topping_ids, option_value_ids, combo_id, combo_choices, quantity, note }) => (combo_id
+            ? { combo_id, combo_choices, quantity, note }
+            : { product_id, size_id, topping_ids, option_value_ids, quantity, note })),
     });
 
     const renderTotals = (priced) => {
@@ -253,6 +287,13 @@
 
     const addLine = (line) => { state.lines.push(line); reprice(); };
 
+    const openCombo = (comboId) => {
+        const combo = state.combos.find((item) => item.id === Number(comboId));
+        if (!combo) { return; }
+        showError('');
+        ComboPicker.open(combo, { max: 20, buttonClass: 'btn btn-primary' }, ({ choices, quantity, note }) => addLine({ combo_id: combo.id, combo_choices: choices, quantity, note: note || null }));
+    };
+
     const openPicker = async (productId) => {
         showError('');
         try {
@@ -297,6 +338,8 @@
     document.addEventListener('click', (event) => {
         const pick = event.target.closest('[data-pick]');
         if (pick) { openPicker(pick.dataset.pick); return; }
+        const combo = event.target.closest('[data-combo]');
+        if (combo) { openCombo(combo.dataset.combo); return; }
         const cat = event.target.closest('[data-category]');
         if (cat) {
             state.category = cat.dataset.category;

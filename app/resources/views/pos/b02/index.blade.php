@@ -60,6 +60,23 @@
     </div>
 </div>
 
+@if($guestCalls->isNotEmpty())
+<div class="card mb-3 border-warning">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h2 class="h6 mb-0"><i class="bi bi-bell-fill text-warning me-1"></i>Khách đang gọi</h2>
+        <span class="badge bg-warning-subtle text-warning-emphasis">{{ $guestCalls->count() }}</span>
+    </div>
+    <ul class="list-group list-group-flush">
+        @foreach($guestCalls as $call)
+        <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span><strong>{{ $call->table_name }}</strong> · {{ \App\Http\Controllers\TableController::REQUEST_LABELS[$call->type] ?? 'Khách gọi' }} <span class="text-muted small">{{ \Carbon\Carbon::parse($call->created_at)->diffForHumans() }}</span></span>
+            <form method="post" action="{{ route('staff.requests.done', $call->id) }}">@csrf <button class="btn btn-sm btn-outline-dark">Đã xử lý</button></form>
+        </li>
+        @endforeach
+    </ul>
+</div>
+@endif
+
 {{-- Thanh đếm nhanh theo trạng thái --}}
 <div class="d-flex flex-wrap gap-2 mb-3">
     @foreach($statusMeta as $key => $meta)

@@ -366,14 +366,16 @@ final class VoucherService
     /**
      * Giữ chỗ voucher trên đơn đang mở (khóa marketing_vouchers + orders chống tranh chấp đồng thời).
      *
+     * @param  int|null  $actorId  để trống khi khách tự nhập mã trên website
+     * @param  int|null  $pendingSubtotal  tiền món khi lượt gọi còn chờ quán xác nhận (đơn website)
      * @return array<string, mixed>
      */
-    public function holdOnOrder(int $orderId, string $code, ?int $customerId, int $actorId, ?string $requestKey = null): array
+    public function holdOnOrder(int $orderId, string $code, ?int $customerId, ?int $actorId, ?string $requestKey = null, ?int $pendingSubtotal = null): array
     {
         $normalizedCode = $this->normalizeCode($code);
         abort_if($normalizedCode === '', 422, 'Vui lòng nhập mã voucher.');
 
-        $callback = function () use ($orderId, $normalizedCode, $customerId, $actorId): array {
+        $callback = function () use ($orderId, $normalizedCode, $customerId, $actorId, $pendingSubtotal): array {
             $voucher = DB::table('marketing_vouchers')->where('code', $normalizedCode)->lockForUpdate()->first();
             $order = DB::table('orders')->where('id', $orderId)->lockForUpdate()->first();
 
@@ -383,7 +385,7 @@ final class VoucherService
 
             $orderCustomerId = $order->customer_id !== null ? (int) $order->customer_id : null;
             if ($customerId !== null && $orderCustomerId !== null && $orderCustomerId !== $customerId) {
-                abort(422, 'Khách hàng truyền lên không khớp với khách hàng trên đơn.');
+                abort(422, 'Đơn này đang gắn với một khách khác. Hãy kiểm tra lại số điện thoại.');
             }
             $effectiveCustomerId = $customerId ?? $orderCustomerId;
 
@@ -400,12 +402,14 @@ final class VoucherService
                         'status_code' => 200,
                     ];
                 }
-                abort(409, 'Đơn đã áp dụng voucher khác. Hãy giải phóng voucher cũ trước.');
+                abort(409, 'Đơn đã dùng voucher '.$order->voucher_code.'. Hãy gỡ mã đó trước.');
             }
 
             abort_if((int) $order->discount_amount > 0, 409, 'Đơn đã có giảm giá thủ công. Hãy bỏ giảm giá trước khi dùng voucher.');
 
-            $subtotal = OrderLedger::summary($order)['subtotal'];
+            $summary = OrderLedger::summary($order);
+            abort_if($summary['net_paid'] > 0, 409, 'Đơn đã có khoản thu, không thể áp voucher sau khi thu tiền.');
+            $subtotal = $pendingSubtotal ?? $summary['subtotal'];
             $validation = $this->validateForOrder($normalizedCode, $subtotal, $effectiveCustomerId, $orderId);
             if (! $validation['ok']) {
                 abort($validation['conflict'] ? 409 : 422, $validation['message']);
@@ -427,6 +431,7 @@ final class VoucherService
                 'voucher_id' => (int) $voucher->id,
                 'voucher_code' => $voucher->code,
                 'customer_id' => $effectiveCustomerId,
+                'customer_attached' => $orderCustomerId === null && $effectiveCustomerId !== null,
                 'discount' => $discount,
                 'subtotal' => $subtotal,
             ], actorId: $actorId);
@@ -513,7 +518,7 @@ final class VoucherService
      *
      * @return array<string, mixed>
      */
-    public function releaseHold(int $orderId, string $reason, int $actorId): array
+    public function releaseHold(int $orderId, string $reason, ?int $actorId): array
     {
         $cleanReason = trim($reason);
         abort_if(mb_strlen($cleanReason) < 3, 422, 'Vui lòng nhập lý do giải phóng voucher (tối thiểu 3 ký tự).');
@@ -541,6 +546,7 @@ final class VoucherService
             $oldCode = (string) $order->voucher_code;
 
             DB::table('orders')->where('id', $orderId)->update([
+                'customer_id' => $this->customerCameWithVoucher($order) ? null : $order->customer_id,
                 'voucher_id' => null,
                 'voucher_code' => null,
                 'voucher_discount' => 0,
@@ -562,6 +568,21 @@ final class VoucherService
                 'voucher_code' => $oldCode,
             ];
         }, 3);
+    }
+
+    /**
+     * Khách chỉ được gắn vào đơn vì số điện thoại nhập cùng mã, chưa dùng thẻ hay điểm: gỡ mã thì gỡ luôn khách,
+     * để thu ngân nhập nhầm số còn nhập lại được.
+     */
+    private function customerCameWithVoucher(object $order): bool
+    {
+        if ($order->customer_id === null || (int) ($order->points_discount ?? 0) > 0 || (int) ($order->member_card_discount ?? 0) > 0) {
+            return false;
+        }
+        $held = DB::table('audit_logs')->where('subject_type', 'order')->where('subject_id', $order->id)
+            ->where('action', 'e04.voucher.held')->orderByDesc('id')->value('details');
+
+        return (bool) (json_decode((string) $held, true)['customer_attached'] ?? false);
     }
 
     /**

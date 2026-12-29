@@ -9,7 +9,8 @@ use Carbon\CarbonImmutable;
  *
  * - Giá trị khấu hao = nguyên giá − giá trị thu hồi ước tính (số nguyên VND, BR-02).
  * - Chia bằng bcmath; phần dư (vài đồng) cộng 1 ₫ vào các tháng đầu để tổng khấu hao khớp đúng giá trị khấu hao.
- * - Bắt đầu từ tháng đưa vào sử dụng (tạm dùng `acquired_on` vì chưa có cột ngày đưa vào sử dụng — xem contract D11).
+ * - Bắt đầu từ tháng đưa vào sử dụng (`in_service_on`); chưa ghi thì tính từ ngày mua.
+ * - Tài sản có số tháng khấu hao riêng (`useful_life_months`) thì dùng số đó thay cho chính sách của nhóm.
  */
 final class DepreciationService
 {
@@ -35,15 +36,31 @@ final class DepreciationService
     }
 
     /**
+     * Số tháng khấu hao của một tài sản: số riêng đã nhập, chưa nhập thì theo nhóm.
+     */
+    public static function monthsOf(object $asset): int
+    {
+        return (int) ($asset->useful_life_months ?? 0) ?: self::monthsFor((string) $asset->category);
+    }
+
+    /**
+     * Ngày bắt đầu tính khấu hao: ngày đưa vào sử dụng, chưa ghi thì là ngày mua.
+     */
+    private static function startsOn(object $asset): CarbonImmutable
+    {
+        return CarbonImmutable::parse(substr((string) ($asset->in_service_on ?? $asset->acquired_on), 0, 10));
+    }
+
+    /**
      * Lịch khấu hao từng tháng.
      *
      * @return list<array{period: string, charge: int, accumulated: int, book_value: int}>
      */
     public function schedule(object $asset): array
     {
-        $months = self::monthsFor((string) $asset->category);
+        $months = self::monthsOf($asset);
         $cost = (int) $asset->cost;
-        $start = CarbonImmutable::parse(substr((string) $asset->acquired_on, 0, 10))->startOfMonth();
+        $start = self::startsOn($asset)->startOfMonth();
         $rows = [];
         for ($i = 1; $i <= $months; $i++) {
             $accumulated = $this->accumulatedAfter($asset, $i);
@@ -65,12 +82,12 @@ final class DepreciationService
      */
     public function summary(object $asset, ?string $asOf = null): array
     {
-        $months = self::monthsFor((string) $asset->category);
+        $months = self::monthsOf($asset);
         $asOfDate = CarbonImmutable::parse($asOf ?? CarbonImmutable::now()->toDateString());
         $elapsed = $this->monthsElapsed($asset, $asOfDate);
         $accumulated = $this->accumulatedAfter($asset, $elapsed);
         $depreciable = $this->depreciable($asset);
-        $start = CarbonImmutable::parse(substr((string) $asset->acquired_on, 0, 10))->startOfMonth();
+        $start = self::startsOn($asset)->startOfMonth();
 
         return [
             'method' => self::METHOD,
@@ -91,13 +108,13 @@ final class DepreciationService
      */
     public function monthsElapsed(object $asset, CarbonImmutable $asOf): int
     {
-        $acquired = CarbonImmutable::parse(substr((string) $asset->acquired_on, 0, 10));
-        if ($asOf->lt($acquired)) {
+        $start = self::startsOn($asset);
+        if ($asOf->lt($start)) {
             return 0;
         }
-        $elapsed = ($asOf->year - $acquired->year) * 12 + ($asOf->month - $acquired->month) + 1;
+        $elapsed = ($asOf->year - $start->year) * 12 + ($asOf->month - $start->month) + 1;
 
-        return min($elapsed, self::monthsFor((string) $asset->category));
+        return min($elapsed, self::monthsOf($asset));
     }
 
     /**
@@ -105,7 +122,7 @@ final class DepreciationService
      */
     public function accumulatedAfter(object $asset, int $k): int
     {
-        $months = self::monthsFor((string) $asset->category);
+        $months = self::monthsOf($asset);
         $k = max(0, min($k, $months));
         $depreciable = (string) $this->depreciable($asset);
         $base = bcdiv($depreciable, (string) $months, 0);

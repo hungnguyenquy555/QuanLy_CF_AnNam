@@ -2,6 +2,7 @@
 
 namespace App\Domains\Shared;
 
+use App\Support\ComboLines;
 use App\Support\OrderItems;
 use App\Support\OrderLedger;
 use Illuminate\Support\Facades\DB;
@@ -25,9 +26,13 @@ final class MoneyService
         string $channel = 'dine_in',
         ?int $branchId = null
     ): array {
-        $rows = OrderItems::price($lines, $isDemo);
+        $rows = OrderItems::price($lines, $isDemo, ComboLines::placeOf($channel));
 
         foreach ($rows as $idx => &$row) {
+            // A combo dish already carries its share of the combo price.
+            if (ComboLines::of($row['options_snapshot'])) {
+                continue;
+            }
             $product = DB::table('products')->find($row['product_id']);
             if ($product && $row['product_size_id'] === null) {
                 $overridePrice = self::resolveOverridePrice($product, $channel, $branchId);

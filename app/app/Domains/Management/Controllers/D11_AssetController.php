@@ -33,6 +33,9 @@ class D11_AssetController extends DomainController
         'category.required' => 'Vui lòng chọn danh mục tài sản.',
         'category.in' => 'Danh mục tài sản không hợp lệ.',
         'acquired_on.required' => 'Vui lòng nhập ngày mua.',
+        'in_service_on.after_or_equal' => 'Ngày đưa vào sử dụng không được trước ngày mua.',
+        'warranty_until.after_or_equal' => 'Ngày hết bảo hành không được trước ngày mua.',
+        'useful_life_months.*' => 'Thời gian khấu hao phải từ 1 đến 600 tháng.',
         'acquired_on.date_format' => 'Ngày mua phải theo định dạng YYYY-MM-DD.',
         'acquired_on.before_or_equal' => 'Ngày mua không được ở tương lai.',
         'quantity.required' => 'Vui lòng nhập số lượng.',
@@ -80,6 +83,19 @@ class D11_AssetController extends DomainController
         'warning_days.max' => 'Số ngày cảnh báo tối đa 90.',
     ];
 
+    /**
+     * Số sê-ri, vị trí, bảo hành và khấu hao riêng của tài sản, dùng chung khi thêm và khi sửa.
+     */
+    private const DETAIL_RULES = [
+        'model' => ['nullable', 'string', 'max:80'],
+        'serial_number' => ['nullable', 'string', 'max:80'],
+        'location' => ['nullable', 'string', 'max:120'],
+        'in_service_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:acquired_on'],
+        'warranty_until' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:acquired_on'],
+        'warranty_terms' => ['nullable', 'string', 'max:255'],
+        'useful_life_months' => ['nullable', 'integer', 'min:1', 'max:600'],
+    ];
+
     public function __construct(
         private readonly AssetService $assets,
         private readonly MaintenanceService $maintenances,
@@ -103,14 +119,17 @@ class D11_AssetController extends DomainController
         ], self::MESSAGES);
 
         $assets = $this->assets->list($filters, $withCost);
-        $summary = $this->assets->summary($this->assets->list([], $withCost), $withCost);
+        $allAssets = $this->assets->list([], $withCost);
+        $summary = $this->assets->summary($allAssets, $withCost);
+        $warranties = AssetService::endingWarranties($allAssets);
         $alerts = $this->maintenances->alerts(isset($filters['warning_days']) ? (int) $filters['warning_days'] : null);
 
         if ($request->expectsJson()) {
-            return response()->json(['data' => $assets->values(), 'summary' => $summary, 'alerts' => $alerts]);
+            return response()->json(['data' => $assets->values(), 'summary' => $summary, 'alerts' => $alerts, 'warranties' => $warranties]);
         }
 
         return view('admin.d11.index', [
+            'warranties' => $warranties,
             'assets' => $assets,
             'summary' => $summary,
             'alerts' => $alerts,
@@ -141,6 +160,7 @@ class D11_AssetController extends DomainController
             'status' => ['required', Rule::in(AssetService::MANUAL_STATUSES)],
             'payment' => ['nullable', Rule::in(array_keys(AssetService::PAYMENT_OPTIONS))],
             'note' => ['nullable', 'string', 'max:255'],
+            ...self::DETAIL_RULES,
             'request_key' => ['required', 'string', 'max:100'],
         ], self::MESSAGES);
 
@@ -210,6 +230,7 @@ class D11_AssetController extends DomainController
             'acquired_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
             'quantity' => ['required', 'integer', 'min:1', 'max:100000'],
             'note' => ['nullable', 'string', 'max:255'],
+            ...self::DETAIL_RULES,
         ], self::MESSAGES);
         $asset = $this->assets->update($id, $data, $actor);
 

@@ -62,7 +62,7 @@ class PrinterController extends Controller
      */
     public function printOrder(Request $request, ReceiptPrinter $printer, int $id): RedirectResponse
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
         $data = $request->validate(['request_key' => 'required|uuid']);
         abort_unless(DB::table('orders')->where('id', $id)->exists(), 404);
         abort_unless(LanPrinter::enabled(), 409, 'Máy in chưa được bật trong Cấu hình quán.');
@@ -81,7 +81,7 @@ class PrinterController extends Controller
      */
     public function printTicket(Request $request, ReceiptPrinter $printer, int $id): RedirectResponse
     {
-        $this->role(['owner', 'cashier', 'barista']);
+        $this->role(['owner', 'manager', 'cashier', 'barista']);
         $data = $request->validate(['request_key' => 'required|uuid']);
         abort_unless(DB::table('order_batches')->where('id', $id)->where('status', 'confirmed')->exists(), 404);
         abort_unless(LanPrinter::enabled(), 409, 'Máy in chưa được bật trong Cấu hình quán.');

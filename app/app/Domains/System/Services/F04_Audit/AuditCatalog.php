@@ -35,7 +35,7 @@ final class AuditCatalog
         'delete' => ['label' => 'Xóa dữ liệu', 'patterns' => ['%deleted', '%removed'], 'severity' => self::SEVERITY_HIGH],
         'price' => ['label' => 'Thay đổi giá bán', 'patterns' => ['price.%', '%.price_changed', '%.channel_prices.%', '%.pricing_updated'], 'severity' => self::SEVERITY_HIGH],
         'recipe' => ['label' => 'Thay đổi công thức', 'patterns' => ['recipe.%', '%topping_recipe.%'], 'severity' => self::SEVERITY_MEDIUM],
-        'discount' => ['label' => 'Giảm giá', 'patterns' => ['order.discounted', 'order.voucher_applied', 'discount.%', 'e03.promotion.applied', 'e02.member_card.applied'], 'severity' => self::SEVERITY_MEDIUM],
+        'discount' => ['label' => 'Giảm giá', 'patterns' => ['order.discounted', 'order.voucher_applied', 'e04.voucher.held', 'e04.voucher.recalculated', 'discount.%', 'e03.promotion.applied', 'e02.member_card.applied'], 'severity' => self::SEVERITY_MEDIUM],
         'item_cancel' => ['label' => 'Hủy món', 'patterns' => ['item.cancelled'], 'severity' => self::SEVERITY_MEDIUM],
         'order_cancel' => ['label' => 'Hủy đơn', 'patterns' => ['order.cancelled', 'order.web_cancelled'], 'severity' => self::SEVERITY_MEDIUM],
         'refund' => ['label' => 'Hoàn tiền', 'patterns' => ['%refund%'], 'severity' => self::SEVERITY_HIGH],

@@ -93,6 +93,7 @@
                     </div>
                     <div class="col-12">
                         <label class="form-label d-block">Kênh bán hàng áp dụng</label>
+                        <div class="form-text mt-0 mb-2">“Tại bàn” gồm cả mã QR trên bàn. Món có nhiều size mà để “Mặc định” thì bán size đầu tiên đang có.</div>
                         <div class="d-flex flex-wrap gap-3">
                             @foreach($availableChannels as $chKey => $chLabel)
                                 <div class="form-check">

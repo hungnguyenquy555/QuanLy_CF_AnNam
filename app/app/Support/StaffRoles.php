@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Domains\Shared\RbacService;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
@@ -32,6 +33,7 @@ class StaffRoles
      */
     public const SCREENS = [
         'owner' => ['dashboard', 'floor', 'kitchen', 'orders', 'deliveries', 'shift', 'admin'],
+        'manager' => ['dashboard', 'floor', 'kitchen', 'orders', 'deliveries', 'shift'],
         'cashier' => ['dashboard', 'floor', 'kitchen', 'orders', 'deliveries', 'shift'],
         'barista' => ['kitchen', 'deliveries'],
     ];
@@ -81,7 +83,7 @@ class StaffRoles
         }
         $stored = DB::table('role_permissions')->where('role', $role)->where('permission', $permission)->value('allowed');
 
-        return $stored === null ? false : (bool) $stored;
+        return $stored === null ? RbacService::allowsByDefault((string) $role, $permission) : (bool) $stored;
     }
 
     public static function label(?string $role): string

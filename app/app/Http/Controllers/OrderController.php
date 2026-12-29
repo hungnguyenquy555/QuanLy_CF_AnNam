@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Domains\Pos\Services\B05_Invoice\ReceiptPrinter;
 use App\Domains\Shared\InventoryService;
 use App\Support\CashDrawer;
+use App\Support\ComboLines;
 use App\Support\OrderItems;
 use App\Support\OrderLedger;
 use App\Support\ShopSettings;
@@ -27,7 +28,7 @@ class OrderController extends Controller
 {
     public function cancel(Request $request, int $id): RedirectResponse
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
         $this->permission('orders.refund');
         $data = $request->validate(['reason' => 'required|string|max:255']);
         DB::transaction(function () use ($id, $data) {
@@ -114,7 +115,7 @@ class OrderController extends Controller
 
     public function index(Request $request): View
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
         $filters = $request->validate([
             'date' => 'nullable|date_format:Y-m-d',
             'channel' => 'nullable|in:dine_in,takeaway,delivery',
@@ -153,7 +154,7 @@ class OrderController extends Controller
 
     public function show(int $id): View|RedirectResponse
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
         $order = DB::table('orders')->find($id);
         abort_unless($order, 404);
         $table = null;
@@ -173,17 +174,17 @@ class OrderController extends Controller
 
     public function takeawayPage(): View
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
 
         return view('staff.order', [
-            'table' => null, 'catalog' => OrderItems::catalog(false), 'formAction' => route('staff.takeaway'),
+            'table' => null, 'catalog' => OrderItems::catalog(false), 'combos' => ComboLines::catalog(ComboLines::TAKEAWAY), 'formAction' => route('staff.takeaway'),
             'backUrl' => route('staff.dashboard'), 'heading' => 'Đơn mang đi mới', 'cartKey' => 'takeaway',
         ]);
     }
 
     public function storeTakeaway(Request $request): RedirectResponse
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
         $data = $request->validate(OrderItems::rules());
         $orderId = DB::transaction(function () use ($data) {
             $existing = DB::table('order_batches')->where('request_key', $data['request_key'])->first();
@@ -200,7 +201,7 @@ class OrderController extends Controller
                 'order_id' => $orderId, 'request_key' => $data['request_key'], 'receipt_token' => Str::random(48),
                 'status' => 'confirmed', 'confirmed_by' => Auth::id(), 'confirmed_at' => now(), 'created_at' => now(), 'updated_at' => now(),
             ]);
-            OrderItems::insert($batchId, $data['items'], false);
+            OrderItems::insert($batchId, $data['items'], false, ComboLines::TAKEAWAY);
             Stock::reserveForBatch($batchId);
             $this->audit('order.takeaway_created', 'order', $orderId, ['pickup_number' => $pickupNumber]);
             ReceiptPrinter::queueTicket($batchId);
@@ -215,7 +216,7 @@ class OrderController extends Controller
 
     public function pay(Request $request, int $id): RedirectResponse
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
         $this->permission('orders.pay');
         $data = $request->validate([
             'method' => 'required|in:cash,transfer',
@@ -311,7 +312,7 @@ class OrderController extends Controller
      */
     public function transferQr(Request $request, int $id): Response
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
         abort_unless(VietQr::isConfigured(), 404, 'Chưa cấu hình tài khoản ngân hàng.');
         $order = DB::table('orders')->find($id);
         abort_unless($order && $order->status === 'open', 404);
@@ -325,7 +326,7 @@ class OrderController extends Controller
 
     public function discount(Request $request, int $id): RedirectResponse
     {
-        $this->role(['owner', 'cashier']);
+        $this->role(['owner', 'manager', 'cashier']);
         $this->permission('orders.discount');
         $data = $request->validate([
             'type' => 'required|in:amount,percent',
@@ -336,6 +337,7 @@ class OrderController extends Controller
             $order = DB::table('orders')->where('id', $id)->lockForUpdate()->first();
             abort_unless($order, 404);
             abort_unless($order->status === 'open', 409, 'Đơn đã đóng, không thể đổi giảm giá.');
+            abort_if($order->voucher_id !== null, 409, 'Đơn đang dùng voucher '.$order->voucher_code.'. Hãy gỡ mã trước khi giảm giá tay.');
             $summary = OrderLedger::summary($order);
             $value = (int) $data['value'];
             abort_if($data['type'] === 'percent' && $value > 100, 422, 'Phần trăm giảm giá tối đa 100%.');

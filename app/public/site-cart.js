@@ -32,7 +32,11 @@ window.SiteCart = (function () {
         }
     }
 
+    // A line is a dish (product_id with its choices) or a combo (combo_id with the dishes picked in it).
     function lineKey(line) {
+        if (line.combo_id) {
+            return ['combo', line.combo_id, (line.combo_choices || []).slice().sort().join(','), line.note || ''].join('|');
+        }
         return [line.product_id, line.size_id || 0, (line.topping_ids || []).slice().sort().join('.'), (line.option_value_ids || []).slice().sort().join('.'), line.note || ''].join('|');
     }
 

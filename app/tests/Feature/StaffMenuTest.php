@@ -147,9 +147,9 @@ class StaffMenuTest extends TestCase
             }
         }
         $this->assertSame([], array_diff(['staff.floor', 'b05.index', 'b06.index', 'c07.index', 'c08.index'], $offered['cashier']));
-        // The chosen screen does not open for these roles, so they keep the other one.
+        // The chosen screen does not open for waiters, so they keep the other one.
         $this->assertSame([], array_diff(['b01.index', 'b02.index'], $offered['waiter']));
-        $this->assertSame([], array_diff(['b01.index', 'b02.index', 'b02.manage', 'd02.index'], $offered['manager']));
+        $this->assertSame([], array_diff(['staff.dashboard', 'staff.floor', 'staff.orders', 'b02.manage', 'd02.index'], $offered['manager']));
         $this->assertContains('staff.deliveries', $offered['barista']);
 
         foreach (['cashier', 'waiter', 'barista', 'warehouse', 'marketing'] as $role) {

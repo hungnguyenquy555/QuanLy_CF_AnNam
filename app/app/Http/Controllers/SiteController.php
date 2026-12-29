@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\ComboLines;
 use App\Support\OrderItems;
 use App\Support\ProductImage;
+use App\Support\ShopSettings;
 use App\Support\Website;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Response;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -30,6 +32,11 @@ class SiteController extends Controller
         '30k-50k' => ['label' => 'Từ 30.000 đến 50.000 ₫', 'min' => 30000, 'max' => 50000],
         'tren-50k' => ['label' => 'Trên 50.000 ₫', 'min' => 50001, 'max' => null],
     ];
+
+    /**
+     * The menu filter value that shows only combos; the other values are category names.
+     */
+    private const COMBO_CATEGORY = 'combo-uu-dai';
 
     /**
      * Menu sort orders (SRS A03.05). Popularity counts only finished real orders.
@@ -84,24 +91,30 @@ class SiteController extends Controller
         $range = self::PRICE_RANGES[$price] ?? null;
         $needle = Website::plain($search);
 
+        $matches = fn (string $text, int $amount): bool => ($needle === '' || str_contains(Website::plain($text), $needle))
+            && ($range === null || ($amount >= $range['min'] && ($range['max'] === null || $amount <= $range['max'])));
+
         $products = Website::menuProducts();
         $sold = $products->isNotEmpty() ? Website::soldCounts() : collect();
         foreach ($products->values() as $position => $product) {
             $product->position = $position;
             $product->popularity = $sold[$product->id] ?? 0;
-            $product->matches = ($needle === '' || str_contains(Website::plain($product->name.' '.$product->description), $needle))
-                && ($range === null || ($product->from_price >= $range['min'] && ($range['max'] === null || $product->from_price <= $range['max'])));
+            $product->matches = $matches($product->name.' '.$product->description, (int) $product->from_price);
         }
         $categories = $products->groupBy(fn ($product) => $product->category ?: 'Món khác')
             ->map(fn (Collection $items) => $this->sortMenu($items, $sort));
+        $combos = ComboLines::catalog(ComboLines::WEB)
+            ->map(fn (array $combo): array => $combo + ['matches' => $matches($combo['name'].' '.$combo['summary'].' '.$combo['description'], $combo['price'])]);
         $selected = $this->text($request, 'danh-muc');
-        if (! $categories->has($selected)) {
+        if (! $categories->has($selected) && ! ($selected === self::COMBO_CATEGORY && $combos->isNotEmpty())) {
             $selected = '';
         }
 
         return view('site.menu', [
             'products' => $products,
             'categories' => $categories,
+            'combos' => $combos,
+            'comboCategory' => self::COMBO_CATEGORY,
             'selected' => $selected,
             'search' => $search,
             'price' => $price,
@@ -144,7 +157,10 @@ class SiteController extends Controller
     {
         $data = $request->validate([
             'items' => 'present|array|max:30',
-            'items.*.product_id' => 'required|integer',
+            'items.*.product_id' => 'required_without:items.*.combo_id|nullable|integer',
+            'items.*.combo_id' => 'nullable|integer',
+            'items.*.combo_choices' => 'nullable|array|max:20',
+            'items.*.combo_choices.*' => 'string|max:120',
             'items.*.size_id' => 'nullable|integer',
             'items.*.topping_ids' => 'nullable|array|max:5',
             'items.*.topping_ids.*' => 'integer',
@@ -156,9 +172,9 @@ class SiteController extends Controller
         $total = 0;
         foreach ($data['items'] as $index => $line) {
             try {
-                $row = OrderItems::price([$line], false)[0];
-                $lines[] = ['index' => $index, 'ok' => true, 'unit_price' => $row['unit_price'], 'line_total' => $row['line_total']];
-                $total += $row['line_total'];
+                $lineTotal = (int) array_sum(array_column(OrderItems::price([$line], false, ComboLines::WEB), 'line_total'));
+                $lines[] = ['index' => $index, 'ok' => true, 'unit_price' => intdiv($lineTotal, (int) $line['quantity']), 'line_total' => $lineTotal];
+                $total += $lineTotal;
             } catch (HttpExceptionInterface $exception) {
                 $lines[] = ['index' => $index, 'ok' => false, 'error' => $exception->getMessage() ?: 'Món này hiện không đặt được.'];
             }
@@ -248,10 +264,10 @@ class SiteController extends Controller
 
     public function robots(): Response
     {
-        $disallow = \App\Support\ShopSettings::get('seo_robots_index') === '1'
+        $disallow = ShopSettings::get('seo_robots_index') === '1'
             ? ''
             : "Disallow: /\n";
-        $content = "User-agent: *\n".$disallow."Sitemap: ".route('site.sitemap')."\n";
+        $content = "User-agent: *\n".$disallow.'Sitemap: '.route('site.sitemap')."\n";
 
         return response($content, 200, ['Content-Type' => 'text/plain; charset=UTF-8']);
     }

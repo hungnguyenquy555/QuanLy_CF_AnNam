@@ -272,7 +272,12 @@ class D07PayrollTest extends TestCase
         $this->assertSame(1, DB::table('finance_cash_book')->count());
 
         // Replay cùng request_key + cùng payload -> KHÔNG tạo thêm payment hay dòng sổ quỹ!
-        $this->actingAs($accountant)->postJson("/mgmt/d07/runs/{$runId}/pay", $payPayload1)->assertCreated();
+        // Gửi lại sau vài giây vẫn là cùng một lần trả; cùng khóa mà đổi số tiền thì bị chặn.
+        $this->travel(5)->seconds();
+        $this->actingAs($accountant)->postJson("/mgmt/d07/runs/{$runId}/pay", $payPayload1)->assertCreated()
+            ->assertJsonPath('data.payment_id', $paymentId1);
+        $this->postJson("/mgmt/d07/runs/{$runId}/pay", ['amount' => 90000] + $payPayload1)->assertStatus(409);
+        $this->travelBack();
         $this->assertSame(1, DB::table('salary_payments')->count());
         $this->assertSame(1, DB::table('finance_cash_book')->count());
 

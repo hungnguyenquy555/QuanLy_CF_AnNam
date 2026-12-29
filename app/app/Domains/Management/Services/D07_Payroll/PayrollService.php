@@ -823,7 +823,8 @@ class PayrollService
                     'user_id' => $userId,
                     'amount' => $amount,
                     'method' => $method,
-                    'paid_at' => $paidAt,
+                    // Chỉ tính giờ trả do người dùng chọn: giờ hệ thống tự điền đổi từng giây, gửi lại sẽ bị coi là yêu cầu khác.
+                    'paid_at' => empty($data['paid_at']) ? null : $paidAt,
                     'note' => $note,
                 ],
                 $execute,

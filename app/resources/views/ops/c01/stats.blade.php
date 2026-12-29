@@ -5,7 +5,7 @@
 @php($dur = fn ($s) => \App\Domains\Operations\Services\C01_Kds\KdsReportService::duration($s))
 
 @section('content')
-<x-page-header title="Thống kê pha chế" subtitle="Thời gian chờ và thời gian pha tách riêng; món phục vụ, hủy, pha lại" :back="['url' => route('c01.index'), 'label' => 'Màn hình pha chế']">
+<x-page-header title="Thống kê pha chế" subtitle="Thời gian chờ và thời gian pha tách riêng; món phục vụ, hủy, pha lại" :back="$canOpenBoard ? ['url' => route('c01.index'), 'label' => 'Màn hình pha chế'] : null">
 </x-page-header>
 
 <form method="get" class="row g-2 mb-3">

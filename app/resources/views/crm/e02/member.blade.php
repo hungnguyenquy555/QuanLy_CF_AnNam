@@ -6,7 +6,7 @@
 <x-page-header
     :title="'Thẻ thành viên '.$card['member_code']"
     :subtitle="$card['name'].' · Hạng '.$card['tier_name'].' · '.$card['status_label']"
-    :back="['url' => route('e02.index'), 'label' => 'Về danh sách thành viên']"
+    :back="\App\Domains\Shared\RbacService::allowed('crm.view') ? ['url' => route('e02.index'), 'label' => 'Về danh sách thành viên'] : (\App\Domains\Shared\RbacService::hasAnyRole(['owner', 'manager', 'cashier']) ? ['url' => route('e02.paid-cards'), 'label' => 'Về thẻ thành viên trả phí'] : null)"
 >
     @if($card['status'] === 'active')
         <a class="btn btn-outline-primary" href="{{ route('e02.members.qr', $card['customer_id']) }}">Tạo mã QR thành viên</a>

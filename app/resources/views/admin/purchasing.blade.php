@@ -18,7 +18,7 @@
 @forelse($orders as $order)
 <div class="card mb-3"><div class="card-header d-flex align-items-center justify-content-between">
 <h2 class="h5 mb-0">Đơn mua #{{ $order->id }} · {{ $order->supplier_name }}</h2>
-<span class="badge bg-secondary-subtle text-secondary-emphasis">{{ ['draft'=>'Nháp','approved'=>'Đã duyệt','partial'=>'Nhận một phần','received'=>'Đã nhận đủ'][$order->status] }}</span>
+<span class="badge bg-secondary-subtle text-secondary-emphasis">{{ \App\Domains\Operations\Services\C06_Purchase\PurchaseOrderService::STATUS_LABELS[$order->status] ?? $order->status }}</span>
 </div><div class="card-body">
 <p class="text-muted">{{ $order->note }} @if($order->due_on) · Hạn thanh toán {{ \App\Support\VnDate::show($order->due_on) }}@endif</p>
 @if($order->status === 'draft')<form method="post" action="{{ route('admin.purchasing.approve',$order->id) }}">@csrf<button class="btn btn-primary mb-3">Duyệt đơn mua</button></form>@endif

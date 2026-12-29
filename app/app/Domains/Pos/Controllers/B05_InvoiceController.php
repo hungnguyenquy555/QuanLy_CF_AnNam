@@ -59,6 +59,7 @@ final class B05_InvoiceController extends DomainController
         return view('pos.b05.index', [
             'invoices' => $list, 'filters' => $filters,
             'canIssue' => $this->can(self::ISSUE_ROLES), 'canEditTemplate' => $this->can(self::TEMPLATE_ROLES),
+            'canExport' => $this->can(self::FINANCE_ROLES),
         ]);
     }
 

@@ -254,16 +254,17 @@ final class C01_KdsController extends DomainController
             return response()->json(['data' => $stats]);
         }
 
-        return view('ops.c01.stats', ['stats' => $stats, 'range' => $range]);
+        return view('ops.c01.stats', ['stats' => $stats, 'range' => $range, 'canOpenBoard' => $this->canOpenBoard()]);
     }
 
     private function requireBoardAccess(): void
     {
-        abort_unless(
-            RbacService::allowed('kitchen.operate') || RbacService::allowed('kitchen.serve'),
-            403,
-            'Tài khoản không có quyền xem màn hình pha chế.'
-        );
+        abort_unless($this->canOpenBoard(), 403, 'Tài khoản không có quyền xem màn hình pha chế.');
+    }
+
+    private function canOpenBoard(): bool
+    {
+        return RbacService::allowed('kitchen.operate') || RbacService::allowed('kitchen.serve');
     }
 
     /**

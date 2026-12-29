@@ -25,7 +25,7 @@
                 <input type="date" class="form-control form-control-sm" id="b05-to" name="to" value="{{ $filters['to'] ?? '' }}"></div>
             <div class="col-md-3 d-flex gap-2">
                 <button class="btn btn-sm btn-primary" type="submit">Tra cứu</button>
-                <a class="btn btn-sm btn-outline-secondary" href="{{ route('b05.export', $filters) }}">Xuất CSV</a>
+                @if($canExport)<a class="btn btn-sm btn-outline-secondary" href="{{ route('b05.export', $filters) }}">Xuất CSV</a>@endif
                 @if($canEditTemplate)<a class="btn btn-sm btn-outline-secondary" href="{{ route('b05.template') }}">Mẫu phiếu</a>@endif
             </div>
         </form>

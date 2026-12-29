@@ -5,7 +5,7 @@ Claude không viết code: Claude review từng Pull Request trên GitHub. Chủ
 
 ## 0. Chuẩn bị (một lần)
 
-1. **Merge PR #2** (`claude/gop-va-sua-loi`) vào `main` trước. Contract mới dựa trên `OrderLedger` đã sửa trong PR này.
+1. PR #2 đã gộp vào `main` ngày 2026-12-29. Từ ngày này kho chỉ còn nhánh `main`: tạo nhánh làm việc mới từ `main`, gộp xong thì xóa nhánh.
 2. Giải nén bộ này vào `D:\QuanLy_CF_AnNam\` (ghi đè `CLAUDE.md`). Kết quả:
    ```
    D:\QuanLy_CF_AnNam\

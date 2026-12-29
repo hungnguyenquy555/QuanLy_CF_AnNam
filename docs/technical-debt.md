@@ -50,5 +50,7 @@ Danh sách việc đã biết nhưng chưa làm. Mỗi mục ghi nguồn, phạm
 - **`resources/views/welcome.blade.php`:** trang mẫu của Laravel, không nơi nào gọi, đã xóa 2026-12-24.
 - **SampleBusinessSeeder:** nhãn khách mẫu nay lưu dạng danh sách JSON (sửa 2026-12-24). Trước đó MySQL từ chối, còn SQLite nhận nhưng trang khách không hiện nhãn.
 - **Màn chưa có:** `e05.index` (chiến dịch) và `e06.index` (khiếu nại) chưa có route, chỗ gọi đã bọc `Route::has`.
-- **Nhật ký khi chạy test:** `phpunit.xml` chưa tách nhật ký, test bị lỗi sẽ ghi dòng `testing.ERROR` vào `storage/logs` của quán.
+- **Nhật ký khi chạy test:** xong 2026-12-29, `phpunit.xml` đặt `LOG_CHANNEL=null` nên test không ghi vào `storage/logs` của quán.
+- **Chạy nhiều nhóm test cùng lúc:** đặt `TEST_TOKEN` khác nhau cho từng nhóm. Không đặt thì các test dùng `Storage::fake` (C03, F07…) xóa tệp giả của nhau và báo lỗi ngẫu nhiên.
+- **Số truy vấn mỗi trang (đo 2026-12-29, dữ liệu mẫu 107 món):** `mgmt/d02` 1.355, `ops/c03` 830, `mgmt/d12` 603, mỗi trang khoảng 0,2 giây. Chưa cần sửa ngay, nên gộp truy vấn trước khi chuyển sang MySQL.
 - **Dữ liệu chờ chốt:** ca két #15 (mở từ 16/12), cần người đếm két.

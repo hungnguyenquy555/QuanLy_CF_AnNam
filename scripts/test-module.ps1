@@ -5,7 +5,8 @@ param(
     [string]$Filter = ''
 )
 
-$env:PHPRC = 'D:\QuanLy_CF_AnNam\.php-ini'
+# Same PHP settings as the web: chay-web.ps1 writes them here with every missing extension (gd, zip, ...) switched on.
+$env:PHP_INI_SCAN_DIR = 'D:\QuanLy_CF_AnNam\.php-ini'
 $semaphore = New-Object System.Threading.Semaphore(6, 6, 'Global\AnNamCafeTestSlots')
 $acquired = $semaphore.WaitOne([TimeSpan]::FromMinutes(15))
 if (-not $acquired) {

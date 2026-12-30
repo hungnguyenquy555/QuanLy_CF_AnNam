@@ -53,7 +53,7 @@ if ($viec === 'mau') {
     }
     foreach ([
         'shop_name' => 'An Nam Café · THỰC HÀNH', 'shop_address' => '102 Phố Cà Phê, Hà Nội', 'shop_phone' => '0900 000 000',
-        'opening_hours' => '00:00 – 23:59', 'bank_bin' => '970422', 'bank_name' => 'MB Bank',
+        'opening_hours' => '00:00 – 23:59', 'open_time' => '00:00', 'close_time' => '23:59', 'bank_bin' => '970422', 'bank_name' => 'MB Bank',
         'bank_account_number' => '0000000000', 'bank_account_name' => 'AN NAM CAFE',
     ] as $khoa => $giaTri) {
         DB::table('settings')->updateOrInsert(['key' => $khoa], ['value' => $giaTri, 'created_at' => now(), 'updated_at' => now()]);

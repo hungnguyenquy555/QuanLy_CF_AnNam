@@ -7,16 +7,18 @@
     $orderStatusLabels = ['open' => 'Đang xử lý', 'completed' => 'Hoàn tất', 'cancelled' => 'Đã hủy'];
     $paymentTone = ['none' => 'is-muted', 'unpaid' => 'is-warn', 'partial' => 'is-warn', 'paid' => 'is-ok', 'partially_refunded' => 'is-muted', 'refunded' => 'is-bad'];
     $isToday = $date === now()->toDateString();
+    $openedEarlier = fn ($order): bool => substr((string) $order->created_at, 0, 10) !== $date;
+    $carried = $orders->where('is_demo', false)->filter($openedEarlier);
     $filterUrl = fn (array $change) => route('staff.orders', array_filter(array_merge(['date' => $date, 'channel' => $filters['channel'] ?? null, 'status' => $filters['status'] ?? null], $change)));
 @endphp
-<x-page-header title="Đơn hàng" subtitle="Tra cứu đơn theo ngày để xem món, in lại hóa đơn hoặc hoàn tiền.">
+<x-page-header title="Đơn hàng" subtitle="Tra cứu đơn theo ngày để xem món, in lại hóa đơn hoặc hoàn tiền. Đơn xong ngày nào tính vào ngày đó, giống trang Tổng quan.">
     <a class="btn btn-primary" href="{{ route('staff.takeaway.new') }}"><i class="bi bi-bag-plus me-1"></i> Đơn mang đi mới</a>
 </x-page-header>
 
 <div class="stat-strip">
     <div class="stat"><span class="stat-label">Số đơn</span><span class="stat-value">{{ $totals['count'] }}</span><span class="stat-note">{{ $isToday ? 'Hôm nay' : \Carbon\Carbon::parse($date)->format('d/m/Y') }}</span></div>
     <div class="stat"><span class="stat-label">Số ly / món</span><span class="stat-value">{{ $totals['cups'] }}</span></div>
-    <div class="stat"><span class="stat-label">Đã thu</span><span class="stat-value">{{ $money($totals['collected']) }}</span></div>
+    <div class="stat"><span class="stat-label">Đã thu</span><span class="stat-value">{{ $money($totals['collected']) }}</span>@if($carried->isNotEmpty())<span class="stat-note">gồm {{ $carried->count() }} đơn mở từ hôm trước</span>@endif</div>
     <div class="stat {{ $totals['open'] ? 'is-alert' : '' }}"><span class="stat-label">Đang xử lý</span><span class="stat-value">{{ $totals['open'] }}</span><span class="stat-note">đơn chưa đóng</span></div>
 </div>
 
@@ -70,11 +72,12 @@
                 <strong>{{ $order->place }}</strong>
                 <span class="text-muted">#{{ $order->id }}</span>
                 @if($order->is_demo)<span class="badge bg-warning-subtle text-warning-emphasis">Mẫu</span>@endif
+                @if($openedEarlier($order))<span class="badge bg-secondary-subtle text-secondary-emphasis">Mở từ {{ \Carbon\Carbon::parse($order->created_at)->format('d/m') }}, xong {{ \Carbon\Carbon::parse($order->completed_at)->format('H:i') }}</span>@endif
             </span>
             <span class="order-row-items">{{ $itemText ?: 'Chưa có món' }}</span>
         </span>
         <span class="order-row-meta">
-            <span><i class="bi {{ $order->channel === 'takeaway' ? 'bi-bag' : 'bi-grid-3x3-gap' }} me-1"></i>{{ \Carbon\Carbon::parse($order->created_at)->format('H:i') }}</span>
+            <span><i class="bi {{ $order->channel === 'takeaway' ? 'bi-bag' : 'bi-grid-3x3-gap' }} me-1"></i>{{ \Carbon\Carbon::parse($order->created_at)->format($openedEarlier($order) ? 'd/m H:i' : 'H:i') }}</span>
             <span class="order-state is-{{ $order->status }}">{{ $order->workflow }}</span>
         </span>
         <span class="order-row-money">

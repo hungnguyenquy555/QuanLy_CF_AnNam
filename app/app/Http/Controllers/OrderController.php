@@ -6,6 +6,7 @@ use App\Domains\Pos\Services\B05_Invoice\ReceiptPrinter;
 use App\Domains\Shared\InventoryService;
 use App\Support\CashDrawer;
 use App\Support\ComboLines;
+use App\Support\Loyalty;
 use App\Support\OrderItems;
 use App\Support\OrderLedger;
 use App\Support\ShopSettings;
@@ -13,7 +14,6 @@ use App\Support\Stock;
 use App\Support\TableGroup;
 use App\Support\VietQr;
 use App\Support\Voucher;
-use App\Support\Loyalty;
 use Endroid\QrCode\QrCode;
 use Endroid\QrCode\Writer\SvgWriter;
 use Illuminate\Http\RedirectResponse;
@@ -126,7 +126,8 @@ class OrderController extends Controller
         $date = $filters['date'] ?? now()->toDateString();
         $orders = DB::table('orders as o')->leftJoin('table_sessions as s', 's.id', '=', 'o.table_session_id')
             ->leftJoin('cafe_tables as t', 't.id', '=', 's.cafe_table_id')
-            ->whereDate('o.created_at', $date)
+            // A finished order belongs to the day it was completed, as in the revenue figures; any other order to the day it was opened.
+            ->where(fn ($day) => $day->whereDate('o.completed_at', $date)->orWhere(fn ($unfinished) => $unfinished->whereNull('o.completed_at')->whereDate('o.created_at', $date)))
             ->when($filters['channel'] ?? null, fn ($query, $channel) => $query->where('o.channel', $channel))
             ->when($filters['status'] ?? null, fn ($query, $status) => $query->where('o.status', $status))
             ->when($filters['source'] ?? null, fn ($query, $source) => $query->whereExists(fn ($batch) => $batch->selectRaw('1')->from('order_batches')->whereColumn('order_batches.order_id', 'o.id')->where('order_batches.source', $source)))

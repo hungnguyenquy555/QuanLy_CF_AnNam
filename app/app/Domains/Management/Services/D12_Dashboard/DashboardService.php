@@ -148,7 +148,7 @@ final class DashboardService
             'type' => 'overdue_debts',
             'level' => 'danger',
             'title' => $debts['overdue_count'].' khoản công nợ quá hạn, tổng '.number_format($debts['overdue_total'], 0, ',', '.').' ₫',
-            'detail' => 'Theo dõi và xử lý tại màn hình Quản lý công nợ (D10).',
+            'detail' => 'Theo dõi và xử lý tại màn hình Quản lý công nợ.',
             'url' => Route::has('d10.index') ? route('d10.index') : null,
         ]];
     }

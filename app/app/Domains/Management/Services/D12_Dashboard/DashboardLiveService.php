@@ -226,7 +226,7 @@ final class DashboardLiveService
                 'type' => 'cash_mismatch',
                 'level' => 'danger',
                 'title' => 'Ca #'.$shift->id.' lệch két '.($difference > 0 ? 'thừa ' : 'thiếu ').number_format(abs($difference), 0, ',', '.').' ₫',
-                'detail' => trim(($shift->register_name ?? '').' · chốt lúc '.$shift->closed_at.' bởi '.($shift->closed_by_name ?? '—').($shift->close_note ? ' · Lý do: '.$shift->close_note : '')),
+                'detail' => trim(($shift->register_name ?? '').' · chốt lúc '.VnDate::show($shift->closed_at).' bởi '.($shift->closed_by_name ?? '—').($shift->close_note ? ' · Lý do: '.$shift->close_note : '')),
                 'url' => $hasShiftRoute ? route('b06.show', $shift->id) : null,
             ];
         }

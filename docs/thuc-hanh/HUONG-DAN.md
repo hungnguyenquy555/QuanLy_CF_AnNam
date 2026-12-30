@@ -4,7 +4,7 @@ Bấm đúp `chay-thuc-hanh.bat` ở thư mục gốc, trình duyệt tự mở 
 
 Dữ liệu nằm riêng trong `du-lieu/` và được bày lại mỗi khi vào một chương, nên bấm gì cũng không ảnh hưởng quán.
 
-- `bai.js`: nội dung 7 chương, 94 bước. `trang.js`: phần dẫn bước, con trỏ, phóng to.
+- `bai.js`: nội dung 7 chương, 93 bước. `trang.js`: phần dẫn bước, con trỏ, phóng to.
 - `dung.php` và `canh-N.php`: bày tình huống cho từng chương qua đúng địa chỉ thật của web.
 - `cong.php`: cổng vào, chỉ nhận máy này và chỉ mở dữ liệu trong `du-lieu/`.
 

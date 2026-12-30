@@ -40,5 +40,5 @@ Danh sách việc đã biết nhưng chưa làm. Mỗi mục ghi nguồn, phạm
 - **Màn chưa có:** `e05.index` (chiến dịch) và `e06.index` (khiếu nại) chưa có route, chỗ gọi đã bọc `Route::has`.
 - **Nhật ký khi chạy test:** xong 2026-12-29, `phpunit.xml` đặt `LOG_CHANNEL=null` nên test không ghi vào `storage/logs` của quán.
 - **Chạy nhiều nhóm test cùng lúc:** đặt `TEST_TOKEN` khác nhau cho từng nhóm. Không đặt thì các test dùng `Storage::fake` (C03, F07…) xóa tệp giả của nhau và báo lỗi ngẫu nhiên.
-- **Số truy vấn mỗi trang (đo 2026-12-29, dữ liệu mẫu 107 món):** `mgmt/d02` 1.355, `ops/c03` 830, `mgmt/d12` 603, mỗi trang khoảng 0,2 giây. Chưa cần sửa ngay, nên gộp truy vấn trước khi chuyển sang MySQL.
-- **Dữ liệu chờ chốt:** ca két #15 (mở từ 16/12), cần người đếm két.
+- **Số truy vấn mỗi trang (đo 2026-12-29, dữ liệu mẫu 107 món, trước → sau khi gom):** `mgmt/d02` 1.357 → 27, `ops/c03` 832 → 34, `mgmt/d12` 605 → 148; nội dung trang giống hệt trước khi gom. Test giữ mức này: `D02ListQueryCountTest`, `RecipeListQueryCountTest`, `D12FinanceAndLiveTest`. Còn lại ở `mgmt/d12`: công nợ vẫn đọc theo từng nhà cung cấp (`SupplierDebtService`, 4 truy vấn mỗi nhà).
+- **Ca két #15 (mở từ 16/12):** xong 2026-12-29, chủ quán đã đếm két và chốt ca lúc 21:41.

@@ -37,13 +37,12 @@ class C03_BomController extends DomainController
 
         $availability = [];
         if ($access['quantities']) {
-            foreach ($overview['variants'] as $variant) {
-                if ($variant['line_count'] > 0) {
-                    $sizeId = $variant['size'] ? (int) $variant['size']->id : null;
-                    $requirements = $this->costing->requirements((int) $variant['product']->id, $sizeId);
-                    $availability[$variant['key']] = $this->costing->availability($requirements)['portions'];
-                }
-            }
+            $withRecipe = array_values(array_filter($overview['variants'], fn (array $variant): bool => $variant['line_count'] > 0));
+            $availability = $this->costing->portionsOf(array_map(fn (array $variant): array => [
+                'key' => $variant['key'],
+                'product_id' => (int) $variant['product']->id,
+                'size_id' => $variant['size'] ? (int) $variant['size']->id : null,
+            ], $withRecipe));
         }
 
         if ($request->expectsJson()) {

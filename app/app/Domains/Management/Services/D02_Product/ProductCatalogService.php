@@ -8,6 +8,7 @@ use App\Domains\Shared\IdempotencyService;
 use App\Domains\Shared\InventoryService;
 use App\Domains\Shared\MoneyService;
 use App\Support\ProductImage;
+use App\Support\Stock;
 use App\Support\StockLots;
 use Carbon\Carbon;
 use Illuminate\Http\UploadedFile;
@@ -93,14 +94,19 @@ final class ProductCatalogService
         $orderItemCounts = $productIds === [] ? collect() : DB::table('order_items')->whereIntegerInRaw('product_id', $productIds)->selectRaw('product_id, count(*) as total')->groupBy('product_id')->pluck('total', 'product_id');
 
         $soldCosts = $withCost ? $this->soldCosts($productIds) : null;
+        $context = $this->bomContext($productIds);
+        if ($withCost) {
+            $context['products'] = $products->keyBy('id');
+            $context['sizes'] = DB::table('product_sizes')->whereIntegerInRaw('product_id', $productIds)->orderBy('sort_order')->get()->groupBy('product_id');
+        }
 
         $bomMap = [];
         $costMap = [];
         foreach ($products as $product) {
             $pid = (int) $product->id;
-            $bomMap[$pid] = $this->checkBomAvailability($pid);
+            $bomMap[$pid] = $this->checkBomAvailability($pid, context: $context);
             if ($withCost) {
-                $costMap[$pid] = $this->calculateCostAndMargin($pid, $soldCosts);
+                $costMap[$pid] = $this->calculateCostAndMargin($pid, $soldCosts, $context);
             }
         }
 
@@ -834,15 +840,18 @@ final class ProductCatalogService
      * gross profit (VND int) and gross margin (%) using bcmath (no floating point for VND).
      *
      * @param  Collection<int, object>|null  $soldCosts  result of soldCosts() when a list already has it
+     * @param  array<string, mixed>|null  $context  result of bomContext() plus the products and sizes of a list
      * @return array<string, mixed>
      */
-    public function calculateCostAndMargin(int $productId, ?Collection $soldCosts = null): array
+    public function calculateCostAndMargin(int $productId, ?Collection $soldCosts = null, ?array $context = null): array
     {
-        $product = DB::table('products')->find($productId);
+        $product = isset($context['products']) ? $context['products']->get($productId) : DB::table('products')->find($productId);
         abort_unless($product !== null, 404, 'Không tìm thấy sản phẩm.');
 
-        $hasRecipe = DB::table('product_recipes')->where('product_id', $productId)->exists();
-        $estimatedCost = $hasRecipe ? InventoryService::estimatedCost($productId) : null;
+        $context ??= $this->bomContext([$productId]);
+        $lines = $context['lines']->get($productId, collect());
+        $hasRecipe = $lines->isNotEmpty();
+        $estimatedCost = $hasRecipe ? Stock::estimatedCost($productId, null, [], $lines, $context['ingredients']) : null;
         $price = (int) $product->price;
 
         $grossProfit = $estimatedCost !== null ? ($price - $estimatedCost) : null;
@@ -856,11 +865,12 @@ final class ProductCatalogService
             ? (int) bcdiv((string) $actualQuery->total_cogs, (string) $actualQuery->total_qty, 0)
             : null;
 
-        $sizes = DB::table('product_sizes')->where('product_id', $productId)->orderBy('sort_order')->get();
+        $sizes = isset($context['sizes'])
+            ? $context['sizes']->get($productId, collect())
+            : DB::table('product_sizes')->where('product_id', $productId)->orderBy('sort_order')->get();
         $sizeMetrics = [];
         foreach ($sizes as $size) {
-            $sizeHasRecipe = $hasRecipe || DB::table('product_recipes')->where('product_id', $productId)->where('product_size_id', $size->id)->exists();
-            $sizeCost = $sizeHasRecipe ? InventoryService::estimatedCost($productId, (int) $size->id) : null;
+            $sizeCost = $hasRecipe ? Stock::estimatedCost($productId, (int) $size->id, [], $lines, $context['ingredients']) : null;
             $sizePrice = (int) $size->price;
             $sizeProfit = $sizeCost !== null ? ($sizePrice - $sizeCost) : null;
             $sizeMargin = ($sizeCost !== null && $sizePrice > 0)
@@ -907,19 +917,42 @@ final class ProductCatalogService
     }
 
     /**
+     * Recipe lines, their ingredients and the usable lots of many dishes, read once for a whole list.
+     *
+     * @param  list<int>  $productIds
+     * @return array{lines: Collection<int, Collection<int, object>>, ingredients: Collection<int, object>, usable: array<int, int>}
+     */
+    private function bomContext(array $productIds): array
+    {
+        $lines = DB::table('product_recipes')->whereIntegerInRaw('product_id', $productIds)->get();
+        if ($lines->isEmpty()) {
+            return ['lines' => collect(), 'ingredients' => collect(), 'usable' => []];
+        }
+        $ingredientIds = $lines->pluck('ingredient_id')->unique()->values()->all();
+
+        return [
+            'lines' => $lines->groupBy('product_id'),
+            'ingredients' => DB::table('ingredients')->whereIntegerInRaw('id', $ingredientIds)->get()->keyBy('id'),
+            'usable' => DB::table('warehouses')->where('active', true)->exists() ? StockLots::usableByIngredient($ingredientIds) : [],
+        ];
+    }
+
+    /**
      * D02.24: Compute dynamic BOM ingredient availability for a product/size/quantity.
      *
+     * @param  array<string, mixed>|null  $context  result of bomContext() when a list already has it
      * @return array{has_recipe: bool, available: bool, max_servable: ?int, missing: list<array<string, mixed>>}
      */
-    public function checkBomAvailability(int $productId, ?int $sizeId = null, int $quantity = 1): array
+    public function checkBomAvailability(int $productId, ?int $sizeId = null, int $quantity = 1, ?array $context = null): array
     {
         $qty = max(1, $quantity);
-        $reqsPerUnit = InventoryService::requirementsForItem((object) [
+        $context ??= $this->bomContext([$productId]);
+        $reqsPerUnit = Stock::requirementsForItem((object) [
             'product_id' => $productId,
             'product_size_id' => $sizeId,
             'topping_ids' => '[]',
             'quantity' => 1,
-        ]);
+        ], $context['lines']->get($productId, collect()));
 
         if ($reqsPerUnit === []) {
             return [
@@ -930,12 +963,7 @@ final class ProductCatalogService
             ];
         }
 
-        $ingredients = DB::table('ingredients')
-            ->whereIntegerInRaw('id', array_keys($reqsPerUnit))
-            ->get()
-            ->keyBy('id');
-
-        $hasActiveWarehouse = DB::table('warehouses')->where('active', true)->exists();
+        $ingredients = $context['ingredients'];
 
         $missing = [];
         $maxServable = null;
@@ -956,9 +984,8 @@ final class ProductCatalogService
             }
 
             $baseAvailable = (int) $ing->stock_milli - (int) $ing->reserved_milli;
-            if ($hasActiveWarehouse && DB::table('stock_lots')->where('ingredient_id', $ingredientId)->exists()) {
-                $usableLots = StockLots::usable($ing);
-                $baseAvailable = min((int) $ing->stock_milli, $usableLots) - (int) $ing->reserved_milli;
+            if (isset($context['usable'][$ingredientId])) {
+                $baseAvailable = min((int) $ing->stock_milli, $context['usable'][$ingredientId]) - (int) $ing->reserved_milli;
             }
             $baseAvailable = max(0, $baseAvailable);
 

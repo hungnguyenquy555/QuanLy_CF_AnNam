@@ -5,6 +5,8 @@ namespace App\Domains\Operations\Services\C03_Bom;
 use App\Domains\Operations\Services\C02_Ingredient\IngredientService;
 use App\Domains\Shared\AuditService;
 use App\Domains\Shared\RbacService;
+use App\Support\StockLots;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -39,15 +41,7 @@ class RecipeCostingService
             ->where(fn ($query) => $query->whereNull('product_size_id')->when($sizeId, fn ($q) => $q->orWhere('product_size_id', $sizeId)))
             ->get();
 
-        $perUnit = [];
-        foreach ([$lines->whereNull('product_size_id'), $lines->whereNotNull('product_size_id')] as $group) {
-            foreach ($group as $line) {
-                if ((bool) $line->takeaway && ! $withPackaging) {
-                    continue;
-                }
-                $perUnit[(int) $line->ingredient_id] = (int) $line->quantity_milli;
-            }
-        }
+        $perUnit = $this->perUnitOf($lines, $withPackaging);
 
         $toppingIds = array_values(array_unique(array_map('intval', $toppingIds)));
         if ($toppingIds !== []) {
@@ -69,6 +63,53 @@ class RecipeCostingService
         ksort($perUnit);
 
         return array_filter($perUnit, fn (int $milli): bool => $milli > 0);
+    }
+
+    /**
+     * Quantity of each ingredient in one portion: product-wide lines, replaced per ingredient by the lines of the size.
+     *
+     * @param  Collection<int, object>  $lines
+     * @return array<int, int>
+     */
+    private function perUnitOf(Collection $lines, bool $withPackaging): array
+    {
+        $perUnit = [];
+        foreach ([$lines->whereNull('product_size_id'), $lines->whereNotNull('product_size_id')] as $group) {
+            foreach ($group as $line) {
+                if ((bool) $line->takeaway && ! $withPackaging) {
+                    continue;
+                }
+                $perUnit[(int) $line->ingredient_id] = (int) $line->quantity_milli;
+            }
+        }
+
+        return $perUnit;
+    }
+
+    /**
+     * C03.16 for a whole list: the portions left of many variants, reading recipes and stock once. Every variant gets
+     * the same number as availability(requirements(...))['portions'].
+     *
+     * @param  list<array{key: string, product_id: int, size_id: int|null}>  $variants
+     * @return array<string, int|null>
+     */
+    public function portionsOf(array $variants): array
+    {
+        $lines = DB::table('product_recipes')
+            ->whereIntegerInRaw('product_id', array_values(array_unique(array_column($variants, 'product_id'))))
+            ->get()->groupBy('product_id');
+        $requirements = [];
+        foreach ($variants as $variant) {
+            $own = $lines->get($variant['product_id'], collect())->filter(
+                fn (object $line): bool => $line->product_size_id === null || (int) $line->product_size_id === $variant['size_id']
+            );
+            $perUnit = $this->perUnitOf($own, false);
+            ksort($perUnit);
+            $requirements[$variant['key']] = array_filter($perUnit, fn (int $milli): bool => $milli > 0);
+        }
+        $stock = $this->stockOf(array_keys(array_replace([], ...array_values($requirements))));
+
+        return array_map(fn (array $needs): ?int => $this->availability($needs, $stock)['portions'], $requirements);
     }
 
     /**
@@ -220,20 +261,21 @@ class RecipeCostingService
      * and excluding expired lots / inactive warehouses. Read-only (never writes lots).
      *
      * @param  array<int, int>  $requirements
+     * @param  array{ingredients: Collection<int, object>, usable: array<int, int>}|null  $stock  result of stockOf() when a list already has it
      * @return array{portions: int|null, limiting: list<array{ingredient_id: int, name: string, available_milli: int, required_milli: int, portions: int}>}
      */
-    public function availability(array $requirements): array
+    public function availability(array $requirements, ?array $stock = null): array
     {
         if ($requirements === []) {
             return ['portions' => null, 'limiting' => []];
         }
-        $ingredients = DB::table('ingredients')->whereIn('id', array_keys($requirements))->get()->keyBy('id');
+        $stock ??= $this->stockOf(array_keys($requirements));
         $portions = null;
         $rows = [];
         foreach ($requirements as $ingredientId => $milli) {
-            $ingredient = $ingredients->get($ingredientId);
+            $ingredient = $stock['ingredients']->get($ingredientId);
             $available = $ingredient && (bool) ($ingredient->active ?? true)
-                ? max(0, $this->usableMilli($ingredient) - (int) $ingredient->reserved_milli)
+                ? max(0, $stock['usable'][$ingredientId] - (int) $ingredient->reserved_milli)
                 : 0;
             $count = intdiv($available, max(1, $milli));
             $rows[] = [
@@ -337,18 +379,23 @@ class RecipeCostingService
         return $sign.intdiv($abs, 100).','.str_pad((string) ($abs % 100), 2, '0', STR_PAD_LEFT).'%';
     }
 
-    private function usableMilli(object $ingredient): int
+    /**
+     * Ingredients and how much of each can really be used: lots in active warehouses that are not expired, or the plain
+     * stock while an ingredient has no lots.
+     *
+     * @param  list<int>  $ingredientIds
+     * @return array{ingredients: Collection<int, object>, usable: array<int, int>}
+     */
+    private function stockOf(array $ingredientIds): array
     {
-        $stock = (int) $ingredient->stock_milli;
-        $hasLots = DB::table('stock_lots')->where('ingredient_id', $ingredient->id)->exists();
-        if (! $hasLots) {
-            return $stock;
+        $ingredients = DB::table('ingredients')->whereIntegerInRaw('id', $ingredientIds)->get()->keyBy('id');
+        $lots = StockLots::usableByIngredient($ingredientIds);
+        $usable = [];
+        foreach ($ingredients as $ingredient) {
+            $onHand = (int) $ingredient->stock_milli;
+            $usable[(int) $ingredient->id] = min($onHand, $lots[(int) $ingredient->id] ?? $onHand);
         }
-        $usable = (int) DB::table('stock_lots')->where('ingredient_id', $ingredient->id)
-            ->whereIn('warehouse_id', DB::table('warehouses')->where('active', true)->select('id'))
-            ->where(fn ($query) => $query->whereNull('expires_on')->orWhere('expires_on', '>=', now()->toDateString()))
-            ->sum('quantity_milli');
 
-        return min($stock, $usable);
+        return ['ingredients' => $ingredients, 'usable' => $usable];
     }
 }

@@ -324,6 +324,25 @@ class ComboSellingTest extends TestCase
             fn (array $line) => [$line['combo_id'], $line['combo_choices'], $line['name'], $line['quantity'], $line['unit_price'], $line['option_names']], $again));
     }
 
+    /**
+     * A dish taken off the menu for good is refused even while its "còn bán" box is still ticked, as in catalog().
+     */
+    public function test_a_dish_taken_off_the_menu_no_longer_counts_as_on_sale(): void
+    {
+        $combo = ['combo_id' => $this->comboId, 'version' => (int) DB::table('combo_deals')->where('id', $this->comboId)->value('version')];
+        $tea = (object) ['product_id' => $this->peachTeaId, 'product_size_id' => null];
+        $coffee = (object) ['product_id' => $this->milkCoffeeId, 'product_size_id' => $this->mediumId];
+        $this->assertTrue(ComboLines::stillOnSale($combo, $tea));
+        $this->assertTrue(ComboLines::stillOnSale($combo, $coffee));
+
+        DB::table('products')->where('id', $this->peachTeaId)->update(['discontinued_at' => now()]);
+
+        $this->assertSame(1, (int) DB::table('products')->where('id', $this->peachTeaId)->value('available'));
+        $this->assertFalse(ComboLines::stillOnSale($combo, $tea));
+        $this->assertTrue(ComboLines::stillOnSale($combo, $coffee));
+        $this->assertCount(0, ComboLines::catalog(ComboLines::TABLE));
+    }
+
     public function test_sold_combos_are_counted_and_cannot_be_deleted(): void
     {
         $this->actingAs($this->cashier)->post('/staff/takeaway', $this->cart(['quantity' => 3]))->assertSessionHasNoErrors();

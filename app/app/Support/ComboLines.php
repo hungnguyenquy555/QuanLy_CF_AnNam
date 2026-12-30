@@ -212,7 +212,7 @@ final class ComboLines
         $size = $item->product_size_id ? DB::table('product_sizes')->where('id', $item->product_size_id)->where('product_id', $item->product_id)->first() : null;
 
         return DB::table('combo_deals')->where('id', $combo['combo_id'])->where('active', true)->where('version', $combo['version'])->exists()
-            && DB::table('products')->where('id', $item->product_id)->where('available', true)->exists()
+            && DB::table('products')->where('id', $item->product_id)->where('available', true)->whereNull('discontinued_at')->exists()
             && ($item->product_size_id ? (bool) $size?->available : true);
     }
 

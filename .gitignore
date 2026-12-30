@@ -18,3 +18,8 @@ Thumbs.db
 
 # Tao lai moi lan chay chay-web.ps1, chua duong dan PHP cua tung may
 /.php-ini/
+
+# Video va bao cao de o thu muc goc: chi luu tren may, khong dua len GitHub
+/*.mp4
+/*.mov
+/*.pdf

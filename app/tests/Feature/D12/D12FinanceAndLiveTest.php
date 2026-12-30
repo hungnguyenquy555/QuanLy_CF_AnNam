@@ -2,6 +2,9 @@
 
 namespace Tests\Feature\D12;
 
+use App\Domains\Management\Services\D08_ExpenseIncome\FinanceReconciliationService;
+use App\Domains\Management\Services\D12_Dashboard\DashboardFinanceService;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -11,6 +14,79 @@ class D12FinanceAndLiveTest extends TestCase
 {
     use D12DashboardTestHelpers;
     use RefreshDatabase;
+
+    /**
+     * D12.15: the chart reads its data once for all days, and every day still shows what that day gives on its own.
+     */
+    public function test_d12_15_profit_series_matches_each_day_without_querying_per_day(): void
+    {
+        $this->freeze();
+        $owner = $this->staff('owner');
+        $coffee = $this->ingredient('Cà phê hạt');
+        $drink = $this->product('Cà phê sữa', 30000);
+        $sold = $this->order([[$drink, 1, 30000]], ['completed_at' => '2026-11-05 09:00:00']);
+        $this->consumption($coffee, $sold['items'][0], 20000, '200.0000', 'consume', '2026-11-05 23:59:59');
+        $cancelled = $this->order([[$drink, 1, 30000, 'cancelled']], ['status' => 'open', 'completed_at' => null, 'created_at' => '2026-11-06 00:00:00']);
+        $this->consumption($coffee, $cancelled['items'][0], 5000, '200.0000', 'consume', '2026-11-06 00:00:00');
+        // Một phiếu được phân loại hao hụt ngay trong ngày, một phiếu mãi hôm sau mới phân loại, một khoản không gắn phiếu.
+        foreach ([['2026-11-07 10:00:00', '2026-11-07 11:00:00'], ['2026-11-08 10:00:00', '2026-11-09 08:00:00']] as $number => [$movedAt, $classifiedAt]) {
+            $movement = (int) DB::table('stock_movements')->insertGetId([
+                'ingredient_id' => $coffee, 'type' => 'consume', 'change_milli' => -3000, 'unit_cost' => '200.0000', 'reason' => 'Pha thử', 'created_at' => $movedAt, 'updated_at' => $movedAt,
+            ]);
+            DB::table('waste_classifications')->insert([
+                'ingredient_id' => $coffee, 'stock_movement_id' => $movement, 'kind' => 'spill', 'quantity_milli' => 3000, 'cost_amount' => 600, 'reason' => 'Đổ', 'source_key' => 'thu-'.$number, 'created_at' => $classifiedAt, 'updated_at' => $classifiedAt,
+            ]);
+        }
+        DB::table('waste_classifications')->insert([
+            'ingredient_id' => $coffee, 'kind' => 'spill', 'quantity_milli' => 1000, 'cost_amount' => 450, 'reason' => 'Hỏng', 'source_key' => 'thu-le', 'created_at' => '2026-11-09 09:00:00', 'updated_at' => '2026-11-09 09:00:00',
+        ]);
+        $this->voucher('out', 'rent', 30000, '2026-11-05');
+        $this->voucher('out', 'salary', 20000, '2026-11-09');
+        $this->voucher('out', 'capital_out', 99000, '2026-11-09');
+
+        $series = $this->dashboard($owner)['finance']['profit_series']['series'];
+        $costs = array_column($series, 'expenses', 'key');
+        $this->assertSame([30000, 1000, 600, 0, 20450, 0], array_map(fn (int $day): int => $costs[sprintf('2026-11-%02d', $day)], [5, 6, 7, 8, 9, 10]));
+
+        $service = app(DashboardFinanceService::class);
+        $days = array_map(fn (array $day): array => ['from' => CarbonImmutable::parse($day['key']), 'to' => CarbonImmutable::parse($day['key'])], $series);
+        foreach ($series as $index => $day) {
+            $alone = $service->expenses($days[$index]['from'], $days[$index]['to']);
+            $this->assertSame($alone['operating_total'] + $alone['waste'], $day['expenses'], $day['key']);
+        }
+
+        $queries = function (array $periods): int {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            app(FinanceReconciliationService::class)->costsByPeriod($periods);
+            DB::disableQueryLog();
+
+            return count(DB::getQueryLog());
+        };
+        $this->assertCount(15, $days);
+        $this->assertSame($queries([$days[0]]), $queries($days));
+    }
+
+    public function test_d12_15_a_time_with_fractions_or_in_iso_form_counts_in_its_own_day(): void
+    {
+        $this->freeze();
+        $coffee = $this->ingredient('Cà phê hạt');
+        foreach (['2026-11-07 23:59:59.500000' => 1000, '2026-11-08T10:00:00.000000Z' => 2000, '2026-11-09 23:59:59.999999' => 4000] as $at => $milli) {
+            DB::table('stock_movements')->insert([
+                'ingredient_id' => $coffee, 'type' => 'waste', 'change_milli' => -$milli, 'unit_cost' => '500.0000', 'reason' => 'Đổ vỡ', 'created_at' => $at, 'updated_at' => $at,
+            ]);
+            DB::table('waste_classifications')->insert([
+                'ingredient_id' => $coffee, 'kind' => 'spill', 'quantity_milli' => 1000, 'cost_amount' => 450, 'reason' => 'Hỏng', 'source_key' => 'thu-'.$milli, 'created_at' => $at, 'updated_at' => $at,
+            ]);
+        }
+
+        $service = app(FinanceReconciliationService::class);
+        $days = array_map(fn (string $day): array => ['from' => CarbonImmutable::parse($day), 'to' => CarbonImmutable::parse($day)], ['2026-11-06', '2026-11-07', '2026-11-08', '2026-11-09']);
+        $waste = array_column($service->costsByPeriod($days), 'waste');
+
+        $this->assertSame([0, 950, 1450, 2450], $waste);
+        $this->assertSame($waste, array_map(fn (array $day): int => $service->summarize(['from_date' => $day['from']->toDateString(), 'to_date' => $day['to']->toDateString()])['pnl']['waste_cost'], $days));
+    }
 
     public function test_d12_07_to_d12_11_cogs_expenses_waste_profit_and_margin(): void
     {

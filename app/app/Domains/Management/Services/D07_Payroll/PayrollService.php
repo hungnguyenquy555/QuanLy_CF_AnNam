@@ -699,7 +699,8 @@ class PayrollService
     {
         $amount = (int) ($data['amount'] ?? 0);
         $method = (string) ($data['method'] ?? 'cash');
-        $paidAt = ! empty($data['paid_at']) ? CarbonImmutable::parse((string) $data['paid_at'])->toDateTimeString() : now()->toDateTimeString();
+        $paidAtInput = trim((string) ($data['paid_at'] ?? ''));
+        $paidAt = $paidAtInput === '' ? now()->toDateTimeString() : CarbonImmutable::parse($paidAtInput)->toDateTimeString();
         $note = isset($data['note']) && trim((string) $data['note']) !== '' ? trim((string) $data['note']) : null;
 
         abort_if($amount <= 0, 422, 'Số tiền thanh toán lương phải lớn hơn 0.');
@@ -824,7 +825,7 @@ class PayrollService
                     'amount' => $amount,
                     'method' => $method,
                     // Chỉ tính giờ trả do người dùng chọn: giờ hệ thống tự điền đổi từng giây, gửi lại sẽ bị coi là yêu cầu khác.
-                    'paid_at' => empty($data['paid_at']) ? null : $paidAt,
+                    'paid_at' => $paidAtInput === '' ? null : $paidAt,
                     'note' => $note,
                 ],
                 $execute,

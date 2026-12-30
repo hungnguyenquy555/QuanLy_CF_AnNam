@@ -3,6 +3,7 @@
 namespace Tests\Feature\D07;
 
 use App\Domains\Management\Services\D07_Payroll\PayrollRuleService;
+use App\Domains\Management\Services\D07_Payroll\PayrollService;
 use App\Domains\Shared\RbacService;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -277,6 +278,10 @@ class D07PayrollTest extends TestCase
         $this->actingAs($accountant)->postJson("/mgmt/d07/runs/{$runId}/pay", $payPayload1)->assertCreated()
             ->assertJsonPath('data.payment_id', $paymentId1);
         $this->postJson("/mgmt/d07/runs/{$runId}/pay", ['amount' => 90000] + $payPayload1)->assertStatus(409);
+        // Giờ trả chỉ có khoảng trắng cũng là "không chọn giờ", kể cả khi dịch vụ được gọi thẳng (không qua form).
+        $direct = app(PayrollService::class)->recordPayment($runId, (int) $payPayload1['user_id'], ['paid_at' => '   '] + $payPayload1, (string) $payPayload1['request_key'], (int) $accountant->id);
+        $this->assertSame($paymentId1, $direct['payment_id']);
+        $this->assertTrue($direct['_replayed']);
         $this->travelBack();
         $this->assertSame(1, DB::table('salary_payments')->count());
         $this->assertSame(1, DB::table('finance_cash_book')->count());

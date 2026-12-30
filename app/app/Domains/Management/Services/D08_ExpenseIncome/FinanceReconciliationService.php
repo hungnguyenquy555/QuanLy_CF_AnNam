@@ -7,6 +7,7 @@ use App\Domains\Shared\InventoryService;
 use App\Domains\Shared\MoneyService;
 use App\Domains\Shared\RbacService;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -21,82 +22,81 @@ final class FinanceReconciliationService
     ) {}
 
     /**
-     * @param  array<string, mixed>  $filters
-     * @return array<string, mixed>
+     * Chi phí hoạt động và hao hụt của nhiều khoảng ngày (D12.15): đọc dữ liệu một lần rồi chia theo khoảng. Mỗi khoảng
+     * cho đúng số của summarize() với riêng khoảng đó.
+     *
+     * @param  list<array{from: CarbonImmutable, to: CarbonImmutable}>  $periods
+     * @return list<array{operating_total: int, waste: int}>
      */
-    public function summarize(array $filters = []): array
+    public function costsByPeriod(array $periods): array
     {
-        $fromDate = ! empty($filters['from_date'])
-            ? CarbonImmutable::parse((string) $filters['from_date'])->toDateString()
-            : now()->startOfMonth()->toDateString();
-        $toDate = ! empty($filters['to_date'])
-            ? CarbonImmutable::parse((string) $filters['to_date'])->toDateString()
-            : now()->toDateString();
-
-        if ($toDate < $fromDate) {
-            $toDate = $fromDate;
+        if ($periods === []) {
+            return [];
         }
+        $first = min(array_map(fn (array $period): string => $period['from']->toDateString(), $periods));
+        $last = max(array_map(fn (array $period): string => $period['to']->toDateString(), $periods));
+        $range = [CarbonImmutable::parse($first)->startOfDay(), CarbonImmutable::parse($last)->endOfDay()];
+        $movements = $this->stockMovements(...$range);
+        $wasteClassifications = $this->wasteClassifications(...$range);
+        $vouchers = $this->vouchers->listAllFilteredVouchers([
+            'status' => 'posted',
+            'from_date' => $first,
+            'to_date' => $last,
+            'date_field' => 'occurred_at',
+        ]);
 
-        $fundFilter = in_array(($filters['fund'] ?? ''), ['cash', 'bank'], true)
-            ? (string) $filters['fund']
-            : '';
+        return array_map(function (array $period) use ($movements, $wasteClassifications, $vouchers): array {
+            [$from, $to] = [$period['from']->toDateString(), $period['to']->toDateString()];
+            $inPeriod = fn (string $day): bool => strcmp($day, $from) >= 0 && strcmp($day, $to) <= 0;
+            $within = fn (object $row): bool => $inPeriod(substr((string) $row->created_at, 0, 10));
+            $posted = $vouchers->filter(fn (object $voucher): bool => $inPeriod($voucher->occurred_date));
 
-        $start = CarbonImmutable::parse($fromDate)->startOfDay();
-        $end = CarbonImmutable::parse($toDate)->endOfDay();
+            return [
+                'operating_total' => (int) array_sum($this->voucherTotals($posted)['operating']),
+                'waste' => $this->stockCosts($movements->filter($within), $wasteClassifications->filter($within))['waste'],
+            ];
+        }, $periods);
+    }
 
-        // 1. Nguồn POS duy nhất (D08.05): payments succeeded trừ refunds (loại đơn demo).
-        $posPayments = DB::table('payments as p')
-            ->leftJoin('orders as o', 'o.id', '=', 'p.order_id')
-            ->where('p.status', 'succeeded')
-            ->where(fn ($q) => $q->whereNull('o.id')->orWhere('o.is_demo', false))
-            ->whereBetween('p.created_at', [$start, $end])
-            ->get(['p.method', 'p.amount']);
-
-        $posRefunds = DB::table('refunds as r')
-            ->leftJoin('orders as o', 'o.id', '=', 'r.order_id')
-            ->where(fn ($q) => $q->where('r.status', 'succeeded')->orWhereNull('r.status'))
-            ->where(fn ($q) => $q->whereNull('o.id')->orWhere('o.is_demo', false))
-            ->whereBetween('r.created_at', [$start, $end])
-            ->get(['r.method', 'r.amount', 'r.revenue_adjustment']);
-
-        $posCashIn = 0;
-        $posBankIn = 0;
-        foreach ($posPayments as $p) {
-            if ($p->method === 'cash') {
-                $posCashIn += (int) $p->amount;
-            } else {
-                $posBankIn += (int) $p->amount;
-            }
-        }
-
-        $posCashRefund = 0;
-        $posBankRefund = 0;
-        foreach ($posRefunds as $r) {
-            if ($r->method === 'cash') {
-                $posCashRefund += (int) $r->amount;
-            } else {
-                $posBankRefund += (int) $r->amount;
-            }
-        }
-
-        $posGrossIn = $posCashIn + $posBankIn;
-        $posRefundTotal = $posCashRefund + $posBankRefund;
-        $posSalesRevenue = $posGrossIn - $posRefundTotal;
-
-        // 2. Chi phí nguyên liệu từ tiêu hao & hao hụt kho (D08.07), tách riêng với nhập kho (tài sản).
-        $movements = DB::table('stock_movements as m')
+    /**
+     * Phiếu kho tiêu hao, hao hụt và nhập hàng trong khoảng ngày (loại đơn demo). Lấy đến trước 0:00 hôm sau, để giờ có
+     * phần lẻ giây hoặc dạng ISO không bị rơi khỏi ngày cuối.
+     *
+     * @return Collection<int, object>
+     */
+    private function stockMovements(CarbonImmutable $start, CarbonImmutable $end): Collection
+    {
+        return DB::table('stock_movements as m')
             ->leftJoin('order_items as i', 'i.id', '=', 'm.order_item_id')
             ->leftJoin('order_batches as b', 'b.id', '=', 'i.order_batch_id')
             ->leftJoin('orders as o', 'o.id', '=', 'b.order_id')
             ->whereIn('m.type', ['consume', 'reprepare', 'waste', 'purchase'])
-            ->whereBetween('m.created_at', [$start, $end])
+            ->where('m.created_at', '>=', $start)
+            ->where('m.created_at', '<', $end->addDay()->startOfDay())
             ->where(fn ($q) => $q->whereNull('o.id')->orWhere('o.is_demo', false))
-            ->get(['m.id', 'm.type', 'm.change_milli', 'm.unit_cost', 'i.status as item_status']);
+            ->get(['m.id', 'm.type', 'm.change_milli', 'm.unit_cost', 'm.created_at', 'i.status as item_status']);
+    }
 
-        $wasteClassifications = DB::table('waste_classifications')
-            ->whereBetween('created_at', [$start, $end])
-            ->get(['stock_movement_id', 'cost_amount']);
+    /**
+     * Hao hụt đã phân loại trong khoảng ngày, cùng cách tính ngày với phiếu kho.
+     *
+     * @return Collection<int, object>
+     */
+    private function wasteClassifications(CarbonImmutable $start, CarbonImmutable $end): Collection
+    {
+        return DB::table('waste_classifications')
+            ->where('created_at', '>=', $start)
+            ->where('created_at', '<', $end->addDay()->startOfDay())
+            ->get(['stock_movement_id', 'cost_amount', 'created_at']);
+    }
 
+    /**
+     * @param  Collection<int, object>  $movements
+     * @param  Collection<int, object>  $wasteClassifications
+     * @return array{material: int, waste: int, received: int}
+     */
+    private function stockCosts(Collection $movements, Collection $wasteClassifications): array
+    {
         $wasteMovementMap = [];
         $standaloneWasteCost = 0;
         foreach ($wasteClassifications as $wc) {
@@ -119,6 +119,7 @@ final class FinanceReconciliationService
 
             if ($mv->type === 'purchase') {
                 $inventoryReceivedValue += $cost;
+
                 continue;
             }
 
@@ -129,15 +130,17 @@ final class FinanceReconciliationService
             }
         }
 
-        // 3. Phiếu thu / chi đã ghi sổ (status = posted) - KHÔNG tính draft / pending_approval / rejected.
-        $postedVouchers = $this->vouchers->listAllFilteredVouchers([
-            'status' => 'posted',
-            'from_date' => $fromDate,
-            'to_date' => $toDate,
-            'date_field' => 'occurred_at',
-            'fund' => $fundFilter,
-        ]);
+        return ['material' => $cogsMaterial, 'waste' => $wasteCost, 'received' => $inventoryReceivedValue];
+    }
 
+    /**
+     * Cộng các phiếu thu chi đã ghi sổ theo quỹ và theo nhóm; phiếu đảo ngược chiều bị trừ đi.
+     *
+     * @param  Collection<int, object>  $postedVouchers
+     * @return array<string, mixed>
+     */
+    private function voucherTotals(Collection $postedVouchers): array
+    {
         $voucherCashIn = ['cash' => 0, 'bank' => 0];
         $voucherCashOut = ['cash' => 0, 'bank' => 0];
 
@@ -221,6 +224,114 @@ final class FinanceReconciliationService
                 $cashOutByBucket['operating'] += $signed;
             }
         }
+
+        return [
+            'cash_in' => $voucherCashIn,
+            'cash_out' => $voucherCashOut,
+            'other_income' => $otherIncome,
+            'capital_in' => $capitalIn,
+            'capital_out' => $capitalOut,
+            'inventory_purchase' => $inventoryPurchasePaid,
+            'asset' => $assetPaid,
+            'debt' => $debtPaid,
+            'operating' => $operatingByNature,
+            'out_buckets' => $cashOutByBucket,
+            'in_buckets' => $cashInByBucket,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array<string, mixed>
+     */
+    public function summarize(array $filters = []): array
+    {
+        $fromDate = ! empty($filters['from_date'])
+            ? CarbonImmutable::parse((string) $filters['from_date'])->toDateString()
+            : now()->startOfMonth()->toDateString();
+        $toDate = ! empty($filters['to_date'])
+            ? CarbonImmutable::parse((string) $filters['to_date'])->toDateString()
+            : now()->toDateString();
+
+        if ($toDate < $fromDate) {
+            $toDate = $fromDate;
+        }
+
+        $fundFilter = in_array(($filters['fund'] ?? ''), ['cash', 'bank'], true)
+            ? (string) $filters['fund']
+            : '';
+
+        $start = CarbonImmutable::parse($fromDate)->startOfDay();
+        $end = CarbonImmutable::parse($toDate)->endOfDay();
+
+        // 1. Nguồn POS duy nhất (D08.05): payments succeeded trừ refunds (loại đơn demo).
+        $posPayments = DB::table('payments as p')
+            ->leftJoin('orders as o', 'o.id', '=', 'p.order_id')
+            ->where('p.status', 'succeeded')
+            ->where(fn ($q) => $q->whereNull('o.id')->orWhere('o.is_demo', false))
+            ->whereBetween('p.created_at', [$start, $end])
+            ->get(['p.method', 'p.amount']);
+
+        $posRefunds = DB::table('refunds as r')
+            ->leftJoin('orders as o', 'o.id', '=', 'r.order_id')
+            ->where(fn ($q) => $q->where('r.status', 'succeeded')->orWhereNull('r.status'))
+            ->where(fn ($q) => $q->whereNull('o.id')->orWhere('o.is_demo', false))
+            ->whereBetween('r.created_at', [$start, $end])
+            ->get(['r.method', 'r.amount', 'r.revenue_adjustment']);
+
+        $posCashIn = 0;
+        $posBankIn = 0;
+        foreach ($posPayments as $p) {
+            if ($p->method === 'cash') {
+                $posCashIn += (int) $p->amount;
+            } else {
+                $posBankIn += (int) $p->amount;
+            }
+        }
+
+        $posCashRefund = 0;
+        $posBankRefund = 0;
+        foreach ($posRefunds as $r) {
+            if ($r->method === 'cash') {
+                $posCashRefund += (int) $r->amount;
+            } else {
+                $posBankRefund += (int) $r->amount;
+            }
+        }
+
+        $posGrossIn = $posCashIn + $posBankIn;
+        $posRefundTotal = $posCashRefund + $posBankRefund;
+        $posSalesRevenue = $posGrossIn - $posRefundTotal;
+
+        // 2. Chi phí nguyên liệu từ tiêu hao & hao hụt kho (D08.07), tách riêng với nhập kho (tài sản).
+        $movements = $this->stockMovements($start, $end);
+
+        $wasteClassifications = $this->wasteClassifications($start, $end);
+
+        ['material' => $cogsMaterial, 'waste' => $wasteCost, 'received' => $inventoryReceivedValue] = $this->stockCosts($movements, $wasteClassifications);
+
+        // 3. Phiếu thu / chi đã ghi sổ (status = posted) - KHÔNG tính draft / pending_approval / rejected.
+        $postedVouchers = $this->vouchers->listAllFilteredVouchers([
+            'status' => 'posted',
+            'from_date' => $fromDate,
+            'to_date' => $toDate,
+            'date_field' => 'occurred_at',
+            'fund' => $fundFilter,
+        ]);
+
+        [
+            'cash_in' => $voucherCashIn,
+            'cash_out' => $voucherCashOut,
+            'other_income' => $otherIncome,
+            'capital_in' => $capitalIn,
+            'capital_out' => $capitalOut,
+            'inventory_purchase' => $inventoryPurchasePaid,
+            'asset' => $assetPaid,
+            'debt' => $debtPaid,
+            'operating' => $operatingByNature,
+            'out_buckets' => $cashOutByBucket,
+            'in_buckets' => $cashInByBucket,
+        ] = $this->voucherTotals($postedVouchers);
 
         // Áp dụng lọc quỹ cho POS nếu người dùng lọc theo cash hoặc bank
         $effectivePosCashIn = $fundFilter === 'bank' ? 0 : $posCashIn;

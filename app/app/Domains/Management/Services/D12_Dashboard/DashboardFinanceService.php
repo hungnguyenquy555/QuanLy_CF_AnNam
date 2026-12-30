@@ -170,9 +170,9 @@ final class DashboardFinanceService
         }
 
         $series = [];
-        foreach ($buckets as $bucket) {
-            $expenses = $this->expenses($bucket['from'], $bucket['to']);
-            $costs = $expenses['operating_total'] + $expenses['waste'];
+        $costsByBucket = $this->reconciliation->costsByPeriod(array_values($buckets));
+        foreach (array_values($buckets) as $index => $bucket) {
+            $costs = $costsByBucket[$index]['operating_total'] + $costsByBucket[$index]['waste'];
             $gross = $revenue[$bucket['key']] - $cogs[$bucket['key']];
             $series[] = [
                 'key' => $bucket['key'],

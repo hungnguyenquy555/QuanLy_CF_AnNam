@@ -41,6 +41,23 @@ class StockLots
             ->where(fn ($query) => $query->whereNull('expires_on')->orWhere('expires_on', '>=', now()->toDateString()))->sum('quantity_milli');
     }
 
+    /**
+     * usable() for many ingredients at once, read only: ingredients without any lot are left out of the result.
+     *
+     * @param  list<int>  $ingredientIds
+     * @return array<int, int>
+     */
+    public static function usableByIngredient(array $ingredientIds): array
+    {
+        $withLots = DB::table('stock_lots')->whereIntegerInRaw('ingredient_id', $ingredientIds)->distinct()->pluck('ingredient_id');
+        $usable = DB::table('stock_lots')->whereIntegerInRaw('ingredient_id', $ingredientIds)
+            ->whereIn('warehouse_id', DB::table('warehouses')->where('active', true)->select('id'))
+            ->where(fn ($query) => $query->whereNull('expires_on')->orWhere('expires_on', '>=', now()->toDateString()))
+            ->selectRaw('ingredient_id, sum(quantity_milli) as total')->groupBy('ingredient_id')->pluck('total', 'ingredient_id');
+
+        return $withLots->mapWithKeys(fn ($id): array => [(int) $id => (int) ($usable[$id] ?? 0)])->all();
+    }
+
     public static function take(int $ingredient, int $quantity, string $type, array $context = []): array
     {
         $lots = DB::table('stock_lots')->where('ingredient_id', $ingredient)->where('quantity_milli', '>', 0)

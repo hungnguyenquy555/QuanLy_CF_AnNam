@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
@@ -30,9 +31,10 @@ class Stock
      * Takeaway-only packaging lines are skipped for dine-in orders (C03.08, CR-C03-2); option values with an
      * ingredient delta (e.g. "Ít sữa") adjust the per-unit quantity, never below zero (C03.08, CR-C03-1).
      *
+     * @param  Collection<int, object>|null  $recipeLines  product_recipes rows when a list has already read them
      * @return array<int, int>
      */
-    public static function requirementsForItem(object $item): array
+    public static function requirementsForItem(object $item, ?Collection $recipeLines = null): array
     {
         $sizeId = $item->product_size_id ?? null;
         $channel = $item->channel ?? null;
@@ -40,10 +42,14 @@ class Stock
             $channel = DB::table('order_batches as b')->join('orders as o', 'o.id', '=', 'b.order_id')
                 ->where('b.id', $item->order_batch_id)->value('o.channel');
         }
-        $lines = DB::table('product_recipes')->where('product_id', $item->product_id)
-            ->where(fn ($query) => $query->whereNull('product_size_id')->when($sizeId, fn ($query) => $query->orWhere('product_size_id', $sizeId)))
-            ->when($channel === 'dine_in', fn ($query) => $query->where('takeaway', false))
-            ->get();
+        $lines = $recipeLines === null
+            ? DB::table('product_recipes')->where('product_id', $item->product_id)
+                ->where(fn ($query) => $query->whereNull('product_size_id')->when($sizeId, fn ($query) => $query->orWhere('product_size_id', $sizeId)))
+                ->when($channel === 'dine_in', fn ($query) => $query->where('takeaway', false))
+                ->get()
+            : $recipeLines->filter(fn (object $line): bool => (int) $line->product_id === (int) $item->product_id
+                && ($line->product_size_id === null || ($sizeId && (int) $line->product_size_id === (int) $sizeId))
+                && ($channel !== 'dine_in' || ! (bool) $line->takeaway));
         $perUnit = [];
         foreach ($lines->whereNull('product_size_id') as $line) {
             $perUnit[$line->ingredient_id] = (int) $line->quantity_milli;
@@ -204,16 +210,20 @@ class Stock
      * Estimated ingredient cost (VND) of one unit of a product, size and toppings at average cost.
      *
      * @param  array<int, int>  $toppingIds
+     * @param  Collection<int, object>|null  $recipeLines  product_recipes rows when a list has already read them
+     * @param  Collection<int, object>|null  $ingredients  ingredients of those rows, keyed by id
      */
-    public static function estimatedCost(int $productId, ?int $sizeId = null, array $toppingIds = []): int
+    public static function estimatedCost(int $productId, ?int $sizeId = null, array $toppingIds = [], ?Collection $recipeLines = null, ?Collection $ingredients = null): int
     {
         $requirements = self::requirementsForItem((object) [
             'product_id' => $productId, 'product_size_id' => $sizeId, 'topping_ids' => json_encode($toppingIds), 'quantity' => 1,
-        ]);
+        ], $recipeLines);
         if ($requirements === []) {
             return 0;
         }
-        $costs = DB::table('ingredients')->whereIn('id', array_keys($requirements))->pluck('avg_cost', 'id');
+        $costs = $ingredients === null
+            ? DB::table('ingredients')->whereIn('id', array_keys($requirements))->pluck('avg_cost', 'id')
+            : $ingredients->map(fn (object $ingredient) => $ingredient->avg_cost);
         $total = '0';
         foreach ($requirements as $ingredientId => $milli) {
             $total = bcadd($total, bcmul(bcdiv((string) $milli, '1000', 3), (string) ($costs[$ingredientId] ?? 0), 4), 4);

@@ -26,10 +26,9 @@ if (-not $php) { $php = (Get-Command php -ErrorAction SilentlyContinue).Source }
 if (-not $php) { Write-Host 'Khong tim thay PHP 8.4.'; Read-Host 'Nhan Enter de dong'; exit 1 }
 Write-Host "PHP: $php"
 
-# Bat cac extension con thieu (pdo_sqlite, sqlite3, mbstring, openssl, fileinfo, bcmath, gd de ve phieu in,
-# zip de sao luu va xuat Excel) chi cho phien nay.
+# Bat cac extension con thieu (pdo_sqlite, sqlite3, mbstring, openssl, fileinfo, bcmath, gd de ve phieu in) chi cho phien nay.
 $loaded = (& $php -m) | ForEach-Object { $_.Trim().ToLower() }
-$need = 'pdo_sqlite','sqlite3','mbstring','openssl','fileinfo','bcmath','curl','gd','zip' | Where-Object { $loaded -notcontains $_ }
+$need = 'pdo_sqlite','sqlite3','mbstring','openssl','fileinfo','bcmath','curl','gd' | Where-Object { $loaded -notcontains $_ }
 $iniDir = Join-Path $PSScriptRoot '.php-ini'
 New-Item -ItemType Directory -Force -Path $iniDir | Out-Null
 $ext = Join-Path (Split-Path -Parent $php) 'ext'

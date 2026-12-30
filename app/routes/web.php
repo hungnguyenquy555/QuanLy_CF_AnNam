@@ -224,6 +224,7 @@ Route::middleware(['auth:web', EnsureOwnerTwoFactor::class])->prefix('admin')->g
     Route::post('/settings/mailbox/test', [StaffAccountController::class, 'testMailbox'])->middleware('throttle:5,1')->name('admin.settings.mailbox.test');
     Route::post('/settings/mailbox/clear', [StaffAccountController::class, 'clearMailbox'])->name('admin.settings.mailbox.clear');
     Route::post('/settings/printer', [PrinterController::class, 'update'])->name('admin.settings.printer');
+    Route::post('/settings/printer/find', [PrinterController::class, 'find'])->middleware('throttle:10,1')->name('admin.settings.printer.find');
     Route::post('/settings/printer/test', [PrinterController::class, 'test'])->middleware('throttle:10,1')->name('admin.settings.printer.test');
     Route::get('/inventory', [InventoryController::class, 'index'])->name('admin.inventory');
     Route::post('/ingredients', [InventoryController::class, 'addIngredient'])->name('admin.ingredients.add');

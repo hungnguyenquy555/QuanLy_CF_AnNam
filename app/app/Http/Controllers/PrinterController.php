@@ -5,11 +5,13 @@ namespace App\Http\Controllers;
 use App\Domains\Pos\Services\B05_Invoice\LanPrinter;
 use App\Domains\Pos\Services\B05_Invoice\PrinterException;
 use App\Domains\Pos\Services\B05_Invoice\ReceiptPrinter;
+use App\Support\ShopNetwork;
 use App\Support\ShopSettings;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class PrinterController extends Controller
 {
@@ -38,14 +40,35 @@ class PrinterController extends Controller
             $this->audit('printer.settings_updated', 'settings', 0, $changes);
         }
 
-        return redirect()->to(route('admin.settings').'#printer')->with('success', 'Đã lưu cài đặt máy in.');
+        return $this->backToCard()->with('success', 'Đã lưu cài đặt máy in.');
+    }
+
+    /**
+     * Look for the printer in the shop network and fill in its address. Nothing is saved until the owner says so.
+     */
+    public function find(LanPrinter $printer): RedirectResponse
+    {
+        $this->role(['owner']);
+        $this->permission('settings.manage');
+        $ownIp = ShopNetwork::lanIp();
+        if ($ownIp === null) {
+            return $this->backToCard()->with('warning', 'Máy chủ chưa vào mạng của quán nên chưa tìm được máy in.');
+        }
+        $hosts = $printer->search($ownIp, LanPrinter::PORT);
+        if ($hosts === []) {
+            return $this->backToCard()->with('warning', 'Chưa thấy máy in nào trong mạng '.Str::beforeLast($ownIp, '.').'.x. Kiểm tra 3 điều ngay dưới nút Tìm máy in rồi bấm tìm lại.');
+        }
+        $others = count($hosts) > 1 ? ' Còn thấy '.implode(', ', array_slice($hosts, 1)).': nếu in thử không ra giấy thì nhập địa chỉ đó.' : '';
+
+        return $this->backToCard()->withInput(['printer_host' => $hosts[0], 'printer_port' => LanPrinter::PORT, 'printer_enabled' => '1'])
+            ->with('success', "Đã thấy máy in ở {$hosts[0]} và điền sẵn bên dưới. Bấm Lưu máy in, rồi bấm In phiếu thử.{$others}");
     }
 
     public function test(Request $request, ReceiptPrinter $printer): RedirectResponse
     {
         $this->role(['owner']);
         $this->permission('settings.manage');
-        $back = redirect()->to(route('admin.settings').'#printer');
+        $back = $this->backToCard();
         $openDrawer = $request->boolean('open_drawer');
         try {
             $printer->printTest($openDrawer);
@@ -93,5 +116,13 @@ class PrinterController extends Controller
         $this->audit('printer.ticket_printed', 'order_batch', $id);
 
         return back()->with('success', 'Đã gửi phiếu pha chế tới máy in.');
+    }
+
+    /**
+     * The printer card sits far down the settings page, so it shows the outcome itself.
+     */
+    private function backToCard(): RedirectResponse
+    {
+        return redirect()->to(route('admin.settings').'#printer')->with('printer_card', true);
     }
 }

@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
@@ -33,6 +34,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        if (config('cafe.force_https')) {
+            URL::forceScheme('https');
+        }
         Paginator::useBootstrapFive();
         // The interface is Vietnamese: relative times read "29 phút trước", not "29 minutes ago".
         Carbon::setLocale('vi');
@@ -98,6 +102,7 @@ class AppServiceProvider extends ServiceProvider
         ]);
         RateLimiter::for('customer-account', fn (Request $request): Limit => Limit::perMinute(5)->by('customer-account:'.($request->user('customer')?->getAuthIdentifier() ?? $request->ip())));
         RateLimiter::for('demo-login', fn (Request $request): Limit => Limit::perMinute(30)->by('demo-login:'.$request->ip()));
+        RateLimiter::for('bank-webhook', fn (Request $request): Limit => Limit::perMinute(120)->by('bank-webhook:'.$request->ip()));
     }
 
     /**

@@ -87,6 +87,7 @@
                         <button type="button" class="login-eye" data-toggle-password aria-label="Hiện mật khẩu" aria-pressed="false"><i class="bi bi-eye"></i></button>
                     </div>
                 </div>
+                @include('partials.captcha-widget')
                 <button type="submit" class="btn btn-primary btn-lg w-100 login-submit">Đăng nhập <i class="bi bi-arrow-right ms-1"></i></button>
             </form>
 

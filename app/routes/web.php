@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AreaController;
 use App\Http\Controllers\AuditLogController;
+use App\Http\Controllers\BankTransferWebhookController;
 use App\Http\Controllers\BrandController;
 use App\Http\Controllers\BusinessManagementController;
 use App\Http\Controllers\CafeController;
@@ -38,6 +39,7 @@ use App\Http\Middleware\EnsureOwnerTwoFactor;
 use Illuminate\Support\Facades\Route;
 
 // Public website (SRS part A).
+Route::post('/api/webhooks/bank-transfer', [BankTransferWebhookController::class, 'handle'])->middleware('throttle:bank-webhook')->name('webhooks.bank-transfer');
 Route::get('/robots.txt', [SiteController::class, 'robots'])->name('site.robots');
 Route::get('/sitemap.xml', [SiteController::class, 'sitemap'])->name('site.sitemap');
 Route::get('/', [SiteController::class, 'home'])->name('site.home');

@@ -6,6 +6,7 @@ use App\Domains\System\Services\F01_Auth\LoginAttemptService;
 use App\Models\Customer;
 use App\Support\OrderLedger;
 use App\Support\ShopSettings;
+use App\Support\TurnstileCaptcha;
 use App\Support\Website;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\RedirectResponse;
@@ -69,6 +70,9 @@ class CustomerAccountController extends Controller
 
     public function register(Request $request): RedirectResponse
     {
+        if (! TurnstileCaptcha::verify($request)) {
+            return back()->withErrors(['captcha' => TurnstileCaptcha::errorMessage()])->onlyInput('name', 'email', 'phone', 'terms', 'marketing_email', 'next');
+        }
         $this->lowercaseEmail($request);
         $data = $request->validate([
             'name' => 'required|string|max:80',
@@ -101,6 +105,9 @@ class CustomerAccountController extends Controller
 
     public function login(Request $request, LoginAttemptService $attempts): RedirectResponse
     {
+        if (! TurnstileCaptcha::verify($request)) {
+            return back()->withErrors(['captcha' => TurnstileCaptcha::errorMessage()])->onlyInput('email', 'remember', 'next');
+        }
         $this->lowercaseEmail($request);
         $data = $request->validate(['email' => 'required|email', 'password' => 'required|string'], self::MESSAGES, self::ATTRIBUTES);
         $customer = DB::table('customers')->where('email', $data['email'])->first();
@@ -154,6 +161,9 @@ class CustomerAccountController extends Controller
      */
     public function forgot(Request $request): RedirectResponse
     {
+        if (! TurnstileCaptcha::verify($request)) {
+            return back()->withErrors(['captcha' => TurnstileCaptcha::errorMessage()])->onlyInput('email');
+        }
         $this->lowercaseEmail($request);
         $data = $request->validate(['email' => 'required|email|max:160'], self::MESSAGES, self::ATTRIBUTES);
         try {

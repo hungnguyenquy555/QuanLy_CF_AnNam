@@ -12,6 +12,7 @@
                     <input id="email" name="email" type="email" maxlength="160" autocomplete="email" value="{{ old('email') }}" required autofocus>
                     <small>Liên kết có hiệu lực trong 30 phút. Hãy kiểm tra cả thư mục thư rác.</small>
                 </div>
+                @include('partials.captcha-widget')
                 <div><button class="s-btn" type="submit">Gửi liên kết đặt lại mật khẩu</button></div>
             </form>
             <p style="margin-top:16px"><a href="{{ route('customer.login') }}">← Quay lại đăng nhập</a></p>

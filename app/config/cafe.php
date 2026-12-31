@@ -62,4 +62,49 @@ return [
 
     'tesseract' => env('TESSERACT_BINARY'),
 
+    /*
+    |--------------------------------------------------------------------------
+    | HTTPS & trusted reverse proxy (PR 2)
+    |--------------------------------------------------------------------------
+    |
+    | Turn on CAFE_FORCE_HTTPS when the shop runs behind a public HTTPS domain.
+    | TRUSTED_PROXIES lists the proxy IPs (or "*" when isolated behind a single
+    | reverse proxy such as Caddy/Nginx/Cloudflare).
+    |
+    */
+
+    'force_https' => (bool) env('CAFE_FORCE_HTTPS', false),
+
+    'trusted_proxies' => env('TRUSTED_PROXIES'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Cloudflare Turnstile CAPTCHA (PR 2)
+    |--------------------------------------------------------------------------
+    |
+    | Enabled automatically when both site_key and secret_key are filled in.
+    |
+    */
+
+    'captcha' => [
+        'site_key' => (string) env('CAPTCHA_SITE_KEY', ''),
+        'secret_key' => (string) env('CAPTCHA_SECRET_KEY', ''),
+        'verify_url' => (string) env('CAPTCHA_VERIFY_URL', 'https://challenges.cloudflare.com/turnstile/v0/siteverify'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Bank transfer reconciliation webhook (PR 2)
+    |--------------------------------------------------------------------------
+    |
+    | Disabled until BANK_WEBHOOK_SECRET is configured. When account_number is
+    | empty, the shop's VietQR bank account setting is used.
+    |
+    */
+
+    'bank_webhook' => [
+        'secret' => (string) env('BANK_WEBHOOK_SECRET', ''),
+        'account_number' => (string) env('BANK_WEBHOOK_ACCOUNT', ''),
+    ],
+
 ];

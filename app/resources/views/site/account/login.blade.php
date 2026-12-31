@@ -24,6 +24,7 @@
                     <input type="checkbox" name="remember" value="1" @checked(old('remember'))>
                     <span>Ghi nhớ đăng nhập trên thiết bị này</span>
                 </label>
+                @include('partials.captcha-widget')
                 <div><button class="s-btn" type="submit">Đăng nhập</button></div>
             </form>
             <p style="margin-top:16px"><a href="{{ route('customer.password.request') }}">Quên mật khẩu?</a></p>

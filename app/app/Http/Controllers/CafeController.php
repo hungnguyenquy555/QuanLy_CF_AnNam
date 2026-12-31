@@ -23,6 +23,7 @@ use App\Support\TableBoard;
 use App\Support\TableGroup;
 use App\Support\TableQrCard;
 use App\Support\TicketData;
+use App\Support\TurnstileCaptcha;
 use App\Support\TwoFactorEmail;
 use App\Support\Voucher;
 use Illuminate\Http\RedirectResponse;
@@ -60,6 +61,9 @@ class CafeController extends Controller
 
     public function login(Request $request, LoginAttemptService $attempts): RedirectResponse
     {
+        if (! TurnstileCaptcha::verify($request)) {
+            return back()->withErrors(['captcha' => TurnstileCaptcha::errorMessage()])->onlyInput('email');
+        }
         $this->lowercaseEmail($request);
         $data = $request->validate(['email' => 'required|email', 'password' => 'required|string']);
         $passwordIsRight = Auth::validate($data);

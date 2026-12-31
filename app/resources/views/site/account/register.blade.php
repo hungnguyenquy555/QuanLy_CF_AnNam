@@ -46,6 +46,7 @@
                     <span>Nhận tin khuyến mãi và sự kiện qua email. Không bắt buộc, bạn có thể tắt bất cứ lúc nào trong trang tài khoản.</span>
                 </label>
                 <div class="s-hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+                @include('partials.captcha-widget')
                 <div><button class="s-btn" type="submit">Tạo tài khoản</button></div>
             </form>
             <p style="margin-top:16px">Đã có tài khoản? <a href="{{ route('customer.login', $returnTo ? ['next' => $returnTo] : []) }}">Đăng nhập</a></p>

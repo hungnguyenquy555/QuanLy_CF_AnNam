@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureHttps;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -17,6 +18,12 @@ $app = Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $proxies = trim((string) env('TRUSTED_PROXIES', ''));
+        if ($proxies !== '') {
+            $middleware->trustProxies(at: $proxies === '*' ? '*' : array_values(array_filter(array_map('trim', explode(',', $proxies)))));
+        }
+        $middleware->validateCsrfTokens(except: ['api/webhooks/bank-transfer']);
+        $middleware->append(EnsureHttps::class);
         $middleware->append(SecurityHeaders::class);
         $middleware->web(append: [EnsureUserIsActive::class]);
         // Passwords are checked exactly as typed, like on the sign-in form.

@@ -246,8 +246,9 @@ final class DashboardFinanceService
      */
     public function debts(): array
     {
-        $aging = $this->debts->agingSummary();
-        $alerts = $this->debts->alerts();
+        $openItems = $this->debts->openItems();
+        $aging = $this->debts->agingSummary(null, $openItems);
+        $alerts = $this->debts->alerts(null, null, $openItems);
 
         return [
             'receivable_total' => (int) $aging['receivable_total'],

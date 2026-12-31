@@ -49,11 +49,30 @@ final class SupplierDebtService
             ->selectRaw("COALESCE(SUM(CASE WHEN direction = 'in' THEN amount ELSE 0 END), 0) as refunded_in")
             ->first();
 
-        $receiptTotal = (int) ($docTotals->receipt_total ?? 0);
-        $returnTotal = (int) ($docTotals->return_total ?? 0);
-        $paidOut = (int) ($payTotals->paid_out ?? 0);
-        $refundedIn = (int) ($payTotals->refunded_in ?? 0);
+        return $this->formatBalance(
+            $supplierId,
+            (int) ($docTotals->receipt_total ?? 0),
+            (int) ($docTotals->return_total ?? 0),
+            (int) ($payTotals->paid_out ?? 0),
+            (int) ($payTotals->refunded_in ?? 0),
+        );
+    }
 
+    /**
+     * @return array{
+     *   supplier_id: int,
+     *   receipt_total: int,
+     *   return_total: int,
+     *   net_purchased: int,
+     *   paid_out: int,
+     *   refunded_in: int,
+     *   net_paid: int,
+     *   balance: int,
+     *   balance_formatted: string
+     * }
+     */
+    private function formatBalance(int $supplierId, int $receiptTotal, int $returnTotal, int $paidOut, int $refundedIn): array
+    {
         $netPurchased = $receiptTotal - $returnTotal;
         $netPaid = $paidOut - $refundedIn;
         $balance = $netPurchased - $netPaid;
@@ -304,6 +323,68 @@ final class SupplierDebtService
             ->orderBy('name')
             ->get();
 
+        if ($supplierRows->isEmpty()) {
+            return [
+                'today' => $todayStr,
+                'total_payable' => 0,
+                'total_receivable' => 0,
+                'overdue_amount' => 0,
+                'due_soon_amount' => 0,
+                'overdue_count' => 0,
+                'due_soon_count' => 0,
+                'suppliers' => [],
+                'schedules' => [],
+            ];
+        }
+
+        $supplierIds = $supplierRows->pluck('id')->map(fn ($id): int => (int) $id)->values()->all();
+
+        $docTotalsBySupplier = DB::table('stock_document_lines as l')
+            ->join('stock_documents as d', 'd.id', '=', 'l.stock_document_id')
+            ->whereIntegerInRaw('d.supplier_id', $supplierIds)
+            ->where('d.status', 'posted')
+            ->whereIn('d.kind', ['receipt', 'return'])
+            ->groupBy('d.supplier_id')
+            ->select('d.supplier_id')
+            ->selectRaw("COALESCE(SUM(CASE WHEN d.kind = 'receipt' THEN l.total_cost ELSE 0 END), 0) as receipt_total")
+            ->selectRaw("COALESCE(SUM(CASE WHEN d.kind = 'return' THEN l.total_cost ELSE 0 END), 0) as return_total")
+            ->get()
+            ->keyBy('supplier_id');
+
+        $payTotalsBySupplier = DB::table('supplier_payments')
+            ->whereIntegerInRaw('supplier_id', $supplierIds)
+            ->groupBy('supplier_id')
+            ->select('supplier_id')
+            ->selectRaw("COALESCE(SUM(CASE WHEN direction = 'out' THEN amount ELSE 0 END), 0) as paid_out")
+            ->selectRaw("COALESCE(SUM(CASE WHEN direction = 'in' THEN amount ELSE 0 END), 0) as refunded_in")
+            ->get()
+            ->keyBy('supplier_id');
+
+        $profiles = SupplierSettingsStore::allProfiles();
+        $defaultProfile = SupplierSettingsStore::normalizeProfile([]);
+
+        $receiptsBySupplier = DB::table('stock_documents as d')
+            ->leftJoin('purchase_orders as po', 'po.id', '=', 'd.purchase_order_id')
+            ->join('stock_document_lines as l', 'l.stock_document_id', '=', 'd.id')
+            ->whereIntegerInRaw('d.supplier_id', $supplierIds)
+            ->where('d.status', 'posted')
+            ->where('d.kind', 'receipt')
+            ->groupBy('d.id', 'd.supplier_id', 'd.purchase_order_id', 'd.posted_at', 'd.created_at', 'd.reason', 'po.due_on')
+            ->select(
+                'd.id',
+                'd.supplier_id',
+                'd.purchase_order_id',
+                'd.posted_at',
+                'd.created_at',
+                'd.reason',
+                'po.due_on as po_due_on',
+                DB::raw('COALESCE(SUM(l.total_cost), 0) as total_cost')
+            )
+            ->orderBy('d.posted_at')
+            ->orderBy('d.id')
+            ->get()
+            ->groupBy('supplier_id');
+
         $totalPayable = 0;
         $totalReceivable = 0;
         $overdueAmount = 0;
@@ -315,8 +396,16 @@ final class SupplierDebtService
 
         foreach ($supplierRows as $supplier) {
             $sid = (int) $supplier->id;
-            $bal = $this->balance($sid);
-            $profile = SupplierSettingsStore::getProfile($sid);
+            $docTotals = $docTotalsBySupplier->get($sid);
+            $payTotals = $payTotalsBySupplier->get($sid);
+            $bal = $this->formatBalance(
+                $sid,
+                (int) ($docTotals->receipt_total ?? 0),
+                (int) ($docTotals->return_total ?? 0),
+                (int) ($payTotals->paid_out ?? 0),
+                (int) ($payTotals->refunded_in ?? 0),
+            );
+            $profile = $profiles[$sid] ?? $defaultProfile;
             $terms = $profile['payment_terms'];
             $warningDays = $terms['due_warning_days'];
             $termDays = $terms['term_days'];
@@ -328,25 +417,7 @@ final class SupplierDebtService
             }
 
             // FIFO allocation of returns + net payments across posted receipts.
-            $receipts = DB::table('stock_documents as d')
-                ->leftJoin('purchase_orders as po', 'po.id', '=', 'd.purchase_order_id')
-                ->join('stock_document_lines as l', 'l.stock_document_id', '=', 'd.id')
-                ->where('d.supplier_id', $sid)
-                ->where('d.status', 'posted')
-                ->where('d.kind', 'receipt')
-                ->groupBy('d.id', 'd.purchase_order_id', 'd.posted_at', 'd.created_at', 'd.reason', 'po.due_on')
-                ->select(
-                    'd.id',
-                    'd.purchase_order_id',
-                    'd.posted_at',
-                    'd.created_at',
-                    'd.reason',
-                    'po.due_on as po_due_on',
-                    DB::raw('COALESCE(SUM(l.total_cost), 0) as total_cost')
-                )
-                ->orderBy('d.posted_at')
-                ->orderBy('d.id')
-                ->get();
+            $receipts = $receiptsBySupplier->get($sid, collect());
 
             $creditsToApply = max(0, $bal['return_total'] + $bal['net_paid']);
             $supplierOverdue = 0;

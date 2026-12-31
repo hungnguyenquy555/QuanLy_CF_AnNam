@@ -24,12 +24,26 @@
                     <dt class="col-5">Hãng / model</dt><dd class="col-7">{{ $asset->model ?? '—' }}</dd>
                     <dt class="col-5">Số sê-ri</dt><dd class="col-7">{{ $asset->serial_number ?? '—' }}</dd>
                     <dt class="col-5">Vị trí đặt</dt><dd class="col-7">{{ $asset->location ?? '—' }}</dd>
+                    <dt class="col-5">Mã thiết bị POS</dt><dd class="col-7">{{ $asset->device_code ?? '—' }}</dd>
+                    <dt class="col-5">Trạm / két POS</dt><dd class="col-7">{{ $asset->pos_station ?? '—' }}</dd>
+                    <dt class="col-5">Số chứng từ mua</dt><dd class="col-7">{{ $asset->document_ref ?? '—' }}</dd>
                     <dt class="col-5">Đưa vào sử dụng</dt><dd class="col-7">{{ $asset->in_service_on ? \App\Support\VnDate::show($asset->in_service_on) : 'Chưa ghi (tính từ ngày mua)' }}</dd>
+                    <dt class="col-5">Nhà cung cấp bảo hành</dt><dd class="col-7">{{ $asset->warranty_supplier_name ?? '—' }}</dd>
                     <dt class="col-5">Bảo hành đến</dt><dd class="col-7">{{ $asset->warranty_until ? \App\Support\VnDate::show($asset->warranty_until) : '—' }} @include('admin.d11.warranty-badge')</dd>
                     <dt class="col-5">Nơi / điều kiện bảo hành</dt><dd class="col-7">{{ $asset->warranty_terms ?? '—' }}</dd>
+                    <dt class="col-5">Chu kỳ bảo trì</dt><dd class="col-7">{{ $asset->maintenance_interval_days ? 'Mỗi '.$asset->maintenance_interval_days.' ngày' : '—' }}</dd>
+                    <dt class="col-5">Thông số / phụ kiện</dt>
+                    <dd class="col-7">
+                        @if($asset->specs_lines === [])
+                            —
+                        @else
+                            <ul class="mb-0 ps-3">@foreach($asset->specs_lines as $line)<li>{{ $line }}</li>@endforeach</ul>
+                        @endif
+                    </dd>
                     <dt class="col-5">Ghi chú</dt><dd class="col-7">{{ $asset->note ?? '—' }}</dd>
                     @if($withCost)
                         <dt class="col-5">Nguyên giá</dt><dd class="col-7">{{ $vnd($asset->cost) }}</dd>
+                        <dt class="col-5">Chi phí liên quan</dt><dd class="col-7">{{ $vnd($asset->related_cost) }}</dd>
                         <dt class="col-5">Giá trị thu hồi ước tính</dt><dd class="col-7">{{ $vnd($asset->residual_value) }}</dd>
                         <dt class="col-5">Phiếu chi mua</dt><dd class="col-7">{{ $asset->purchase_voucher_id ? 'Đã ghi (phiếu #'.$asset->purchase_voucher_id.')' : 'Chưa ghi' }}</dd>
                     @endif
@@ -116,14 +130,15 @@
                     </select>
                 </div>
                 <div class="col-md-2"><label class="form-label small" for="m-date">Ngày hẹn / ngày báo</label><input class="form-control form-control-sm" id="m-date" type="date" name="scheduled_on" value="{{ now()->toDateString() }}" required></div>
-                <div class="col-md-3">
+                <div class="col-md-2">
                     <label class="form-label small" for="m-assignee">Người phụ trách</label>
                     <select class="form-select form-select-sm" id="m-assignee" name="performed_by">
                         <option value="">— Chưa phân công —</option>
                         @foreach($staff as $user)<option value="{{ $user->id }}">{{ $user->name }}</option>@endforeach
                     </select>
                 </div>
-                <div class="col-md-3"><label class="form-label small" for="m-note">Nội dung / mô tả sự cố</label><input class="form-control form-control-sm" id="m-note" name="note" maxlength="255"></div>
+                <div class="col-md-2"><label class="form-label small" for="m-vendor">Đơn vị sửa / bảo trì</label><input class="form-control form-control-sm" id="m-vendor" name="vendor_name" maxlength="120" placeholder="Ví dụ: Kỹ thuật hãng"></div>
+                <div class="col-md-2"><label class="form-label small" for="m-note">Nội dung / sự cố</label><input class="form-control form-control-sm" id="m-note" name="note" maxlength="255"></div>
                 <div class="col-md-2"><button class="btn btn-sm btn-primary w-100" type="submit">Ghi lịch</button></div>
             </form>
         </div>
@@ -133,7 +148,7 @@
     @else
         <div class="table-responsive">
             <table class="table table-sm align-middle mb-0">
-                <thead><tr><th class="ps-3">#</th><th>Loại</th><th>Ngày hẹn</th><th>Hoàn thành</th><th>Phụ trách</th><th>Nội dung</th>@if($withCost)<th class="text-end">Chi phí</th>@endif<th>Trạng thái</th><th class="pe-3">Thao tác</th></tr></thead>
+                <thead><tr><th class="ps-3">#</th><th>Loại</th><th>Ngày hẹn</th><th>Hoàn thành</th><th>Phụ trách</th><th>Nội dung / xử lý</th>@if($withCost)<th class="text-end">Chi phí</th>@endif<th>Trạng thái</th><th class="pe-3">Thao tác</th></tr></thead>
                 <tbody>
                 @foreach($maintenances as $m)
                     <tr>
@@ -142,18 +157,28 @@
                         <td>{{ \App\Support\VnDate::show($m->scheduled_on ?? null) }}</td>
                         <td>{{ \App\Support\VnDate::show($m->completed_on ?? null) }}</td>
                         <td>{{ $m->assignee_name ?? '—' }}</td>
-                        <td class="small">{{ $m->note }}</td>
+                        <td class="small">
+                            @if($m->note)<div>{{ $m->note }}</div>@endif
+                            @if($m->vendor_name)<div class="text-muted">Đơn vị: {{ $m->vendor_name }}</div>@endif
+                            @if($m->work_done)<div class="text-success">Đã làm: {{ $m->work_done }}</div>@endif
+                        </td>
                         @if($withCost)
                             <td class="text-end">{{ $m->cost > 0 ? $vnd($m->cost) : '—' }}@if($m->finance_voucher_id)<div class="small text-success">Phiếu chi #{{ $m->finance_voucher_id }}</div>@endif</td>
                         @endif
                         <td>{{ $m->status_label }}</td>
                         <td class="pe-3">
                             @if($m->status === 'scheduled')
-                                <form method="post" action="{{ route('d11.maintenances.complete', $m->id) }}" class="d-flex gap-1 mb-1">
+                                <form method="post" action="{{ route('d11.maintenances.complete', $m->id) }}" class="d-flex flex-column gap-1 mb-1">
                                     @csrf
-                                    <input class="form-control form-control-sm" type="date" name="completed_on" value="{{ now()->toDateString() }}" aria-label="Ngày hoàn thành" required>
-                                    @if($m->kind !== 'repair')<input class="form-control form-control-sm" type="date" name="next_scheduled_on" aria-label="Hẹn lần kế tiếp" title="Hẹn lần kế tiếp">@endif
-                                    <button class="btn btn-sm btn-outline-success" type="submit">Hoàn thành</button>
+                                    <div class="d-flex gap-1">
+                                        <input class="form-control form-control-sm" type="date" name="completed_on" value="{{ now()->toDateString() }}" aria-label="Ngày hoàn thành" required>
+                                        @if($m->kind !== 'repair')<input class="form-control form-control-sm" type="date" name="next_scheduled_on" aria-label="Hẹn lần kế tiếp" title="Hẹn lần kế tiếp">@endif
+                                    </div>
+                                    <div class="d-flex gap-1">
+                                        <input class="form-control form-control-sm" name="vendor_name" value="{{ $m->vendor_name }}" maxlength="120" placeholder="Đơn vị sửa" aria-label="Đơn vị sửa">
+                                        <input class="form-control form-control-sm" name="work_done" maxlength="2000" placeholder="Công việc đã làm" aria-label="Công việc đã làm">
+                                        <button class="btn btn-sm btn-outline-success text-nowrap" type="submit">Hoàn thành</button>
+                                    </div>
                                 </form>
                                 <form method="post" action="{{ route('d11.maintenances.cancel', $m->id) }}" class="d-flex gap-1">
                                     @csrf
@@ -161,14 +186,24 @@
                                     <button class="btn btn-sm btn-outline-danger" type="submit">Hủy</button>
                                 </form>
                             @elseif($withCost && $m->status === 'completed' && ! $m->finance_voucher_id)
-                                <form method="post" action="{{ route('d11.maintenances.cost', $m->id) }}" class="d-flex gap-1">
+                                <form method="post" action="{{ route('d11.maintenances.cost', $m->id) }}" class="d-flex flex-column gap-1 d11-cost-form">
                                     @csrf
                                     <input type="hidden" name="request_key" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
-                                    <input class="form-control form-control-sm" type="number" min="1" step="1" name="cost" value="{{ $m->cost > 0 ? $m->cost : '' }}" placeholder="Chi phí (VND)" aria-label="Chi phí" required>
-                                    <select class="form-select form-select-sm" name="method" aria-label="Thanh toán">
-                                        @foreach($costMethods as $code => $label)<option value="{{ $code }}">{{ $label }}</option>@endforeach
-                                    </select>
-                                    <button class="btn btn-sm btn-outline-primary" type="submit">Ghi chi phí</button>
+                                    <div class="d-flex gap-1">
+                                        <input class="form-control form-control-sm d11-cost-input" type="number" min="1" step="1" name="cost" value="{{ $m->cost > 0 ? $m->cost : '' }}" placeholder="Chi phí (VND)" aria-label="Chi phí" required>
+                                        <select class="form-select form-select-sm d11-cost-method" name="method" aria-label="Thanh toán">
+                                            @foreach($costMethods as $code => $label)<option value="{{ $code }}">{{ $label }}</option>@endforeach
+                                        </select>
+                                    </div>
+                                    <div class="d-flex gap-1">
+                                        <select class="form-select form-select-sm d11-voucher-select d-none" name="finance_voucher_id" aria-label="Phiếu chi D08" disabled>
+                                            <option value="">— Chọn phiếu chi D08 đã ghi sổ —</option>
+                                            @foreach($linkableVouchers ?? [] as $lv)
+                                                <option value="{{ $lv->id }}">#{{ $lv->id }} · {{ $lv->voucher_code }} · {{ $vnd($lv->amount) }} · {{ \Illuminate\Support\Str::limit($lv->description, 40) }}</option>
+                                            @endforeach
+                                        </select>
+                                        <button class="btn btn-sm btn-outline-primary text-nowrap" type="submit">Ghi chi phí</button>
+                                    </div>
                                 </form>
                             @else
                                 <span class="text-muted small">—</span>
@@ -291,4 +326,29 @@
         </ul>
     @endif
 </div>
+
+@if($withCost)
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.d11-cost-form').forEach(function (form) {
+        const methodSelect = form.querySelector('.d11-cost-method');
+        const costInput = form.querySelector('.d11-cost-input');
+        const voucherSelect = form.querySelector('.d11-voucher-select');
+        if (!methodSelect || !costInput || !voucherSelect) return;
+
+        const sync = () => {
+            const linking = methodSelect.value === 'link_voucher';
+            voucherSelect.classList.toggle('d-none', !linking);
+            voucherSelect.disabled = !linking;
+            voucherSelect.required = linking;
+            costInput.required = !linking;
+            costInput.disabled = linking;
+        };
+
+        methodSelect.addEventListener('change', sync);
+        sync();
+    });
+});
+</script>
+@endif
 @endsection

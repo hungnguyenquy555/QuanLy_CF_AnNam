@@ -2,9 +2,8 @@
 
 Danh sách việc đã biết nhưng chưa làm. Mỗi mục ghi nguồn, phạm vi và điều kiện xong.
 
-## D11 — Hồ sơ tài sản (cập nhật 2026-12-29)
-- **Đã xong:** hãng/model, số sê-ri, vị trí, ngày đưa vào sử dụng, hạn và điều kiện bảo hành, số tháng khấu hao riêng; báo trước 30 ngày khi sắp hết bảo hành; tìm theo số sê-ri và vị trí.
-- **Còn lại:** các cột `specs`, `device_code`, `pos_station`, `document_ref`, `related_cost`, `warranty_supplier_id`, `maintenance_interval_days` chưa có ô nhập; `asset_maintenances` còn thiếu `work_done`, `vendor_name` và liên kết phiếu chi D08 đã có (D11.15).
+## D11 — Hồ sơ tài sản (cập nhật 2026-12-31)
+- **Đã xong:** toàn bộ 7 cột còn lại (`specs`, `device_code`, `pos_station`, `document_ref`, `related_cost`, `warranty_supplier_id`, `maintenance_interval_days`) cùng `work_done`, `vendor_name` và liên kết phiếu chi D08 đã có (`method = link_voucher`, D11.15). `related_cost` chỉ Chủ quán và Kế toán xem/nhập (RBAC server-side). Test: `D11ExtendedFieldsAndVoucherLinkTest`.
 
 ## Phụ thuộc phân hệ F (ghi 2026-12-07)
 - **D11, D10:** xong 2026-12-23. Số ngày báo trước đặt ở Thông báo → Cài đặt thông báo, F03 tự báo khi đến hạn.
@@ -21,13 +20,13 @@ Danh sách việc đã biết nhưng chưa làm. Mỗi mục ghi nguồn, phạm
 ## Màn hình và phân quyền (ghi 2026-12-23)
 - **Màn trùng đã ẩn khỏi menu (2026-12-23):** code và địa chỉ của các màn đã ẩn vẫn còn, danh sách ở `docs/reports/giai-doan-1.md`. Muốn xóa hẳn phải hỏi chủ quán, và chuyển các test đang gọi vào địa chỉ cũ (`CafeFlowTest`, `PosCoreTest`, `OperationsCoreTest`, `WebsiteTest`).
 - **B02, D02:** khóa bàn, tách món sang bàn khác, sửa nhiều món và nhập xuất file chỉ có ở màn chủ quán đã ẩn; cần thì đưa sang `staff/floor` và `admin/products`.
-- **D04:** combo đã bán được ở quầy, QR và web (2026-12-29). Nhóm món cho khách chọn vẫn khai báo bằng JSON trong form Combo, chưa có ô nhập trực quan.
+- **D04:** xong 2026-12-31. Combo đã bán được ở quầy, QR và web (2026-12-29). Form tạo/sửa đã có ô nhập trực quan cho nhóm món khách tự chọn (thêm/xóa nhóm, món, lọc size, phụ thu số nguyên VND), giữ tương thích ngược JSON `choice_groups_json` cho API. Test: `D04ChoiceGroupsUiTest`.
 - **F03.15, F03.18:** lỗi hệ thống mới báo khi sao lưu lỗi; chưa có âm thanh, email, SMS, thông báo đẩy.
 - **F04:** `AuditRecorder` và `AuditQueryService` chưa nối vào màn nào, chưa có test; chưa có xuất nhật ký (F04.17) và phát hiện bất thường (F04.18).
 
 ## Rà soát ngày 2026-12-24
-- **A05:** `A05_QrOrderController` và `QrOrderService` (791 dòng) không có route, không có test, thiếu view `website.a05.bill`, `website.a05.staff_access`. QR tại bàn đang chạy bằng `CafeController`. Chờ chủ quán chọn lưu trữ hay hoàn thiện.
-- **Route phân hệ A:** `routes/domain_a.php` vẫn đọc `docs/routes-proposals/`, nhưng chưa có file A nào ở đó nên không nạp gì. `domain_ef.php` đã ghép thẳng như `domain_b`, `domain_c`, `domain_d`.
+- **A05:** xong 2026-12-31. Đã xóa `A05_QrOrderController` và `QrOrderService` (791 dòng code chết, thiếu view); lịch sử git (`1b61b02`) vẫn lưu nếu cần tham chiếu. QR tại bàn chạy bằng `CafeController`.
+- **Route phân hệ A:** xong 2026-12-31. `routes/domain_a.php` đã dọn vòng lặp rỗng đọc `docs/routes-proposals/`, chỉ giữ ghi chú trỏ sang `web.php` và `srs-a08-customer.php`.
 - **C03, C04, F03:** xong 2026-12-24. Việc hẹn giờ xử lý riêng từng công thức, từng lịch kiểm kê, từng nguồn thông báo; một mục hỏng không chặn các mục còn lại, cảnh báo ghi một lần mỗi ngày.
 - **D02, C03:** công thức Americano (#3) đang trừ cả Robusta 24 g lẫn Arabica 23,4 g mỗi ly. Món #56 cùng tên đã ẩn.
 - **A08:** mã nguồn và migration khóa tạm cho khách đã xong 2026-12-24 (`docs/reports/A08.md`). Migration `2026_12_24_200000_add_login_lock_to_customers` đã chạy trên dữ liệu quán lúc 20:17 cùng ngày, chủ quán duyệt; bản thử và bản thực hành cũng đã chạy. Quán mở khóa cho khách ở trang chi tiết khách (E01). Trước khi mở web ra internet cần thêm CAPTCHA, vì ai cũng có thể cố tình gõ sai để khóa tài khoản của khách.
@@ -40,5 +39,5 @@ Danh sách việc đã biết nhưng chưa làm. Mỗi mục ghi nguồn, phạm
 - **Màn chưa có:** `e05.index` (chiến dịch) và `e06.index` (khiếu nại) chưa có route, chỗ gọi đã bọc `Route::has`.
 - **Nhật ký khi chạy test:** xong 2026-12-29, `phpunit.xml` đặt `LOG_CHANNEL=null` nên test không ghi vào `storage/logs` của quán.
 - **Chạy nhiều nhóm test cùng lúc:** đặt `TEST_TOKEN` khác nhau cho từng nhóm. Không đặt thì các test dùng `Storage::fake` (C03, F07…) xóa tệp giả của nhau và báo lỗi ngẫu nhiên.
-- **Số truy vấn mỗi trang (đo 2026-12-29, dữ liệu mẫu 107 món, trước → sau khi gom):** `mgmt/d02` 1.357 → 27, `ops/c03` 832 → 34, `mgmt/d12` 605 → 148; nội dung trang giống hệt trước khi gom. Test giữ mức này: `D02ListQueryCountTest`, `RecipeListQueryCountTest`, `D12FinanceAndLiveTest`. Còn lại ở `mgmt/d12`: công nợ vẫn đọc theo từng nhà cung cấp (`SupplierDebtService`, 4 truy vấn mỗi nhà).
+- **Số truy vấn mỗi trang (đo 2026-12-29, dữ liệu mẫu 107 món, trước → sau khi gom):** `mgmt/d02` 1.357 → 27, `ops/c03` 832 → 34, `mgmt/d12` 605 → 148; nội dung trang giống hệt trước khi gom. Cập nhật 2026-12-31: đã gom truy vấn theo lô trong `SupplierDebtService::dueSchedule()` (O(1), tối đa 5 truy vấn dù có 12 hay nhiều nhà cung cấp) và tái sử dụng `openItems()` trong `DashboardFinanceService::debts()` và `D10_DebtController::index()` (tối đa 7 truy vấn). Đo trên dữ liệu quán hiện tại (không có NCC/nợ): `DashboardService::build()` chạy **42 truy vấn**. Test giữ mức này: `D02ListQueryCountTest`, `RecipeListQueryCountTest`, `D12FinanceAndLiveTest`.
 - **Ca két #15 (mở từ 16/12):** xong 2026-12-29, chủ quán đã đếm két và chốt ca lúc 21:41.

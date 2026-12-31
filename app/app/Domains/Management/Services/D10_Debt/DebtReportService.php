@@ -102,14 +102,15 @@ final class DebtReportService
     /**
      * D10.08 + D10.09: Khoản sắp đến hạn trong $warningDays ngày và khoản đã quá hạn (dư nợ + tuổi nợ).
      *
+     * @param  list<array{source: string, debt_id: int|null, supplier_id: int|null, party: string, kind: string, kind_label: string, document: string, due_on: string|null, days_to_due: int|null, overdue_days: int, bucket: string, amount: int, remaining: int}>|null  $openItems
      * @return array{today: string, warning_days: int, due_soon: list<array<string, mixed>>, overdue: list<array<string, mixed>>, due_soon_total: int, overdue_total: int}
      */
-    public function alerts(?int $warningDays = null, ?string $today = null): array
+    public function alerts(?int $warningDays = null, ?string $today = null, ?array $openItems = null): array
     {
         $warningDays = max(1, min(90, $warningDays ?? ShopSettings::int('debt_due_warning_days')));
         $dueSoon = [];
         $overdue = [];
-        foreach ($this->openItems($today) as $item) {
+        foreach ($openItems ?? $this->openItems($today) as $item) {
             if ($item['days_to_due'] === null) {
                 continue;
             }
@@ -135,13 +136,14 @@ final class DebtReportService
     /**
      * Tổng dư nợ phải thu / phải trả theo nhóm tuổi nợ.
      *
+     * @param  list<array{source: string, debt_id: int|null, supplier_id: int|null, party: string, kind: string, kind_label: string, document: string, due_on: string|null, days_to_due: int|null, overdue_days: int, bucket: string, amount: int, remaining: int}>|null  $openItems
      * @return array{receivable: array<string, int>, payable: array<string, int>, receivable_total: int, payable_total: int}
      */
-    public function agingSummary(?string $today = null): array
+    public function agingSummary(?string $today = null, ?array $openItems = null): array
     {
         $receivable = array_fill_keys(array_keys(self::AGING_BUCKETS), 0);
         $payable = $receivable;
-        foreach ($this->openItems($today) as $item) {
+        foreach ($openItems ?? $this->openItems($today) as $item) {
             if ($item['kind'] === 'receivable') {
                 $receivable[$item['bucket']] += $item['remaining'];
             } else {

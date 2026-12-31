@@ -8,6 +8,7 @@
     use Illuminate\Support\Str;
     $oldItems = old('items', [['product_id' => '', 'product_size_id' => '', 'quantity' => 1]]);
     $oldChannels = old('channels', array_keys($availableChannels));
+    $initialChoiceGroups = array_values((array) old('choice_groups', []));
 @endphp
 
 <x-page-header
@@ -113,15 +114,13 @@
         </div>
 
         <div class="card">
-            <div class="card-header">
+            <div class="card-header d-flex justify-content-between align-items-center">
                 <h2 class="h6 mb-0"><i class="bi bi-list-check me-2"></i>Nhóm món khách tự chọn</h2>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="d04-add-choice-group-btn">
+                    <i class="bi bi-plus-lg me-1"></i> Thêm nhóm lựa chọn
+                </button>
             </div>
-            <details class="card-body" @if(old('choice_groups_json')) open @endif>
-                <summary>Nâng cao: khai báo bằng mã JSON</summary>
-                <label class="form-label small mt-3" for="d04-choice-json">Các nhóm món khách tự chọn</label>
-                <textarea class="form-control font-monospace small" id="d04-choice-json" name="choice_groups_json" rows="5" placeholder='[{"code":"DRINK","name":"Chọn đồ uống","min_select":1,"max_select":1,"options":[{"product_id":1,"product_size_id":null,"extra_price":0}]}]'>{{ old('choice_groups_json') }}</textarea>
-                <div class="form-text">Mỗi nhóm gồm <code>code</code>, <code>name</code>, <code>min_select</code>, <code>max_select</code> và danh sách <code>options</code> (<code>product_id</code>, <code>product_size_id</code>, <code>extra_price</code>).</div>
-            </details>
+            @include('admin.d04._choice-groups', ['initialChoiceGroups' => $initialChoiceGroups])
         </div>
     </div>
 
@@ -160,11 +159,48 @@
     </div>
 </form>
 
+<template id="d04-fixed-item-template">
+    <div class="row g-2 align-items-end d04-item-row">
+        <div class="col-md-6">
+            <label class="form-label small mb-1">Sản phẩm</label>
+            <select class="form-select d04-product-select" name="items[__I__][product_id]">
+                <option value="">— Chọn sản phẩm —</option>
+                @foreach($products as $product)
+                    <option value="{{ $product->id }}">
+                        {{ $product->name }} ({{ MoneyService::formatVnd((int) $product->price) }})
+                    </option>
+                @endforeach
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small mb-1">Biến thể Size</label>
+            <select class="form-select d04-size-select" name="items[__I__][product_size_id]">
+                <option value="">Mặc định / Không size</option>
+                @foreach($sizesByProduct->flatten(1) as $size)
+                    <option value="{{ $size->id }}" data-product-id="{{ $size->product_id }}">
+                        {{ $size->name }} ({{ MoneyService::formatVnd((int) $size->price) }})
+                    </option>
+                @endforeach
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small mb-1">Số lượng</label>
+            <input class="form-control" type="number" min="1" max="99" name="items[__I__][quantity]" value="1">
+        </div>
+        <div class="col-md-1 text-end">
+            <button type="button" class="btn btn-outline-danger btn-sm d04-remove-item" title="Xóa dòng">
+                <i class="bi bi-trash"></i>
+            </button>
+        </div>
+    </div>
+</template>
+
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const container = document.getElementById('d04-fixed-items-list');
     const addBtn = document.getElementById('d04-add-item-btn');
-    if (!container || !addBtn) return;
+    const tpl = document.getElementById('d04-fixed-item-template');
+    if (!container || !addBtn || !tpl) return;
 
     let nextIndex = container.querySelectorAll('.d04-item-row').length;
 
@@ -186,36 +222,23 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     };
 
-    container.querySelectorAll('.d04-item-row').forEach((row) => {
+    const wireRow = (row) => {
         filterSizes(row);
         row.querySelector('.d04-product-select')?.addEventListener('change', () => filterSizes(row));
         row.querySelector('.d04-remove-item')?.addEventListener('click', () => {
-            if (container.querySelectorAll('.d04-item-row').length > 1) {
-                row.remove();
-            }
+            row.remove();
         });
-    });
+    };
+
+    container.querySelectorAll('.d04-item-row').forEach(wireRow);
 
     addBtn.addEventListener('click', () => {
-        const first = container.querySelector('.d04-item-row');
-        if (!first) return;
-        const clone = first.cloneNode(true);
-        clone.querySelectorAll('select, input').forEach((el) => {
-            if (el.name) {
-                el.name = el.name.replace(/items\[\d+\]/, 'items[' + nextIndex + ']');
-            }
-            if (el.tagName === 'SELECT') el.value = '';
-            if (el.type === 'number') el.value = '1';
-        });
-        nextIndex++;
-        container.appendChild(clone);
-        filterSizes(clone);
-        clone.querySelector('.d04-product-select')?.addEventListener('change', () => filterSizes(clone));
-        clone.querySelector('.d04-remove-item')?.addEventListener('click', () => {
-            if (container.querySelectorAll('.d04-item-row').length > 1) {
-                clone.remove();
-            }
-        });
+        const wrapper = document.createElement('div');
+        wrapper.innerHTML = tpl.innerHTML.replaceAll('__I__', String(nextIndex++)).trim();
+        const row = wrapper.firstElementChild;
+        if (!row) return;
+        container.appendChild(row);
+        wireRow(row);
     });
 });
 </script>

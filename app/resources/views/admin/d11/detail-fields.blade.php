@@ -1,10 +1,25 @@
-{{-- Số sê-ri, vị trí, bảo hành và khấu hao riêng: dùng chung cho form thêm và form sửa tài sản. --}}
+{{-- Số sê-ri, vị trí, thông số, POS, chứng từ, bảo hành, chu kỳ bảo trì và khấu hao riêng: dùng chung cho form thêm và form sửa tài sản. --}}
 <div class="col-md-4"><label class="form-label {{ $size ? 'small' : '' }}" for="{{ $prefix }}-model">Hãng / model</label><input class="form-control form-control{{ $size }}" id="{{ $prefix }}-model" name="model" value="{{ old('model', $asset?->model) }}" maxlength="80"></div>
 <div class="col-md-4"><label class="form-label {{ $size ? 'small' : '' }}" for="{{ $prefix }}-serial">Số sê-ri</label><input class="form-control form-control{{ $size }}" id="{{ $prefix }}-serial" name="serial_number" value="{{ old('serial_number', $asset?->serial_number) }}" maxlength="80"></div>
 <div class="col-md-4"><label class="form-label {{ $size ? 'small' : '' }}" for="{{ $prefix }}-location">Vị trí đặt</label><input class="form-control form-control{{ $size }}" id="{{ $prefix }}-location" name="location" value="{{ old('location', $asset?->location) }}" maxlength="120" placeholder="Ví dụ: Quầy bar"></div>
+<div class="col-md-4"><label class="form-label {{ $size ? 'small' : '' }}" for="{{ $prefix }}-device-code">Mã thiết bị POS</label><input class="form-control form-control{{ $size }}" id="{{ $prefix }}-device-code" name="device_code" value="{{ old('device_code', $asset?->device_code) }}" maxlength="60" placeholder="Ví dụ: POS-01"></div>
+<div class="col-md-4"><label class="form-label {{ $size ? 'small' : '' }}" for="{{ $prefix }}-pos-station">Trạm / két POS</label><input class="form-control form-control{{ $size }}" id="{{ $prefix }}-pos-station" name="pos_station" value="{{ old('pos_station', $asset?->pos_station) }}" maxlength="60" placeholder="Ví dụ: Quầy thu ngân 1"></div>
+<div class="col-md-4"><label class="form-label {{ $size ? 'small' : '' }}" for="{{ $prefix }}-doc-ref">Số chứng từ mua</label><input class="form-control form-control{{ $size }}" id="{{ $prefix }}-doc-ref" name="document_ref" value="{{ old('document_ref', $asset?->document_ref) }}" maxlength="60" placeholder="Số hóa đơn GTGT"></div>
 <div class="col-md-4"><label class="form-label {{ $size ? 'small' : '' }}" for="{{ $prefix }}-in-service">Ngày đưa vào sử dụng</label><input class="form-control form-control{{ $size }}" id="{{ $prefix }}-in-service" type="date" name="in_service_on" value="{{ old('in_service_on', $asset?->in_service_on) }}"></div>
 <div class="col-md-4"><label class="form-label {{ $size ? 'small' : '' }}" for="{{ $prefix }}-warranty">Bảo hành đến ngày</label><input class="form-control form-control{{ $size }}" id="{{ $prefix }}-warranty" type="date" name="warranty_until" value="{{ old('warranty_until', $asset?->warranty_until) }}"></div>
+<div class="col-md-4">
+    <label class="form-label {{ $size ? 'small' : '' }}" for="{{ $prefix }}-warranty-supplier">Nhà cung cấp bảo hành</label>
+    <select class="form-select form-select{{ $size }}" id="{{ $prefix }}-warranty-supplier" name="warranty_supplier_id">
+        <option value="">— Chưa chọn —</option>
+        @foreach($suppliers ?? [] as $supplier)
+            <option value="{{ $supplier->id }}" @selected((string) old('warranty_supplier_id', $asset?->warranty_supplier_id) === (string) $supplier->id)>{{ $supplier->code }} · {{ $supplier->name }}</option>
+        @endforeach
+    </select>
+</div>
 <div class="col-md-4"><label class="form-label {{ $size ? 'small' : '' }}" for="{{ $prefix }}-terms">Nơi / điều kiện bảo hành</label><input class="form-control form-control{{ $size }}" id="{{ $prefix }}-terms" name="warranty_terms" value="{{ old('warranty_terms', $asset?->warranty_terms) }}" maxlength="255"></div>
+<div class="col-md-4"><label class="form-label {{ $size ? 'small' : '' }}" for="{{ $prefix }}-interval">Chu kỳ bảo trì (ngày)</label><input class="form-control form-control{{ $size }}" id="{{ $prefix }}-interval" type="number" min="1" max="3650" step="1" name="maintenance_interval_days" value="{{ old('maintenance_interval_days', $asset?->maintenance_interval_days) }}" placeholder="Ví dụ: 90"></div>
 @if($withCost)
+<div class="col-md-4"><label class="form-label {{ $size ? 'small' : '' }}" for="{{ $prefix }}-related-cost">Chi phí liên quan (VND)</label><input class="form-control form-control{{ $size }}" id="{{ $prefix }}-related-cost" type="number" min="0" step="1" name="related_cost" value="{{ old('related_cost', $asset?->related_cost ?? 0) }}" placeholder="Vận chuyển, lắp đặt"></div>
 <div class="col-md-4"><label class="form-label {{ $size ? 'small' : '' }}" for="{{ $prefix }}-life">Khấu hao trong (tháng)</label><input class="form-control form-control{{ $size }}" id="{{ $prefix }}-life" type="number" min="1" max="600" step="1" name="useful_life_months" value="{{ old('useful_life_months', $asset?->useful_life_months) }}" placeholder="Để trống: theo nhóm"></div>
 @endif
+<div class="col-12"><label class="form-label {{ $size ? 'small' : '' }}" for="{{ $prefix }}-specs">Thông số kỹ thuật / phụ kiện (mỗi dòng một mục)</label><textarea class="form-control form-control{{ $size }}" id="{{ $prefix }}-specs" name="specs" rows="2" maxlength="2000" placeholder="Ví dụ: Công suất 2.000W&#10;Kèm 2 tay pha">{{ old('specs', $asset?->specs_text) }}</textarea></div>

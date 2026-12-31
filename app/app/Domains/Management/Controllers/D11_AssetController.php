@@ -36,6 +36,19 @@ class D11_AssetController extends DomainController
         'in_service_on.after_or_equal' => 'Ngày đưa vào sử dụng không được trước ngày mua.',
         'warranty_until.after_or_equal' => 'Ngày hết bảo hành không được trước ngày mua.',
         'useful_life_months.*' => 'Thời gian khấu hao phải từ 1 đến 600 tháng.',
+        'device_code.unique' => 'Mã thiết bị POS này đã được dùng cho tài sản khác.',
+        'device_code.max' => 'Mã thiết bị POS tối đa 60 ký tự.',
+        'pos_station.max' => 'Trạm / két POS tối đa 60 ký tự.',
+        'document_ref.max' => 'Số chứng từ mua tối đa 60 ký tự.',
+        'related_cost.integer' => 'Chi phí liên quan phải là số nguyên VND.',
+        'related_cost.min' => 'Chi phí liên quan không được âm.',
+        'related_cost.max' => 'Chi phí liên quan vượt giới hạn cho phép.',
+        'warranty_supplier_id.exists' => 'Nhà cung cấp bảo hành không tồn tại.',
+        'maintenance_interval_days.*' => 'Chu kỳ bảo trì phải từ 1 đến 3.650 ngày.',
+        'work_done.max' => 'Nội dung công việc đã làm tối đa 2.000 ký tự.',
+        'vendor_name.max' => 'Tên đơn vị sửa / bảo trì tối đa 120 ký tự.',
+        'finance_voucher_id.required_if' => 'Vui lòng chọn phiếu chi D08 cần liên kết.',
+        'finance_voucher_id.exists' => 'Phiếu chi D08 không tồn tại.',
         'acquired_on.date_format' => 'Ngày mua phải theo định dạng YYYY-MM-DD.',
         'acquired_on.before_or_equal' => 'Ngày mua không được ở tương lai.',
         'quantity.required' => 'Vui lòng nhập số lượng.',
@@ -84,17 +97,34 @@ class D11_AssetController extends DomainController
     ];
 
     /**
-     * Số sê-ri, vị trí, bảo hành và khấu hao riêng của tài sản, dùng chung khi thêm và khi sửa.
+     * Thông tin nhận diện, POS, chứng từ, bảo hành, chu kỳ bảo trì và khấu hao riêng của tài sản.
+     *
+     * @return array<string, mixed>
      */
-    private const DETAIL_RULES = [
-        'model' => ['nullable', 'string', 'max:80'],
-        'serial_number' => ['nullable', 'string', 'max:80'],
-        'location' => ['nullable', 'string', 'max:120'],
-        'in_service_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:acquired_on'],
-        'warranty_until' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:acquired_on'],
-        'warranty_terms' => ['nullable', 'string', 'max:255'],
-        'useful_life_months' => ['nullable', 'integer', 'min:1', 'max:600'],
-    ];
+    private function detailRules(?int $ignoreAssetId = null, bool $ignoreUnique = false): array
+    {
+        $deviceCodeRules = ['nullable', 'string', 'max:60'];
+        if (! $ignoreUnique) {
+            $deviceCodeRules[] = Rule::unique('business_assets', 'device_code')->ignore($ignoreAssetId);
+        }
+
+        return [
+            'model' => ['nullable', 'string', 'max:80'],
+            'serial_number' => ['nullable', 'string', 'max:80'],
+            'location' => ['nullable', 'string', 'max:120'],
+            'specs' => ['nullable'],
+            'device_code' => $deviceCodeRules,
+            'pos_station' => ['nullable', 'string', 'max:60'],
+            'document_ref' => ['nullable', 'string', 'max:60'],
+            'related_cost' => ['nullable', ...self::MONEY_RULES],
+            'in_service_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:acquired_on'],
+            'warranty_supplier_id' => ['nullable', 'integer', 'exists:suppliers,id'],
+            'warranty_until' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:acquired_on'],
+            'warranty_terms' => ['nullable', 'string', 'max:255'],
+            'maintenance_interval_days' => ['nullable', 'integer', 'min:1', 'max:3650'],
+            'useful_life_months' => ['nullable', 'integer', 'min:1', 'max:600'],
+        ];
+    }
 
     public function __construct(
         private readonly AssetService $assets,
@@ -141,6 +171,7 @@ class D11_AssetController extends DomainController
             'manualStatuses' => AssetService::MANUAL_STATUSES,
             'paymentOptions' => AssetService::PAYMENT_OPTIONS,
             'policyMonths' => DepreciationService::POLICY_MONTHS,
+            'suppliers' => DB::table('suppliers')->orderBy('name')->get(['id', 'code', 'name']),
         ]);
     }
 
@@ -150,6 +181,12 @@ class D11_AssetController extends DomainController
     public function store(Request $request): RedirectResponse|JsonResponse
     {
         $actor = $this->requireAssetAccess();
+        $rawKey = trim((string) $request->input('request_key', ''));
+        $isReplayCandidate = $rawKey !== '' && DB::table('idempotency_records')
+            ->where('scope', 'd11.asset.create')
+            ->where('idempotency_key', $rawKey)
+            ->exists();
+
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'category' => ['required', Rule::in(array_keys(AssetService::CATEGORIES))],
@@ -160,7 +197,7 @@ class D11_AssetController extends DomainController
             'status' => ['required', Rule::in(AssetService::MANUAL_STATUSES)],
             'payment' => ['nullable', Rule::in(array_keys(AssetService::PAYMENT_OPTIONS))],
             'note' => ['nullable', 'string', 'max:255'],
-            ...self::DETAIL_RULES,
+            ...$this->detailRules(ignoreUnique: $isReplayCandidate),
             'request_key' => ['required', 'string', 'max:100'],
         ], self::MESSAGES);
 
@@ -215,6 +252,8 @@ class D11_AssetController extends DomainController
             'kinds' => MaintenanceService::KINDS,
             'costMethods' => MaintenanceService::COST_METHODS,
             'staff' => DB::table('users')->where('active', true)->orderBy('name')->get(['id', 'name']),
+            'suppliers' => DB::table('suppliers')->orderBy('name')->get(['id', 'code', 'name']),
+            'linkableVouchers' => $withCost ? $this->maintenances->linkableVouchers() : collect(),
         ]);
     }
 
@@ -230,7 +269,7 @@ class D11_AssetController extends DomainController
             'acquired_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
             'quantity' => ['required', 'integer', 'min:1', 'max:100000'],
             'note' => ['nullable', 'string', 'max:255'],
-            ...self::DETAIL_RULES,
+            ...$this->detailRules(ignoreAssetId: $id),
         ], self::MESSAGES);
         $asset = $this->assets->update($id, $data, $actor);
 
@@ -352,6 +391,7 @@ class D11_AssetController extends DomainController
             'kind' => ['required', Rule::in(array_keys(MaintenanceService::KINDS))],
             'scheduled_on' => ['required', 'date_format:Y-m-d'],
             'performed_by' => ['nullable', 'integer', 'exists:users,id'],
+            'vendor_name' => ['nullable', 'string', 'max:120'],
             'note' => ['nullable', 'string', 'max:255'],
             'request_key' => ['required', 'string', 'max:100'],
         ], self::MESSAGES);
@@ -375,6 +415,8 @@ class D11_AssetController extends DomainController
         $data = $request->validate([
             'completed_on' => ['required', 'date_format:Y-m-d'],
             'next_scheduled_on' => ['nullable', 'date_format:Y-m-d'],
+            'work_done' => ['nullable', 'string', 'max:2000'],
+            'vendor_name' => ['nullable', 'string', 'max:120'],
         ], self::MESSAGES);
         $result = $this->maintenances->complete($maintenanceId, $data, $actor);
         $record = $result['maintenance'];
@@ -406,11 +448,14 @@ class D11_AssetController extends DomainController
     {
         $actor = $this->requireAssetAccess();
         $data = $request->validate([
-            'cost' => ['required', 'integer', 'min:1', 'max:100000000000'],
+            'cost' => ['required_unless:method,link_voucher', 'nullable', 'integer', 'min:1', 'max:100000000000'],
             'method' => ['required', Rule::in(array_keys(MaintenanceService::COST_METHODS))],
+            'finance_voucher_id' => ['required_if:method,link_voucher', 'nullable', 'integer', 'exists:finance_vouchers,id'],
             'request_key' => ['required', 'string', 'max:100'],
         ], self::MESSAGES + ['cost.min' => 'Chi phí phải lớn hơn 0.']);
-        $result = $this->maintenances->recordCost($maintenanceId, (int) $data['cost'], (string) $data['method'], $actor, (string) $data['request_key']);
+        $cost = isset($data['cost']) && $data['cost'] !== null ? (int) $data['cost'] : null;
+        $voucherId = isset($data['finance_voucher_id']) && $data['finance_voucher_id'] !== null ? (int) $data['finance_voucher_id'] : null;
+        $result = $this->maintenances->recordCost($maintenanceId, $cost, (string) $data['method'], $actor, (string) $data['request_key'], $voucherId);
         $record = $result['maintenance'];
         $message = 'Đã ghi chi phí '.MoneyService::formatVnd((int) $record->cost).($result['voucher_id'] ? ' và phiếu chi.' : ' (chưa ghi phiếu chi).');
 

@@ -164,7 +164,7 @@
 <div class="card">
     <div class="card-header">
         <form method="get" action="{{ route('d11.index') }}" class="row g-2 align-items-end">
-            <div class="col-md-3"><input class="form-control form-control-sm" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Tìm tên, mã TS-…, số sê-ri, vị trí"></div>
+            <div class="col-md-3"><input class="form-control form-control-sm" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Tìm tên, mã TS-…, sê-ri, mã POS, vị trí"></div>
             <div class="col-md-2">
                 <select class="form-select form-select-sm" name="group">
                     <option value="">Tất cả nhóm</option>

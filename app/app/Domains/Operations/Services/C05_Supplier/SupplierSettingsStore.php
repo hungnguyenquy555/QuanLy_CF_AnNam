@@ -61,17 +61,15 @@ final class SupplierSettingsStore
     }
 
     /**
+     * @param  array<string, mixed>  $entry
      * @return array{
      *   contacts: list<array<string, mixed>>,
      *   bank: array<string, mixed>|null,
      *   payment_terms: array{term_days: int, credit_limit: int|null, due_warning_days: int, description: string|null}
      * }
      */
-    public static function getProfile(int $supplierId): array
+    public static function normalizeProfile(array $entry): array
     {
-        $all = self::getJson(self::PROFILES_KEY);
-        $entry = is_array($all[(string) $supplierId] ?? null) ? $all[(string) $supplierId] : [];
-
         $terms = is_array($entry['payment_terms'] ?? null) ? $entry['payment_terms'] : [];
 
         return [
@@ -84,6 +82,41 @@ final class SupplierSettingsStore
                 'description' => isset($terms['description']) && trim((string) $terms['description']) !== '' ? (string) $terms['description'] : null,
             ],
         ];
+    }
+
+    /**
+     * @return array<int, array{
+     *   contacts: list<array<string, mixed>>,
+     *   bank: array<string, mixed>|null,
+     *   payment_terms: array{term_days: int, credit_limit: int|null, due_warning_days: int, description: string|null}
+     * }>
+     */
+    public static function allProfiles(): array
+    {
+        $all = self::getJson(self::PROFILES_KEY);
+        $result = [];
+        foreach ($all as $supplierId => $entry) {
+            if (is_array($entry)) {
+                $result[(int) $supplierId] = self::normalizeProfile($entry);
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * @return array{
+     *   contacts: list<array<string, mixed>>,
+     *   bank: array<string, mixed>|null,
+     *   payment_terms: array{term_days: int, credit_limit: int|null, due_warning_days: int, description: string|null}
+     * }
+     */
+    public static function getProfile(int $supplierId): array
+    {
+        $all = self::getJson(self::PROFILES_KEY);
+        $entry = is_array($all[(string) $supplierId] ?? null) ? $all[(string) $supplierId] : [];
+
+        return self::normalizeProfile($entry);
     }
 
     /**

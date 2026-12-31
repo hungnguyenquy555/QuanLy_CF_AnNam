@@ -82,8 +82,9 @@ class D10_DebtController extends DomainController
         ], self::MESSAGES);
 
         $debts = $this->debts->list($filters);
-        $alerts = $this->reports->alerts(isset($filters['warning_days']) ? (int) $filters['warning_days'] : null);
-        $aging = $this->reports->agingSummary();
+        $openItems = $this->reports->openItems();
+        $alerts = $this->reports->alerts(isset($filters['warning_days']) ? (int) $filters['warning_days'] : null, null, $openItems);
+        $aging = $this->reports->agingSummary(null, $openItems);
 
         if ($request->expectsJson()) {
             return response()->json(['data' => $debts->values(), 'alerts' => $alerts, 'aging' => $aging]);

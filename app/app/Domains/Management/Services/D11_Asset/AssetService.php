@@ -118,7 +118,15 @@ final class AssetService
      * Thông tin nhận diện, vị trí và bảo hành: cột => số ký tự tối đa (0 = ngày).
      */
     private const DETAIL_COLUMNS = [
-        'model' => 80, 'serial_number' => 80, 'location' => 120, 'in_service_on' => 0, 'warranty_until' => 0, 'warranty_terms' => 255,
+        'model' => 80,
+        'serial_number' => 80,
+        'location' => 120,
+        'device_code' => 60,
+        'pos_station' => 60,
+        'document_ref' => 60,
+        'in_service_on' => 0,
+        'warranty_until' => 0,
+        'warranty_terms' => 255,
     ];
 
     public function __construct(
@@ -142,10 +150,89 @@ final class AssetService
         }
         if (array_key_exists('useful_life_months', $data)) {
             abort_unless(self::canSeeCost($actor), 403, 'Chỉ Chủ quán hoặc Kế toán được đặt thời gian khấu hao.');
-            $details['useful_life_months'] = $data['useful_life_months'] === null ? null : (int) $data['useful_life_months'];
+            $details['useful_life_months'] = $data['useful_life_months'] === null || $data['useful_life_months'] === '' ? null : (int) $data['useful_life_months'];
+        }
+        if (array_key_exists('related_cost', $data)) {
+            abort_unless(self::canSeeCost($actor), 403, 'Chỉ Chủ quán hoặc Kế toán được nhập chi phí liên quan.');
+            $details['related_cost'] = $data['related_cost'] === null || $data['related_cost'] === '' ? 0 : (int) $data['related_cost'];
+        }
+        if (array_key_exists('warranty_supplier_id', $data)) {
+            $supplierId = $data['warranty_supplier_id'] === null || $data['warranty_supplier_id'] === '' ? null : (int) $data['warranty_supplier_id'];
+            if ($supplierId !== null) {
+                abort_unless(DB::table('suppliers')->where('id', $supplierId)->exists(), 422, 'Nhà cung cấp bảo hành không tồn tại.');
+            }
+            $details['warranty_supplier_id'] = $supplierId;
+        }
+        if (array_key_exists('maintenance_interval_days', $data)) {
+            if ($data['maintenance_interval_days'] === null || $data['maintenance_interval_days'] === '') {
+                $details['maintenance_interval_days'] = null;
+            } else {
+                $days = (int) $data['maintenance_interval_days'];
+                abort_if($days < 1 || $days > 3650, 422, 'Chu kỳ bảo trì phải từ 1 đến 3.650 ngày.');
+                $details['maintenance_interval_days'] = $days;
+            }
+        }
+        if (array_key_exists('specs', $data)) {
+            $details['specs'] = self::normalizeSpecs($data['specs']);
         }
 
         return $details;
+    }
+
+    /**
+     * Chuẩn hóa thông số kỹ thuật / phụ kiện sang JSON hợp lệ (hỗ trợ cả JSON hoặc danh sách theo dòng).
+     */
+    private static function normalizeSpecs(mixed $raw): ?string
+    {
+        if ($raw === null) {
+            return null;
+        }
+        if (is_array($raw)) {
+            return $raw === [] ? null : json_encode($raw, JSON_UNESCAPED_UNICODE);
+        }
+        $text = trim((string) $raw);
+        if ($text === '') {
+            return null;
+        }
+        abort_if(mb_strlen($text) > 2000, 422, 'Thông số kỹ thuật tối đa 2.000 ký tự.');
+
+        $decoded = json_decode($text, true);
+        if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+            return $decoded === [] ? null : json_encode($decoded, JSON_UNESCAPED_UNICODE);
+        }
+
+        $lines = array_values(array_filter(
+            array_map('trim', preg_split('/\r\n|\r|\n/', $text) ?: []),
+            fn (string $line): bool => $line !== ''
+        ));
+
+        return $lines === [] ? null : json_encode($lines, JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @return array{value: array<mixed>|null, lines: list<string>, text: string}
+     */
+    private static function parseSpecs(mixed $raw): array
+    {
+        if ($raw === null || $raw === '') {
+            return ['value' => null, 'lines' => [], 'text' => ''];
+        }
+        $decoded = is_array($raw) ? $raw : json_decode((string) $raw, true);
+        if (! is_array($decoded)) {
+            $text = trim((string) $raw);
+
+            return ['value' => null, 'lines' => $text === '' ? [] : [$text], 'text' => $text];
+        }
+        $lines = [];
+        foreach ($decoded as $key => $value) {
+            $formatted = is_scalar($value) ? trim((string) $value) : json_encode($value, JSON_UNESCAPED_UNICODE);
+            if ($formatted === '' || $formatted === false) {
+                continue;
+            }
+            $lines[] = is_int($key) ? $formatted : $key.': '.$formatted;
+        }
+
+        return ['value' => $decoded, 'lines' => $lines, 'text' => implode("\n", $lines)];
     }
 
     /**
@@ -185,7 +272,7 @@ final class AssetService
             })
             ->when($q !== '', function ($query) use ($q): void {
                 $query->where(function ($inner) use ($q): void {
-                    foreach (['name', 'note', 'model', 'serial_number', 'device_code', 'location'] as $column) {
+                    foreach (['name', 'note', 'model', 'serial_number', 'device_code', 'pos_station', 'document_ref', 'location'] as $column) {
                         $inner->orWhere($column, 'like', '%'.$q.'%');
                     }
                     if (preg_match('/^(?:TS-)?0*(\d+)$/i', $q, $m)) {
@@ -197,20 +284,28 @@ final class AssetService
             ->orderBy('name')
             ->get();
 
-        $nextMaintenance = DB::table('asset_maintenances')
-            ->where('status', 'scheduled')
-            ->whereIn('business_asset_id', $rows->pluck('id')->all())
-            ->groupBy('business_asset_id')
-            ->selectRaw('business_asset_id, MIN(scheduled_on) as next_on, COUNT(*) as open_count')
-            ->get()
-            ->keyBy('business_asset_id');
+        $assetIds = $rows->pluck('id')->map(fn ($id): int => (int) $id)->values()->all();
+        $nextMaintenance = $assetIds === []
+            ? collect()
+            : DB::table('asset_maintenances')
+                ->where('status', 'scheduled')
+                ->whereIntegerInRaw('business_asset_id', $assetIds)
+                ->groupBy('business_asset_id')
+                ->selectRaw('business_asset_id, MIN(scheduled_on) as next_on, COUNT(*) as open_count')
+                ->get()
+                ->keyBy('business_asset_id');
 
-        return $rows->map(function (object $row) use ($withCost, $today, $nextMaintenance): object {
+        $supplierIds = $rows->pluck('warranty_supplier_id')->filter()->map(fn ($id): int => (int) $id)->unique()->values()->all();
+        $suppliersById = $supplierIds === []
+            ? collect()
+            : DB::table('suppliers')->whereIntegerInRaw('id', $supplierIds)->get(['id', 'code', 'name'])->keyBy('id');
+
+        return $rows->map(function (object $row) use ($withCost, $today, $nextMaintenance, $suppliersById): object {
             $open = $nextMaintenance->get($row->id);
             $row->next_maintenance_on = $open->next_on ?? null;
             $row->open_maintenance_count = (int) ($open->open_count ?? 0);
 
-            return $this->hydrate($row, $withCost, $today);
+            return $this->hydrate($row, $withCost, $today, $suppliersById);
         });
     }
 
@@ -219,7 +314,11 @@ final class AssetService
         $row = DB::table('business_assets')->where('id', $id)->first();
         abort_unless($row !== null, 404, 'Không tìm thấy tài sản.');
 
-        return $this->hydrate($row, $withCost, $today);
+        $suppliersById = $row->warranty_supplier_id !== null
+            ? DB::table('suppliers')->where('id', (int) $row->warranty_supplier_id)->get(['id', 'code', 'name'])->keyBy('id')
+            : collect();
+
+        return $this->hydrate($row, $withCost, $today, $suppliersById);
     }
 
     /**
@@ -267,6 +366,7 @@ final class AssetService
         $status = (string) ($data['status'] ?? 'in_use');
 
         abort_if(! $withCost && ($cost > 0 || $residual > 0 || $payment !== 'none'), 403, 'Chỉ Chủ quán hoặc Kế toán được nhập nguyên giá và ghi chi mua tài sản.');
+        abort_if(! $withCost && array_key_exists('related_cost', $data) && $data['related_cost'] !== null && $data['related_cost'] !== '', 403, 'Chỉ Chủ quán hoặc Kế toán được nhập chi phí liên quan.');
         abort_unless(array_key_exists((string) $data['category'], self::CATEGORIES), 422, 'Danh mục tài sản không hợp lệ.');
         abort_unless(in_array($status, self::MANUAL_STATUSES, true), 422, 'Trạng thái ban đầu không hợp lệ.');
         abort_unless(array_key_exists($payment, self::PAYMENT_OPTIONS), 422, 'Cách ghi nhận thanh toán không hợp lệ.');
@@ -295,6 +395,7 @@ final class AssetService
                 'quantity' => $payload['quantity'],
                 'cost' => $payload['cost'],
                 'residual_value' => $payload['residual_value'],
+                'related_cost' => 0,
                 'status' => $payload['status'],
                 'note' => $payload['note'] !== '' ? mb_substr($payload['note'], 0, 255) : null,
                 'branch_id' => RbacService::defaultBranchId(),
@@ -313,7 +414,12 @@ final class AssetService
                 subjectType: 'business_asset',
                 subjectId: $id,
                 details: ['code' => self::displayCode($id), 'name' => $payload['name'], 'category' => $payload['category'], 'quantity' => $payload['quantity'], 'cost' => $payload['cost'], 'finance_voucher_id' => $voucherId],
-                after: ['status' => $payload['status'], 'cost' => $payload['cost'], 'residual_value' => $payload['residual_value']],
+                after: [
+                    'status' => $payload['status'],
+                    'cost' => $payload['cost'],
+                    'residual_value' => $payload['residual_value'],
+                    'related_cost' => (int) ($payload['details']['related_cost'] ?? 0),
+                ],
                 branchId: RbacService::defaultBranchId(),
                 actorId: (int) $actor->id,
             );
@@ -568,11 +674,19 @@ final class AssetService
      */
     public function vouchers(int $id): Collection
     {
-        $maintenanceKeys = DB::table('asset_maintenances')->where('business_asset_id', $id)->pluck('id')
-            ->map(fn ($mid): string => MaintenanceService::costSourceKey((int) $mid))->all();
+        $maintenances = DB::table('asset_maintenances')->where('business_asset_id', $id)->get(['id', 'finance_voucher_id']);
+        $maintenanceKeys = $maintenances->map(fn (object $m): string => MaintenanceService::costSourceKey((int) $m->id))->all();
+        $linkedIds = $maintenances->pluck('finance_voucher_id')->filter()->map(fn ($vid): int => (int) $vid)->unique()->values()->all();
         $keys = array_merge([self::purchaseSourceKey($id), DisposalService::sourceKey($id)], $maintenanceKeys);
 
-        return DB::table('finance_vouchers')->whereIn('source_key', $keys)->orderBy('id')
+        return DB::table('finance_vouchers')
+            ->where(function ($query) use ($keys, $linkedIds): void {
+                $query->whereIn('source_key', $keys);
+                if ($linkedIds !== []) {
+                    $query->orWhereIntegerInRaw('id', $linkedIds);
+                }
+            })
+            ->orderBy('id')
             ->get(['id', 'voucher_code', 'direction', 'category_code', 'amount', 'fund', 'description', 'source_key', 'status', 'created_at']);
     }
 
@@ -660,7 +774,7 @@ final class AssetService
         ]);
     }
 
-    private function hydrate(object $row, bool $withCost, ?string $today = null): object
+    private function hydrate(object $row, bool $withCost, ?string $today = null, ?Collection $suppliersById = null): object
     {
         $row->id = (int) $row->id;
         $row->quantity = (int) $row->quantity;
@@ -675,10 +789,21 @@ final class AssetService
         }
         $row->warranty_days_left = $row->warranty_until === null ? null
             : (int) CarbonImmutable::parse($today ?? CarbonImmutable::now()->toDateString())->diffInDays(CarbonImmutable::parse($row->warranty_until), false);
+        $row->warranty_supplier_id = $row->warranty_supplier_id !== null ? (int) $row->warranty_supplier_id : null;
+        $supplier = $row->warranty_supplier_id !== null && $suppliersById !== null
+            ? $suppliersById->get($row->warranty_supplier_id)
+            : null;
+        $row->warranty_supplier_name = $supplier ? ($supplier->code.' · '.$supplier->name) : null;
+        $row->maintenance_interval_days = $row->maintenance_interval_days !== null ? (int) $row->maintenance_interval_days : null;
+        $parsedSpecs = self::parseSpecs($row->specs ?? null);
+        $row->specs = $parsedSpecs['value'];
+        $row->specs_lines = $parsedSpecs['lines'];
+        $row->specs_text = $parsedSpecs['text'];
 
         if ($withCost) {
             $row->cost = (int) $row->cost;
             $row->residual_value = (int) $row->residual_value;
+            $row->related_cost = (int) ($row->related_cost ?? 0);
             $row->depreciation = $this->depreciation->summary($row, $today);
             $row->purchase_voucher_id = DB::table('finance_vouchers')->where('source_key', self::purchaseSourceKey($row->id))->value('id');
         } else {

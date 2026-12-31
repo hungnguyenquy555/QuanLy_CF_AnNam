@@ -340,6 +340,17 @@ class D04_ComboController extends DomainController
         if ($request->boolean('channels_present') && ! $request->has('channels')) {
             $input['channels'] = [];
         }
+        if ($request->boolean('form_submitted') && isset($input['items']) && is_array($input['items'])) {
+            $nonEmptyItems = array_values(array_filter(
+                $input['items'],
+                fn (mixed $row): bool => is_array($row) && ! empty($row['product_id'])
+            ));
+            if ($nonEmptyItems === []) {
+                unset($input['items']);
+            } else {
+                $input['items'] = $nonEmptyItems;
+            }
+        }
 
         $integerVndRule = function (string $attribute, mixed $value, \Closure $fail): void {
             if ($value === null || $value === '') {
@@ -396,6 +407,12 @@ class D04_ComboController extends DomainController
             'price.min' => 'Giá combo không được âm.',
             'ends_at.after_or_equal' => 'Thời gian kết thúc phải sau hoặc bằng thời gian bắt đầu.',
             'channels.*.in' => 'Kênh bán hàng không hợp lệ.',
+            'choice_groups.*.name.required_with' => 'Vui lòng nhập tên nhóm lựa chọn.',
+            'choice_groups.*.options.required_with' => 'Mỗi nhóm lựa chọn phải có ít nhất 1 món.',
+            'choice_groups.*.options.min' => 'Mỗi nhóm lựa chọn phải có ít nhất 1 món.',
+            'choice_groups.*.options.*.product_id.required' => 'Vui lòng chọn sản phẩm cho từng dòng trong nhóm.',
+            'choice_groups.*.options.*.extra_price.integer' => 'Phụ thu món tự chọn phải là số nguyên VND.',
+            'choice_groups.*.options.*.extra_price.min' => 'Phụ thu món tự chọn không được âm.',
         ];
 
         $validated = Validator::make($input, $rules, $messages)->validate();

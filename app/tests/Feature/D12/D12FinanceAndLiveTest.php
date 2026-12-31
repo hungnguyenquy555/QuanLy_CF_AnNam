@@ -307,4 +307,96 @@ class D12FinanceAndLiveTest extends TestCase
         $this->assertNotContains('cancellations', $past);
         $this->assertNotContains('refunds', $past);
     }
+
+    public function test_d12_debts_query_count_is_constant_regardless_of_supplier_count(): void
+    {
+        $this->freeze();
+        $owner = $this->staff('owner');
+        $warehouse = (int) DB::table('warehouses')->value('id');
+        $ingredient = $this->ingredient('Cà phê hạt');
+        $supplierService = app(\App\Domains\Operations\Services\C05_Supplier\SupplierDebtService::class);
+        $financeService = app(DashboardFinanceService::class);
+
+        $seedSupplier = function (int $index) use ($owner, $warehouse, $ingredient): int {
+            $sid = (int) DB::table('suppliers')->insertGetId([
+                'code' => sprintf('NCC-Q%02d', $index),
+                'name' => 'Nhà cung cấp '.$index,
+                'active' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            $docId = (int) DB::table('stock_documents')->insertGetId([
+                'warehouse_id' => $warehouse,
+                'supplier_id' => $sid,
+                'user_id' => $owner->id,
+                'kind' => 'receipt',
+                'status' => 'posted',
+                'reason' => 'Nhập thử '.$index,
+                'request_key' => (string) Str::uuid(),
+                'posted_at' => now()->subDays(10)->toDateTimeString(),
+                'created_at' => now()->subDays(10)->toDateTimeString(),
+                'updated_at' => now()->subDays(10)->toDateTimeString(),
+            ]);
+            DB::table('stock_document_lines')->insert([
+                'stock_document_id' => $docId,
+                'ingredient_id' => $ingredient,
+                'quantity_milli' => 1000,
+                'total_cost' => 100000 + $index * 1000,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            DB::table('supplier_payments')->insert([
+                'supplier_id' => $sid,
+                'amount' => 20000,
+                'method' => 'transfer',
+                'direction' => 'out',
+                'reference' => 'UNC-'.$index,
+                'request_key' => (string) Str::uuid(),
+                'user_id' => $owner->id,
+                'created_at' => now()->subDays(5)->toDateTimeString(),
+                'updated_at' => now()->subDays(5)->toDateTimeString(),
+            ]);
+
+            return $sid;
+        };
+
+        $measureQueries = function (callable $fn): array {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $result = $fn();
+            $count = count(DB::getQueryLog());
+            DB::disableQueryLog();
+
+            return [$count, $result];
+        };
+
+        $ids = [$seedSupplier(1)];
+        // Warm up static settings cache so both measurements compare steady-state queries.
+        $financeService->debts();
+        [$dueCountOne, $dueOne] = $measureQueries(fn () => $supplierService->dueSchedule());
+        [$debtCountOne, $debtOne] = $measureQueries(fn () => $financeService->debts());
+
+        for ($i = 2; $i <= 12; $i++) {
+            $ids[] = $seedSupplier($i);
+        }
+
+        [$dueCountMany, $dueMany] = $measureQueries(fn () => $supplierService->dueSchedule());
+        [$debtCountMany, $debtMany] = $measureQueries(fn () => $financeService->debts());
+
+        $this->assertSame($dueCountOne, $dueCountMany);
+        $this->assertLessThanOrEqual(5, $dueCountMany);
+        $this->assertSame($debtCountOne, $debtCountMany);
+        $this->assertLessThanOrEqual(7, $debtCountMany);
+
+        // Totals must match the sum of individual balance($sid) calls exactly.
+        $expectedPayable = 0;
+        foreach ($ids as $sid) {
+            $expectedPayable += $supplierService->balance($sid)['balance'];
+        }
+        $this->assertSame(81000, $dueOne['total_payable']);
+        $this->assertSame(81000, $debtOne['payable_total']);
+        $this->assertSame($expectedPayable, $dueMany['total_payable']);
+        $this->assertSame($expectedPayable, $debtMany['payable_total']);
+        $this->assertSame(12, $debtMany['overdue_count']);
+    }
 }

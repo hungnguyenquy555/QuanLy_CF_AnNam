@@ -53,6 +53,8 @@ class AuditLogController extends Controller
         'product_size.updated' => 'Sửa size',
         'product_topping.updated' => 'Sửa topping',
         'settings.updated' => 'Sửa cấu hình quán',
+        'settings.brand_updated' => 'Đổi logo, màu của quán',
+        'system.installed' => 'Cài phần mềm cho quán',
         'stock.purchased' => 'Nhập hàng',
         'stock.waste' => 'Ghi hao hụt',
         'stock.stocktake' => 'Kiểm kê',

@@ -21,11 +21,11 @@ use Illuminate\Support\Str;
 require __DIR__.'/chung.php';
 const NGAY_DAU = '2026-12-05';
 const NHAN_VIEN_MAU = [
-    'demo.thungan@annam.test' => ['Lan (thu ngân)', 'cashier', 'Thu ngân', 'SANG', 27000],
-    'demo.phache@annam.test' => ['Minh (pha chế)', 'barista', 'Pha chế', 'SANG', 26000],
-    'mau.quanly@annam.test' => ['Hương (quản lý)', 'manager', 'Quản lý', 'CHIEU', 35000],
-    'mau.thukho@annam.test' => ['Dũng (thủ kho)', 'warehouse', 'Thủ kho', 'SANG', 26000],
-    'mau.phucvu@annam.test' => ['Mai (phục vụ)', 'waiter', 'Phục vụ', 'TOI', 24000],
+    'thungan@quanmau.test' => ['Lan (thu ngân)', 'cashier', 'Thu ngân', 'SANG', 27000],
+    'phache@quanmau.test' => ['Minh (pha chế)', 'barista', 'Pha chế', 'SANG', 26000],
+    'quanly@quanmau.test' => ['Hương (quản lý)', 'manager', 'Quản lý', 'CHIEU', 35000],
+    'thukho@quanmau.test' => ['Dũng (thủ kho)', 'warehouse', 'Thủ kho', 'SANG', 26000],
+    'phucvu@quanmau.test' => ['Mai (phục vụ)', 'waiter', 'Phục vụ', 'TOI', 24000],
 ];
 const BAN_CHAY = ['Cà phê nâu/đen xay', 'Cà phê nâu/đen xay', 'Cà phê phin nóng/đá', 'Cà phê bạc xỉu', 'Cà phê bạc xỉu', 'Cà phê kem muối', 'Cà phê kem muối',
     'Trà đào cam sả/cam quế', 'Trà đào cam sả/cam quế', 'Trà chanh', 'Matcha latte Machiato', 'Capuchino/latte'];
@@ -104,9 +104,9 @@ foreach (NHAN_VIEN_MAU as $email => [$ten, $vai, $viTri, , $luong]) {
 }
 $nguoi = fn (string $email): User => User::where('email', $email)->firstOrFail();
 $chu = User::findOrFail(1);
-$lan = $nguoi('demo.thungan@annam.test');
-$minh = $nguoi('demo.phache@annam.test');
-$mai = $nguoi('mau.phucvu@annam.test');
+$lan = $nguoi('thungan@quanmau.test');
+$minh = $nguoi('phache@quanmau.test');
+$mai = $nguoi('phucvu@quanmau.test');
 
 /* ---------- Món, bàn, ca, kho ---------- */
 $mon = DB::table('products')->where('available', true)->whereNull('discontinued_at')->orderBy('id')->get()->values();

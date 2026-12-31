@@ -277,4 +277,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 </script>
 @endpush
+{{-- The software itself and who to call about it (config/product.php), not the shop. --}}
+<p class="small text-muted mt-4 mb-0" id="phien-ban">{{ config('product.name') ?: 'Phần mềm quản lý quán' }} · bản {{ config('product.version') }}@if(config('product.support_phone')) · Hỗ trợ: {{ config('product.support_phone') }}@endif @if(config('product.support_url')) · <a href="{{ config('product.support_url') }}" target="_blank" rel="noopener">Trang hỗ trợ</a>@endif</p>
+
 @endsection

@@ -47,6 +47,11 @@ $env:PHP_INI_SCAN_DIR = $iniDir
 if ($need.Count -gt 0) { Write-Host ('Bat them extension: ' + ($need -join ', ')) }
 
 Set-Location -LiteralPath $app
+# Lan dau tren may cua quan moi: hoi thong tin quan, tao khoa va du lieu trong. Quan da cai roi thi bo qua.
+if (-not (Test-Path -LiteralPath (Join-Path $app '.env'))) {
+    & $php artisan cafe:install "--port=$Port"
+    if ($LASTEXITCODE -ne 0) { Write-Host 'Chua cai xong. Chay lai chay-web.bat de lam tiep.'; exit 1 }
+}
 & $php artisan optimize:clear | Out-Null
 # Dung san danh sach goi: neu web va bo hen gio cung tu tao luc mo thi Windows chan mot ben va bo hen gio tat ngay.
 & $php artisan package:discover | Out-Null

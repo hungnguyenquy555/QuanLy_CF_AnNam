@@ -119,6 +119,14 @@ class BrandSettingsTest extends TestCase
         $this->assertSame([], Storage::disk('public')->allFiles());
     }
 
+    public function test_the_settings_page_says_which_version_runs_and_who_helps_with_it(): void
+    {
+        $this->actingAs($this->owner)->get(route('admin.settings'))->assertOk()->assertSeeText('Phần mềm quản lý quán · bản '.config('product.version'))->assertDontSeeText('Hỗ trợ:');
+
+        config(['product.name' => 'Phần Mềm Thử', 'product.support_phone' => '0900 000 999']);
+        $this->get(route('admin.settings'))->assertOk()->assertSeeText('Phần Mềm Thử · bản '.config('product.version').' · Hỗ trợ: 0900 000 999');
+    }
+
     public function test_a_broken_stored_colour_never_reaches_the_page(): void
     {
         ShopSettings::save(['brand_color' => 'red;}</style><script>', 'brand_accent' => '#12345']);

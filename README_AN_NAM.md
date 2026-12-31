@@ -29,7 +29,7 @@ Chạy kiểm thử bằng php artisan test trong thư mục app sau khi PHP có
 
 ## Sao lưu và khôi phục
 
-Khi web đang chạy, hệ thống tự sao lưu lúc 02:30 mỗi ngày; máy tắt lúc đó thì sao lưu bù sau khi mở lại. Mỗi bản là một tệp `an-nam-<ngày>-<giờ>-….zip` trong `app/storage/app/private/backups`, gồm toàn bộ dữ liệu, ảnh món và giấy tờ đã tải lên. Máy giữ 30 bản gần nhất. Xem tình trạng và bấm **Sao lưu ngay** ở **Quản trị → Hệ thống → Sao lưu**.
+Khi web đang chạy, hệ thống tự sao lưu lúc 02:30 mỗi ngày; máy tắt lúc đó thì sao lưu bù sau khi mở lại. Mỗi bản là một tệp `sao-luu-<ngày>-<giờ>-….zip` trong `app/storage/app/private/backups`, gồm toàn bộ dữ liệu, ảnh món và giấy tờ đã tải lên. Máy giữ 30 bản gần nhất. Xem tình trạng và bấm **Sao lưu ngay** ở **Quản trị → Hệ thống → Sao lưu**.
 
 ### Cất bản sao ngoài máy (bắt buộc trước khi vận hành)
 

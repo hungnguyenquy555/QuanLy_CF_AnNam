@@ -23,3 +23,7 @@ Thumbs.db
 /*.mp4
 /*.mov
 /*.pdf
+
+# Du lieu khach hang cua dich vu so hoa so tay va cai dat plugin rieng cua may
+/SoHoaSoTay/khach/
+/.claude/settings.local.json

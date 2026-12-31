@@ -11,7 +11,7 @@
     const list = bell.querySelector('[data-notify-list]');
     const readAll = bell.querySelector('[data-notify-read-all]');
     const csrf = document.querySelector('meta[name="csrf-token"]').content;
-    const lastShownKey = 'an-nam-notify-' + bell.dataset.notify;
+    const lastShownKey = 'cafe-notify-' + bell.dataset.notify;
     let timer = null;
     let lastPoll = 0;
 

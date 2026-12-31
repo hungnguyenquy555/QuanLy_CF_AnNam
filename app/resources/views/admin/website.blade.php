@@ -136,7 +136,7 @@
                 </div>
                 <div>
                     <label class="form-label" for="seo_og_image">Ảnh chia sẻ mặc định</label>
-                    <input class="form-control" id="seo_og_image" name="seo_og_image" type="url" maxlength="300" value="{{ $value('seo_og_image') }}" placeholder="https://tenmien.com/an-nam.jpg">
+                    <input class="form-control" id="seo_og_image" name="seo_og_image" type="url" maxlength="300" value="{{ $value('seo_og_image') }}" placeholder="https://tenmien.com/anh-quan.jpg">
                 </div>
             </div>
         </div>
@@ -550,7 +550,7 @@
 <script>
 (() => {
     // Keep the owner on the tab they were using: the tab of the last action wins, then the link's #hash, then the last tab opened.
-    const key = 'an-nam-website-tab';
+    const key = 'cafe-website-tab';
     const forced = '{{ $forcedTab ? $activeTab : '' }}';
     const show = (id) => {
         const button = id ? document.querySelector('#website-tabs [data-bs-target="#' + CSS.escape(id) + '"]') : null;

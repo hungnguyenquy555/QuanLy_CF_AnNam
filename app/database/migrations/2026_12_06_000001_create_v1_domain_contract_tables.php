@@ -84,7 +84,7 @@ return new class extends Migration
 
         if (! DB::table('branches')->exists()) {
             DB::table('branches')->insert([
-                'name' => 'An Nam Cafe - Cơ sở chính',
+                'name' => 'Cơ sở chính',
                 'code' => 'MAIN',
                 'timezone' => 'Asia/Ho_Chi_Minh',
                 'active' => true,

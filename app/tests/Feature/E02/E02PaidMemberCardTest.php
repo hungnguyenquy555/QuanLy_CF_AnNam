@@ -4,6 +4,7 @@ namespace Tests\Feature\E02;
 
 use App\Models\User;
 use App\Support\OrderLedger;
+use App\Support\ShopSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -133,6 +134,7 @@ class E02PaidMemberCardTest extends TestCase
 
     public function test_paid_card_page_lists_sold_cards(): void
     {
+        ShopSettings::save(['shop_name' => 'An Nam Café']);
         $cashier = $this->makeStaff('cashier');
         $this->sellCard($cashier, '0912345678', 'transfer')->assertRedirect();
 

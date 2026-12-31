@@ -1,7 +1,7 @@
 /* Website cart kept in this browser (SRS A04.12): lines with the guest's choices, cleared after a day.
    Prices here are only an estimate; the server prices every line again before ordering. */
 window.SiteCart = (function () {
-    var KEY = 'an-nam-site-cart';
+    var KEY = 'cafe-site-cart';
     var MAX_AGE_MS = 24 * 60 * 60 * 1000;
     var MAX_QTY = 20;
 

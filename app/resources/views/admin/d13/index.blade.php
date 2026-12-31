@@ -1,5 +1,5 @@
 @extends('layouts.metis')
-@section('title', ($report['section_title'] ?? 'Báo cáo và thống kê').' · '.($shop['shop_name'] ?? 'An Nam Cafe'))
+@section('title', ($report['section_title'] ?? 'Báo cáo và thống kê').' · '.$shop['shop_name'])
 @section('topbar', 'Báo cáo & Thống kê')
 
 @use('App\Domains\Management\Services\D13_Report\ReportScope')

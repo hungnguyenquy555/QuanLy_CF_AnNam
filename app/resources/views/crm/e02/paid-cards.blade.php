@@ -5,7 +5,7 @@
 @section('content')
 @php($money = fn ($v) => number_format((int) $v, 0, ',', '.').' ₫')
 <x-page-header
-    title="Thẻ thành viên An Nam"
+    :title="'Thẻ thành viên '.$shop['shop_name']"
     subtitle="Thẻ {{ $money($terms['price']) }} · hiệu lực {{ $terms['days'] }} ngày · mỗi ngày giảm {{ $money($terms['daily_discount']) }} cho một hóa đơn."
 />
 @include('crm.e02._nav')

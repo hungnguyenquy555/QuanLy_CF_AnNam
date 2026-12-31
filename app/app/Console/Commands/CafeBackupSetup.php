@@ -27,12 +27,12 @@ class CafeBackupSetup extends Command
 
             return self::FAILURE;
         }
-        if (@file_put_contents($folder.'/.an-nam-ghi-thu', 'ok') === false) {
+        if (@file_put_contents($folder.'/.ghi-thu', 'ok') === false) {
             $this->error('Không ghi được vào '.$folder.'.');
 
             return self::FAILURE;
         }
-        unlink($folder.'/.an-nam-ghi-thu');
+        unlink($folder.'/.ghi-thu');
 
         $values = ['CAFE_BACKUP_DISK' => 'offsite', 'CAFE_BACKUP_OFFSITE_PATH' => $folder];
         $isNewKey = BackupVault::key() === null;

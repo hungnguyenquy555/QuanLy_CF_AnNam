@@ -8,7 +8,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ $report['section_title'] ?? 'Báo cáo D13' }} · {{ $shop['shop_name'] ?? 'An Nam Cafe' }}</title>
+    <title>{{ $report['section_title'] ?? 'Báo cáo D13' }} · {{ $shop['shop_name'] }}</title>
     <style>
         body { font-family: Arial, Helvetica, sans-serif; color: #1f2937; margin: 24px; font-size: 13px; }
         .print-header { border-bottom: 2px solid #111827; padding-bottom: 12px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
@@ -37,7 +37,7 @@
 
     <div class="print-header">
         <div>
-            <div style="font-weight:700;text-transform:uppercase;font-size:12px;color:#6b7280">{{ $shop['shop_name'] ?? 'An Nam Cafe' }}</div>
+            <div style="font-weight:700;text-transform:uppercase;font-size:12px;color:#6b7280">{{ $shop['shop_name'] }}</div>
             <h1 class="print-title">{{ $report['section_title'] ?? 'Báo cáo' }}</h1>
             <div class="print-meta">
                 <div>Kỳ báo cáo: <strong>{{ \App\Support\VnDate::show($meta['from']) }}</strong> đến <strong>{{ \App\Support\VnDate::show($meta['to']) }}</strong> (Múi giờ: {{ $meta['timezone'] }})</div>

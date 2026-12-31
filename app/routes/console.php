@@ -30,10 +30,10 @@ Artisan::command('cafe:create-owner', function () {
 
         return 1;
     }
-    $email = env('AN_NAM_OWNER_EMAIL');
-    $password = env('AN_NAM_OWNER_PASSWORD');
+    $email = env('CAFE_OWNER_EMAIL');
+    $password = env('CAFE_OWNER_PASSWORD');
     if (! $email || ! $password || strlen($password) < 12) {
-        $this->error('Set AN_NAM_OWNER_EMAIL and AN_NAM_OWNER_PASSWORD (12+ characters) in process environment.');
+        $this->error('Set CAFE_OWNER_EMAIL and CAFE_OWNER_PASSWORD (12+ characters) in process environment.');
 
         return 1;
     }
@@ -69,7 +69,14 @@ Artisan::command('cafe:retire-demo-owner', function () {
     return 0;
 })->purpose('Remove the old one-click test owner account once the real owner account is used for quick sign-in');
 
-Artisan::command('cafe:reset-owner-2fa {email=admin@annam.local}', function (string $email) {
+Artisan::command('cafe:reset-owner-2fa {email? : needed only when there is more than one owner account}', function (?string $email = null) {
+    $owners = User::where('role', 'owner')->whereNull('deleted_at')->orderBy('id')->pluck('email');
+    if ($email === null && $owners->count() > 1) {
+        $this->error('Có nhiều tài khoản chủ quán. Ghi rõ email cần mở lại: '.$owners->implode(', '));
+
+        return 1;
+    }
+    $email ??= (string) $owners->first();
     $user = User::where('email', $email)->where('role', 'owner')->first();
     if (! $user) {
         $this->error('Không tìm thấy tài khoản chủ quán '.$email.'.');
@@ -121,7 +128,7 @@ Artisan::command('cafe:otp-setup', function () {
         return 1;
     }
     $this->info('Cấu hình Gmail để gửi mã xác thực (miễn phí). Mật khẩu không hiện trên màn hình.');
-    $gmail = trim((string) $this->ask('Địa chỉ Gmail dùng để gửi mã (ví dụ annamcafe@gmail.com)'));
+    $gmail = trim((string) $this->ask('Địa chỉ Gmail dùng để gửi mã (ví dụ tenquan@gmail.com)'));
     $appPassword = str_replace(' ', '', (string) $this->secret('Mật khẩu ứng dụng 16 ký tự của Gmail (không phải mật khẩu Gmail)'));
     if (! filter_var($gmail, FILTER_VALIDATE_EMAIL) || $appPassword === '') {
         $this->warn('Chưa đủ thông tin, không thay đổi gì.');
@@ -131,7 +138,7 @@ Artisan::command('cafe:otp-setup', function () {
     $values = [
         'MAIL_MAILER' => 'smtp', 'MAIL_SCHEME' => 'smtp', 'MAIL_HOST' => 'smtp.gmail.com', 'MAIL_PORT' => '587',
         'MAIL_USERNAME' => $gmail, 'MAIL_PASSWORD' => $appPassword, 'MAIL_FROM_ADDRESS' => $gmail,
-        'MAIL_FROM_NAME' => ShopSettings::get('shop_name') ?: 'An Nam Cafe',
+        'MAIL_FROM_NAME' => ShopSettings::get('shop_name'),
     ];
     $env = (string) file_get_contents($path);
     foreach ($values as $key => $value) {

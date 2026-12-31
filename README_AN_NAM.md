@@ -25,7 +25,7 @@ Muốn chạy bằng MySQL cục bộ (127.0.0.1:3307), dùng scripts/start-loca
 - app/resources/views: giao diện khách, quầy, bàn, quản trị.
 - app/tests/Feature/CafeFlowTest.php: kiểm thử luồng đặt món, phân quyền, giá và thanh toán.
 
-Chạy kiểm thử bằng php artisan test trong thư mục app sau khi PHP có extension pdo_sqlite. Nếu chuyển sang máy khác, cài PHP/Composer/MySQL, chạy composer install, tạo app/.env từ app/.env.example, điền MySQL, chạy php artisan key:generate và php artisan migrate. Tạo tài khoản chủ đầu tiên bằng lệnh php artisan cafe:create-owner sau khi đặt hai biến môi trường tiến trình AN_NAM_OWNER_EMAIL và AN_NAM_OWNER_PASSWORD (mật khẩu từ 12 ký tự).
+Chạy kiểm thử bằng php artisan test trong thư mục app sau khi PHP có extension pdo_sqlite. Nếu chuyển sang máy khác, cài PHP/Composer/MySQL, chạy composer install, tạo app/.env từ app/.env.example, điền MySQL, chạy php artisan key:generate và php artisan migrate. Tạo tài khoản chủ đầu tiên bằng lệnh php artisan cafe:create-owner sau khi đặt hai biến môi trường tiến trình CAFE_OWNER_EMAIL và CAFE_OWNER_PASSWORD (mật khẩu từ 12 ký tự).
 
 ## Sao lưu và khôi phục
 

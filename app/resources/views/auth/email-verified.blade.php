@@ -5,16 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
     <title>Xác thực email · {{ $shop['shop_name'] }}</title>
-    <link rel="icon" type="image/svg+xml" href="{{ asset('an-nam-logo.svg') }}">
     <link rel="stylesheet" href="{{ asset('vendor/metis/metis-cafe.css') }}">
     <link rel="stylesheet" href="{{ asset('cafe-metis.css') }}">
+@include('partials.brand-head')
 </head>
 <body>
 <div class="auth-layout">
     <main class="auth-main">
         <div class="auth-topbar">
             <a class="auth-brand" href="{{ url('/') }}">
-                <img src="{{ asset('an-nam-logo.svg') }}" alt="">
+                <img src="{{ \App\Support\Brand::logoUrl() }}" alt="">
                 <span>{{ $shop['shop_name'] }}</span>
             </a>
         </div>

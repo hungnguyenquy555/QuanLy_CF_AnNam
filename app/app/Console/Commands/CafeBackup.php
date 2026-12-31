@@ -44,7 +44,7 @@ class CafeBackup extends Command
         }
         $this->warn($result['offsite_error'] !== null
             ? 'Chưa gửi được bản sao ra ngoài máy: '.$result['offsite_error']
-            : 'Bản sao lưu mới chỉ nằm trên máy này. Chọn nơi cất ngoài máy bằng lệnh: php artisan cafe:backup-setup "E:\SaoLuuAnNam"');
+            : 'Bản sao lưu mới chỉ nằm trên máy này. Chọn nơi cất ngoài máy bằng lệnh: php artisan cafe:backup-setup "E:\SaoLuuQuan"');
 
         return self::FAILURE;
     }

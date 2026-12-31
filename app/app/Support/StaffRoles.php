@@ -46,15 +46,15 @@ class StaffRoles
      * @var array<string, array{email: string, name: string, icon: string, summary: string, existing?: bool}>
      */
     public const DEMO_ACCOUNTS = [
-        'owner' => ['email' => 'admin@annam.local', 'name' => 'Chủ quán', 'icon' => 'bi-shield-check', 'summary' => 'Tài khoản admin@annam.local · toàn quyền: báo cáo, thực đơn, kho, bàn & QR, nhân viên, cấu hình.', 'existing' => true],
-        'cashier' => ['email' => 'demo.thungan@annam.test', 'name' => 'Thử · Thu ngân', 'icon' => 'bi-cash-coin', 'summary' => 'Vận hành, sơ đồ bàn, gọi món tại quầy, xem màn pha chế, thu tiền, ca & két.'],
-        'barista' => ['email' => 'demo.phache@annam.test', 'name' => 'Thử · Pha chế', 'icon' => 'bi-cup-hot', 'summary' => 'Chỉ màn pha chế: nhận phiếu, bắt đầu pha, báo xong.'],
+        'owner' => ['email' => 'chuquan@quanmau.test', 'name' => 'Chủ quán', 'icon' => 'bi-shield-check', 'summary' => 'Toàn quyền: báo cáo, thực đơn, kho, bàn & QR, nhân viên, cấu hình.', 'existing' => true],
+        'cashier' => ['email' => 'thungan@quanmau.test', 'name' => 'Thử · Thu ngân', 'icon' => 'bi-cash-coin', 'summary' => 'Vận hành, sơ đồ bàn, gọi món tại quầy, xem màn pha chế, thu tiền, ca & két.'],
+        'barista' => ['email' => 'phache@quanmau.test', 'name' => 'Thử · Pha chế', 'icon' => 'bi-cup-hot', 'summary' => 'Chỉ màn pha chế: nhận phiếu, bắt đầu pha, báo xong.'],
     ];
 
     /**
      * The old automatically created test owner, replaced by the shop's real owner account for quick sign-in.
      */
-    public const RETIRED_DEMO_OWNER = 'demo.chuquan@annam.test';
+    public const RETIRED_DEMO_OWNER = 'demo.chuquan@quanmau.test';
 
     /**
      * Quick sign-in buttons available only in the explicitly enabled, non-production demo mode.

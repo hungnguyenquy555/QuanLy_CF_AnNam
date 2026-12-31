@@ -59,7 +59,8 @@ class ProductImage
         }
         $thumb = 'menu-images/thumbs/'.pathinfo($photo['file'], PATHINFO_FILENAME).'.jpg';
 
-        return file_exists(public_path($thumb)) ? $thumb : $photo['file'];
+        // Copies of this software handed to other shops leave out the photos that belong to one shop.
+        return collect([$thumb, $photo['file']])->first(fn (string $path): bool => is_file(public_path($path)));
     }
 
     /**

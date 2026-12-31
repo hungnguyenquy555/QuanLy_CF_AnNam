@@ -174,8 +174,35 @@ class BackupRestoreTest extends TestCase
 
         $this->travelTo('2026-12-24 09:10:00');
         $this->artisan('cafe:backup', ['--if-missing' => true, '--keep' => 1])->assertSuccessful();
-        $this->assertStringContainsString('an-nam-20261224-', (string) BackupVault::localFiles()->sole());
+        $this->assertStringContainsString('sao-luu-20261224-', (string) BackupVault::localFiles()->sole());
         $this->assertCount(1, Storage::disk('offsite')->files());
+    }
+
+    public function test_backups_with_the_old_file_name_are_still_listed_restored_and_cleaned_up_by_age(): void
+    {
+        $this->useEncryptedOffsiteCopies();
+        $this->travelTo('2026-12-23 09:10:00');
+        User::factory()->create(['email' => 'cu@quan.test']);
+        $this->artisan('cafe:backup')->assertSuccessful();
+        $new = (string) BackupVault::latestLocal();
+        $old = dirname($new).DIRECTORY_SEPARATOR.str_replace('sao-luu-', 'an-nam-', basename($new));
+        rename($new, $old);
+        Storage::disk('offsite')->move(basename($new), basename($old));
+        $this->assertTrue(BackupVault::hasBackupFromToday());
+
+        // "an-nam-" sorts before "sao-luu-" as text, so an older backup with the new name must still count as older.
+        $older = dirname($old).DIRECTORY_SEPARATOR.'sao-luu-20261201-090000-aaaaaa.zip.enc';
+        copy($old, $older);
+        Storage::disk('offsite')->put(basename($older), 'cũ hơn');
+        $this->assertSame([basename($older), basename($old)], BackupVault::localFiles()->map(fn (string $path): string => basename($path))->all());
+        $this->assertSame(1, BackupVault::pruneRemote(1));
+        $this->assertSame(1, BackupVault::pruneLocal(1));
+        $this->assertSame([basename($old)], Storage::disk('offsite')->files());
+        $this->assertSame($old, BackupVault::latestLocal());
+
+        DB::table('users')->where('email', 'cu@quan.test')->delete();
+        $this->artisan('cafe:restore', ['file' => $old, '--force' => true])->assertSuccessful();
+        $this->assertSame(1, DB::table('users')->where('email', 'cu@quan.test')->count());
     }
 
     public function test_owners_are_told_once_when_the_offsite_place_is_unreachable(): void
@@ -221,7 +248,7 @@ class BackupRestoreTest extends TestCase
             $exitCode = Artisan::call('cafe:backup-setup', ['folder' => $usb]);
             $output = Artisan::output();
             $env = File::get($this->folder.'/.env');
-            $copies = File::glob($usb.'/an-nam-*.zip.enc');
+            $copies = File::glob($usb.'/sao-luu-*.zip.enc');
         } finally {
             $this->app->useEnvironmentPath($originalPath);
             File::deleteDirectory($usb);

@@ -41,7 +41,7 @@ if (-not (Get-NetTCPConnection -LocalPort 3307 -State Listen -ErrorAction Silent
 # dien thoai (toi da 10 MB). Hoi PHP dang co gi sau khi bo thu muc ini rieng cua may, vi PHP_INI_SCAN_DIR moi thay the thu muc do.
 $iniDir = Join-Path $project '.php-ini\start-local'
 New-Item -ItemType Directory -Force -Path $iniDir | Out-Null
-$ini = Join-Path $iniDir 'an-nam.ini'
+$ini = Join-Path $iniDir 'quan.ini'
 Set-Content -LiteralPath $ini -Value 'expose_php=Off' -Encoding Ascii
 $before = (& $php -m) | ForEach-Object { $_.Trim().ToLower() }
 $env:PHP_INI_SCAN_DIR = $iniDir

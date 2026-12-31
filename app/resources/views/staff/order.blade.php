@@ -184,7 +184,7 @@
 (() => {
     const catalog = new Map(@json($catalog).map((product) => [product.id, product]));
     const combos = new Map(@json($combos).map((combo) => [combo.id, combo]));
-    const storageKey = 'an-nam-counter-cart:{{ auth()->id() }}:{{ $cartKey }}';
+    const storageKey = 'cafe-counter-cart:{{ auth()->id() }}:{{ $cartKey }}';
     const savedLines = @json($savedDraft ? json_decode($savedDraft->lines, true) : []);
     const restoreAfterError = @json($errors->any());
     const formatMoney = (value) => new Intl.NumberFormat('vi-VN').format(value) + ' ₫';

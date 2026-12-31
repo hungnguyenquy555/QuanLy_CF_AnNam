@@ -77,7 +77,7 @@ class VietQr
     }
 
     /**
-     * Transfer note that lets the cashier match the incoming payment to the order, e.g. "AN NAM DH42".
+     * Transfer note that lets the cashier match the incoming payment to the order, e.g. "DH42 QUAN CUA TOI".
      */
     public static function note(object $order): string
     {

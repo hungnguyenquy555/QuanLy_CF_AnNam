@@ -26,7 +26,7 @@
                     <input type="hidden" name="request_key" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
                     <div class="col-md-5">
                         <label class="form-label small" for="v-code">Mã voucher (để trống để tự sinh)</label>
-                        <input class="form-control form-control-sm text-uppercase" id="v-code" name="code" maxlength="40" value="{{ old('code') }}" placeholder="VD: ANNAM20">
+                        <input class="form-control form-control-sm text-uppercase" id="v-code" name="code" maxlength="40" value="{{ old('code') }}" placeholder="VD: GIAM20">
                     </div>
                     <div class="col-md-7">
                         <label class="form-label small" for="v-name">Tên chương trình <span class="text-danger">*</span></label>

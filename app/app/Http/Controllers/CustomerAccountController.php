@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Domains\System\Services\F01_Auth\LoginAttemptService;
 use App\Models\Customer;
 use App\Support\OrderLedger;
+use App\Support\ShopSettings;
 use App\Support\Website;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\RedirectResponse;
@@ -318,7 +319,8 @@ class CustomerAccountController extends Controller
             'email_verification_sent_at' => now(),
         ]);
         try {
-            Mail::raw('Mã xác minh email An Nam Cafe của bạn là: '.$code."\nMã có hiệu lực 10 phút.", fn ($message) => $message->to($customer->email)->subject('Xác minh email - An Nam Cafe'));
+            $shop = ShopSettings::get('shop_name');
+            Mail::raw("Mã xác minh email {$shop} của bạn là: {$code}\nMã có hiệu lực 10 phút.", fn ($message) => $message->to($customer->email)->subject("Xác minh email - {$shop}"));
         } catch (Throwable $exception) {
             report($exception);
             return back()->withErrors(['email_verify' => 'Chưa gửi được email. Hãy kiểm tra cấu hình hộp thư của quán.']);

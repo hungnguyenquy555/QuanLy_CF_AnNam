@@ -1,5 +1,6 @@
 @php
-    $brand = '#7a4428';
+    $brand = \App\Support\Brand::color();
+    $brandDark = \App\Support\Brand::darkColor();
     $ink = '#2b1a10';
     $font = "'Inter', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
     $shopName = $shop['shop_name'];
@@ -16,8 +17,8 @@
 @endphp
 <svg xmlns="http://www.w3.org/2000/svg" width="{{ \App\Support\TableQrCard::WIDTH }}" height="{{ \App\Support\TableQrCard::HEIGHT }}" viewBox="0 0 {{ \App\Support\TableQrCard::WIDTH }} {{ \App\Support\TableQrCard::HEIGHT }}" font-family="{{ $font }}">
     <defs>
-        <filter id="panel-shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#5e321c" flood-opacity=".22"/></filter>
-        <linearGradient id="header-fill" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8b5032"/><stop offset="1" stop-color="#5e321c"/></linearGradient>
+        <filter id="panel-shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="{{ $brandDark }}" flood-opacity=".22"/></filter>
+        <linearGradient id="header-fill" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{{ $brand === \App\Support\Brand::DEFAULT_COLOR ? '#8b5032' : $brand }}"/><stop offset="1" stop-color="{{ $brandDark }}"/></linearGradient>
         <symbol id="cup" viewBox="0 0 64 64"><path fill="currentColor" d="M10 24h36v14c0 9.9-8.1 18-18 18S10 47.9 10 38V24zm36 4h3a8 8 0 0 1 0 16h-4.2a18 18 0 0 0 1.2-4H49a4 4 0 0 0 0-8h-3v-4zM20 6c2 3-2 5 0 9M28 4c2 3-2 6 0 10M36 6c2 3-2 5 0 9" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></symbol>
     </defs>
     <rect width="100%" height="100%" fill="#fbf7f2"/>

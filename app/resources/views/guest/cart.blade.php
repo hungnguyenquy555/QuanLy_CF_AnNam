@@ -36,7 +36,7 @@
 <script src="{{ asset('combo-picker.js') }}?v={{ filemtime(public_path('combo-picker.js')) }}"></script>
 <script>
 (() => {
-    const storageKey = 'an-nam-cart:{{ $table->qr_token }}';
+    const storageKey = 'cafe-cart:{{ $table->qr_token }}';
     const MAX_QTY = 20;
     const products = new Map(@json($products).map((product) => [String(product.id), product]));
     const sizes = @json($sizes);

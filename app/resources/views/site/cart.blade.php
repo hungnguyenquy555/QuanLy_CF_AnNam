@@ -172,8 +172,8 @@
     var root = document.getElementById('cart-app');
     if (!root || !window.SiteCart) { return; }
 
-    var STORAGE_KEY = 'an-nam-site-cart';
-    var EDIT_KEY = 'an-nam-site-cart-edit';
+    var STORAGE_KEY = 'cafe-site-cart';
+    var EDIT_KEY = 'cafe-site-cart-edit';
     var MAX_LINES = 30;
     var MAX_QTY = 20;
     var RECHECK_AFTER_MS = 10 * 60 * 1000;

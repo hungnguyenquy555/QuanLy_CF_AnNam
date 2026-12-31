@@ -19,7 +19,13 @@ class ShopSettings
      * @var array<string, string>
      */
     public const DEFAULTS = [
-        'shop_name' => 'An Nam Café',
+        'shop_name' => 'Quán của tôi',
+        // The shop's own look (App\Support\Brand). Empty keeps the bundled logo and the colours of the stylesheets.
+        'brand_short_name' => '',
+        'brand_logo' => '',
+        'brand_favicon' => '',
+        'brand_color' => '',
+        'brand_accent' => '',
         'shop_address' => '',
         'shop_phone' => '',
         'opening_hours' => '',

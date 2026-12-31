@@ -1,0 +1,31 @@
+/* Loaded only when the shop chose its own colours or logo (App\Support\Brand). The other stylesheets take their colours
+   from variables, which the page overrides; the rules below cover the few places where they use a fixed brown. */
+
+/* Staff and admin pages */
+.admin-sidebar { background: var(--brand-night, #2a1b13) !important; }
+.tooltip { --bs-tooltip-bg: var(--brand-night, #2a1b13); }
+.auth-aside, .login-visual { background: linear-gradient(160deg, var(--brand-dark), var(--brand-night, #1e130d)) !important; }
+.btn { --bs-btn-focus-box-shadow: 0 0 0 .2rem rgba(var(--bs-primary-rgb), .2); }
+.btn-primary:hover, .btn-primary:focus, .btn-primary:active, .btn-primary.active { box-shadow: 0 0 0 .2rem rgba(var(--bs-primary-rgb), .2); }
+.form-control:focus, .form-select:focus, .form-check-input:focus { box-shadow: 0 0 0 .2rem rgba(var(--bs-primary-rgb), .15) !important; }
+.nav-link:focus-visible { box-shadow: 0 0 0 .2rem rgba(var(--bs-primary-rgb), .2) !important; }
+.pos-tile-add { box-shadow: 0 3px 8px rgba(var(--bs-primary-rgb), .3); }
+.login-role-owner .login-role-icon { background: rgba(var(--bs-primary-rgb), .14); }
+
+/* Website */
+.s-header { background: var(--s-espresso); }
+.s-hero { background: linear-gradient(120deg, color-mix(in srgb, var(--s-espresso) 92%, transparent), color-mix(in srgb, var(--s-brown) 78%, transparent)), var(--s-hero-image, none) center/cover no-repeat, var(--s-espresso); }
+.s-btn:hover { background-color: var(--g-brown-dark); border-color: var(--g-brown-dark); }
+.s-btn.light:hover, .s-btn.ghost:hover { background-color: var(--s-sand); }
+.s-hero .s-btn.ghost:hover { background: rgba(255, 255, 255, .12); }
+.s-form input:focus, .s-form select:focus, .s-form textarea:focus { outline-color: rgba(var(--bs-primary-rgb), .15); border-color: var(--s-brown); }
+.s-quick-btn.sms { background: var(--g-brown-dark); }
+
+/* Guest pages opened from the table QR code */
+.g-welcome { background: radial-gradient(circle at 92% 10%, color-mix(in srgb, var(--g-caramel) 55%, transparent), transparent 45%), linear-gradient(135deg, var(--g-brown-dark), var(--g-espresso) 70%); }
+.g-search input:focus, .g-note:focus { box-shadow: 0 0 0 3px rgba(var(--bs-primary-rgb), .15); }
+.g-add { box-shadow: 0 4px 10px rgba(var(--bs-primary-rgb), .35); }
+.g-item-opts { background: rgba(var(--bs-primary-rgb), .1); }
+
+/* An uploaded logo may be wider or taller than the square it is shown in */
+.sidebar-brand img, .header-mobile-brand img, .login-brand img, .auth-brand img, .s-brand img, .g-brand img, .error-card > img { object-fit: contain; }

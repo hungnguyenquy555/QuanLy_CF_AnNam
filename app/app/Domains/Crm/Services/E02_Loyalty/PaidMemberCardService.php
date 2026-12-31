@@ -233,7 +233,7 @@ class PaidMemberCardService
         $id = (int) DB::table('customers')->insertGetId([
             'name' => $name,
             // Khách mua thẻ tại quầy có thể chưa có email; địa chỉ .invalid không bao giờ nhận thư và khách đổi được sau.
-            'email' => $email ?? 'sdt'.$phone.'@khach.annam.invalid',
+            'email' => $email ?? 'sdt'.$phone.'@khach.invalid',
             'phone' => $phone,
             'password' => Hash::make(Str::random(48)),
             'marketing_email' => false,

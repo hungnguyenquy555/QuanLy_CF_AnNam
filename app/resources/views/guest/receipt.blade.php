@@ -101,5 +101,5 @@
     @if($isConfirmed)<p class="g-help"><a href="{{ route('site.reviews', ['ref' => $batch->receipt_token]) }}">Đánh giá món và cách phục vụ của quán</a></p>@endif
     <p class="g-help">Thanh toán tại quầy hoặc chuyển khoản sau khi dùng món. @if(! in_array($stage, ['served', 'rejected'], true))Trang tự cập nhật vài giây một lần.@endif</p>
 </main>
-<script>sessionStorage.removeItem('an-nam-cart:{{ $batch->qr_token }}');</script>
+<script>sessionStorage.removeItem('cafe-cart:{{ $batch->qr_token }}');</script>
 @endsection

@@ -38,7 +38,7 @@ class StaffEmailVerification
 
     public static function send(User $user): bool
     {
-        $shop = ShopSettings::get('shop_name') ?: 'An Nam Café';
+        $shop = ShopSettings::get('shop_name');
         $hours = self::LINK_HOURS;
 
         return ShopMailbox::sendText(

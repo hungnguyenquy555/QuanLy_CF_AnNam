@@ -119,7 +119,7 @@
             <div class="alert alert-warning">
                 <div class="fw-semibold mb-1"><i class="bi bi-hdd-network me-2"></i>Chưa có bản sao ngoài máy quán</div>
                 Cắm USB, hoặc cài Google Drive cho máy tính. Sau đó mở terminal tại thư mục <code>app</code> và chạy lệnh dưới đây, đổi đường dẫn thành thư mục bạn chọn. Từ lần đó, mỗi bản sao lưu được mã hóa và gửi sang thư mục này.
-                <div class="mt-2"><code>php artisan cafe:backup-setup "E:\SaoLuuAnNam"</code></div>
+                <div class="mt-2"><code>php artisan cafe:backup-setup "E:\SaoLuuQuan"</code></div>
             </div>
         @endunless
         <div class="card">

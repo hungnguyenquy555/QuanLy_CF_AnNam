@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Support\ShopSettings;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -125,10 +126,10 @@ class SampleBusinessSeeder extends Seeder
     private function seedSuppliersAndPurchases(): void
     {
         $suppliers = [
-            ['NCC-MAU-01', 'Cà phê Đắk Lắk Xanh', 'Hạt Robusta, Arabica rang mộc', '0901 000 101'],
-            ['NCC-MAU-02', 'Sữa Tươi Ba Vì', 'Sữa tươi, sữa đặc, kem béo', '0901 000 102'],
-            ['NCC-MAU-03', 'Trái Cây Sạch Đà Lạt', 'Bơ, xoài, dâu, chanh leo', '0901 000 103'],
-            ['NCC-MAU-04', 'Bao Bì Xanh', 'Ly giấy, ly nhựa, nắp, ống hút', '0901 000 104'],
+            ['NCC-MAU-01', 'Cà phê Đắk Lắk Xanh', 'Hạt Robusta, Arabica rang mộc', '0900 000 101'],
+            ['NCC-MAU-02', 'Sữa Tươi Ba Vì', 'Sữa tươi, sữa đặc, kem béo', '0900 000 102'],
+            ['NCC-MAU-03', 'Trái Cây Sạch Đà Lạt', 'Bơ, xoài, dâu, chanh leo', '0900 000 103'],
+            ['NCC-MAU-04', 'Bao Bì Xanh', 'Ly giấy, ly nhựa, nắp, ống hút', '0900 000 104'],
         ];
         $supplierIds = [];
         foreach ($suppliers as [$code, $name, $note, $phone]) {
@@ -175,7 +176,7 @@ class SampleBusinessSeeder extends Seeder
         }
         if (! DB::table('loyalty_programs')->where('active', true)->exists()) {
             DB::table('loyalty_programs')->insert([
-                'name' => 'Tích điểm An Nam', 'starts_on' => $this->today->startOfYear()->toDateString(), 'terms' => '1.000 ₫ = 1 điểm. 1 điểm = 10 ₫ khi đổi.',
+                'name' => 'Tích điểm đổi quà', 'starts_on' => $this->today->startOfYear()->toDateString(), 'terms' => '1.000 ₫ = 1 điểm. 1 điểm = 10 ₫ khi đổi.',
                 'earn_vnd_per_point' => 1000, 'point_value_vnd' => 10, 'min_redeem_points' => 100, 'max_order_percent' => 50,
                 'points_valid_months' => 12, 'active' => true, 'created_by' => $this->ownerId, 'created_at' => now(), 'updated_at' => now(),
             ]);
@@ -290,8 +291,8 @@ class SampleBusinessSeeder extends Seeder
     private function seedSitePosts(): void
     {
         $posts = [
-            ['event', 'Đêm nhạc acoustic cuối tuần', 'dem-nhac-acoustic-cuoi-tuan', 'Nhạc sống 19:30–21:30 thứ Bảy, miễn phí vào cửa.', $this->today->next(CarbonImmutable::SATURDAY)->setTime(19, 30), 'Sân trong An Nam Café'],
-            ['event', 'Workshop pha phin tại nhà', 'workshop-pha-phin-tai-nha', 'Học pha cà phê phin chuẩn vị cùng barista của quán, 12 chỗ.', $this->today->addDays(10)->setTime(9, 0), 'Tầng 2 An Nam Café'],
+            ['event', 'Đêm nhạc acoustic cuối tuần', 'dem-nhac-acoustic-cuoi-tuan', 'Nhạc sống 19:30–21:30 thứ Bảy, miễn phí vào cửa.', $this->today->next(CarbonImmutable::SATURDAY)->setTime(19, 30), 'Sân trong'],
+            ['event', 'Workshop pha phin tại nhà', 'workshop-pha-phin-tai-nha', 'Học pha cà phê phin chuẩn vị cùng barista của quán, 12 chỗ.', $this->today->addDays(10)->setTime(9, 0), 'Tầng 2'],
             ['news', 'Ra mắt dòng Matcha mùa đông', 'ra-mat-dong-matcha-mua-dong', 'Ba món matcha mới dùng sữa yến mạch, có ở quầy từ tuần này.', null, null],
             ['promo', 'Giờ vàng buổi sáng giảm 10%', 'gio-vang-buoi-sang', 'Từ 7:00 đến 9:00 các ngày trong tuần, hóa đơn từ 50.000 ₫ giảm 10%.', null, null],
             ['faq', 'Quán có chỗ đậu xe máy không?', 'quan-co-cho-dau-xe-may-khong', 'Có, quán có bãi giữ xe miễn phí ngay trước cửa.', null, null],
@@ -299,7 +300,7 @@ class SampleBusinessSeeder extends Seeder
         foreach ($posts as $index => [$type, $title, $slug, $excerpt, $eventAt, $location]) {
             $this->ensure('site_posts', ['slug' => $slug], [
                 'type' => $type, 'title' => $title, 'category' => null, 'excerpt' => $excerpt, 'body' => $excerpt,
-                'author_name' => 'An Nam Café', 'event_starts_at' => $eventAt, 'event_location' => $location,
+                'author_name' => ShopSettings::get('shop_name'), 'event_starts_at' => $eventAt, 'event_location' => $location,
                 'published_at' => now()->subDays($index), 'sort_order' => $index, 'robots_index' => true,
             ]);
         }

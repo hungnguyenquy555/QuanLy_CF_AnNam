@@ -24,7 +24,7 @@ class TwoFactorEmail
         if (! self::configured()) {
             return false;
         }
-        $shop = ShopSettings::get('shop_name') ?: 'An Nam Café';
+        $shop = ShopSettings::get('shop_name');
         try {
             Mail::raw(
                 "Mã xác thực đăng nhập {$shop} của bạn là: {$code}\n\nMã hết hạn sau 5 phút. Không chia sẻ mã này cho bất kỳ ai.\nNếu bạn không vừa đăng nhập, hãy đổi mật khẩu ngay.",

@@ -10,11 +10,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', $shop['shop_name'])</title>
-    <link rel="icon" type="image/svg+xml" href="{{ asset('an-nam-logo.svg') }}">
     <script>try{var t=localStorage.getItem('theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-bs-theme',t)}catch(e){}</script>
     <link rel="stylesheet" href="{{ asset('vendor/metis/metis-cafe.css') }}">
     <link rel="stylesheet" href="{{ asset('cafe-metis.css') }}?v={{ filemtime(public_path('cafe-metis.css')) }}">
     <link rel="stylesheet" href="{{ asset('cafe-theme.css') }}?v={{ filemtime(public_path('cafe-theme.css')) }}">
+@include('partials.brand-head')
     <script type="module" src="{{ asset('vendor/metis/metis-cafe.js') }}"></script>
     <script defer src="{{ asset('cafe-notify.js') }}?v={{ filemtime(public_path('cafe-notify.js')) }}"></script>
     @stack('head')
@@ -27,7 +27,7 @@
             <nav class="navbar">
                 <div class="container-fluid">
                     <button class="hamburger-menu" type="button" data-sidebar-toggle aria-label="Thu gọn / mở thanh bên"><i class="bi bi-list"></i></button>
-                    <a class="header-mobile-brand" href="{{ $staffHome }}"><img src="{{ asset('an-nam-logo.svg') }}" alt="" width="30" height="30"><span>{{ $shop['shop_name'] }}</span></a>
+                    <a class="header-mobile-brand" href="{{ $staffHome }}"><img src="{{ \App\Support\Brand::logoUrl() }}" alt="" width="30" height="30"><span>{{ \App\Support\Brand::shortName() }}</span></a>
                     <span class="header-title">@yield('topbar', 'Tổng quan')</span>
                     <div class="header-actions">
                         @if(in_array($currentUser->role, ['owner', 'manager', 'cashier'], true) && ! request()->is('staff/takeaway*'))
@@ -85,8 +85,8 @@
 
         <aside class="admin-sidebar" id="admin-sidebar">
             <a class="sidebar-brand" href="{{ $staffHome }}">
-                <img src="{{ asset('an-nam-logo.svg') }}" alt="" width="34" height="34">
-                <span><strong>{{ $shop['shop_name'] }}</strong><small>{{ $roleLabel }}</small></span>
+                <img src="{{ \App\Support\Brand::logoUrl() }}" alt="" width="34" height="34">
+                <span><strong>{{ \App\Support\Brand::shortName() }}</strong><small>{{ $roleLabel }}</small></span>
             </a>
             <div class="sidebar-content">
                 <nav class="sidebar-nav" aria-label="Điều hướng chính">
@@ -110,11 +110,11 @@
                     (() => {
                         const groups = [...document.querySelectorAll('[data-nav-group]')];
                         let unfolded = [];
-                        try { unfolded = JSON.parse(localStorage.getItem('an-nam-menu') || '[]'); } catch (error) { /* storage is off */ }
+                        try { unfolded = JSON.parse(localStorage.getItem('cafe-menu') || '[]'); } catch (error) { /* storage is off */ }
                         groups.forEach((group) => {
                             if (unfolded.includes(group.dataset.navGroup)) group.open = true;
                             group.querySelector('summary').addEventListener('click', () => setTimeout(() => {
-                                try { localStorage.setItem('an-nam-menu', JSON.stringify(groups.filter((item) => item.open).map((item) => item.dataset.navGroup))); } catch (error) { /* storage is off */ }
+                                try { localStorage.setItem('cafe-menu', JSON.stringify(groups.filter((item) => item.open).map((item) => item.dataset.navGroup))); } catch (error) { /* storage is off */ }
                             }));
                         });
                         document.querySelector('.sidebar-nav .nav-link.active')?.scrollIntoView({ block: 'nearest' });

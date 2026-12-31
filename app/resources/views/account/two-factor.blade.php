@@ -83,7 +83,7 @@
             @endif
             <form method="post" action="{{ route('account.two-factor.email') }}" class="row g-2 mb-3">@csrf
                 <div class="col-12"><label class="form-label" for="otp-email">{{ $emailIsActive ? 'Email mới nhận mã' : 'Email nhận mã' }}</label><input class="form-control" id="otp-email" name="otp_email" type="email" autocomplete="email" placeholder="ten@gmail.com" value="{{ old('otp_email', $emailIsActive ? '' : $user->two_factor_email) }}" required></div>
-                <div class="col-sm-6"><label class="form-label" for="email-current-password">Mật khẩu đăng nhập An Nam Café</label><input class="form-control" id="email-current-password" type="password" name="current_password" autocomplete="new-password" required placeholder="Mật khẩu đăng nhập hiện tại" aria-label="Mật khẩu hiện tại"></div>
+                <div class="col-sm-6"><label class="form-label" for="email-current-password">Mật khẩu đăng nhập {{ $shop['shop_name'] }}</label><input class="form-control" id="email-current-password" type="password" name="current_password" autocomplete="new-password" required placeholder="Mật khẩu đăng nhập hiện tại" aria-label="Mật khẩu hiện tại"></div>
                 @if($user->two_factor_confirmed_at)<div class="col-sm-6"><label class="form-label" for="email-change-code">{{ $user->two_factor_email_verified_at ? 'Mã 6 số vừa gửi ở bước 1, hoặc mã khôi phục' : 'Mã từ ứng dụng xác thực, hoặc mã khôi phục' }}</label><input class="form-control" id="email-change-code" name="code" autocomplete="one-time-code" required></div>@endif
                 <div class="col-12"><button type="submit" class="btn btn-primary">{{ $emailIsActive ? 'Bước 2: Gửi mã xác nhận đến email mới' : 'Gửi mã xác nhận' }}</button></div>
             </form>

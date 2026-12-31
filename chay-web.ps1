@@ -1,16 +1,17 @@
-# Chay An Nam Cafe tren may nay de kiem tra bang trinh duyet: http://127.0.0.1:8001
+# Chay web cua quan tren may nay: http://127.0.0.1:8001. Can cong khac thi them -Port, vi du: chay-web.ps1 -Port 8002
+param([int]$Port = 8001)
 # Dung SQLite (app\database\database.sqlite) co du lieu mau. Khong dung MySQL that.
 $ErrorActionPreference = 'Continue'
-# Loi tat "An Nam Cafe" trong shell:startup chay file nay moi khi dang nhap Windows. Web da chay thi khong mo them ban nua.
-if (Get-NetTCPConnection -LocalPort 8001 -State Listen -ErrorAction SilentlyContinue) {
-    Write-Host 'Web da chay san tai http://127.0.0.1:8001/login, khong can mo them.'
+# Loi tat trong shell:startup chay file nay moi khi dang nhap Windows. Web da chay thi khong mo them ban nua.
+if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) {
+    Write-Host "Web da chay san tai http://127.0.0.1:$Port/login, khong can mo them."
     Start-Sleep -Seconds 8
     exit 0
 }
-$Host.UI.RawUI.WindowTitle = 'An Nam Cafe dang chay - dong cua so nay la tat web'
+$Host.UI.RawUI.WindowTitle = 'Web quan dang chay - dong cua so nay la tat web'
 # Tat che do boi den chu cua cua so nay: neu khong, bam chuot vao day se lam web dung lai cho toi khi nhan phim.
 try {
-    $console = Add-Type -Namespace AnNam -Name Console -PassThru -MemberDefinition @'
+    $console = Add-Type -Namespace WebQuan -Name Console -PassThru -MemberDefinition @'
 [DllImport("kernel32.dll")] public static extern System.IntPtr GetStdHandle(int handle);
 [DllImport("kernel32.dll")] public static extern bool GetConsoleMode(System.IntPtr handle, out uint mode);
 [DllImport("kernel32.dll")] public static extern bool SetConsoleMode(System.IntPtr handle, uint mode);
@@ -39,7 +40,9 @@ $opcache = Join-Path $ext 'php_opcache.dll'
 if (($loaded -notcontains 'zend opcache') -and (Test-Path -LiteralPath $opcache)) { $lines += "zend_extension=`"$opcache`"" }
 $lines += 'opcache.enable=1', 'opcache.revalidate_freq=0'
 if ($need.Count -gt 0) { $lines += "extension_dir=`"$ext`""; $need | ForEach-Object { $lines += "extension=$_" } }
-Set-Content -LiteralPath (Join-Path $iniDir 'an-nam.ini') -Value $lines -Encoding Ascii
+# Moi tep .ini o day deu duoc PHP doc: chi de mot tep, khong thi cung mot extension bi bat hai lan.
+Get-ChildItem -LiteralPath $iniDir -Filter *.ini | Where-Object Name -ne 'quan.ini' | Remove-Item -Force -ErrorAction SilentlyContinue
+Set-Content -LiteralPath (Join-Path $iniDir 'quan.ini') -Value $lines -Encoding Ascii
 $env:PHP_INI_SCAN_DIR = $iniDir
 if ($need.Count -gt 0) { Write-Host ('Bat them extension: ' + ($need -join ', ')) }
 
@@ -49,13 +52,13 @@ Set-Location -LiteralPath $app
 & $php artisan package:discover | Out-Null
 if (-not (Test-Path -LiteralPath (Join-Path $app 'public\storage'))) { & $php artisan storage:link --no-interaction | Out-Null }
 Write-Host ''
-Write-Host 'An Nam Cafe dang chay tai http://127.0.0.1:8001/login'
+Write-Host "Web quan dang chay tai http://127.0.0.1:$Port/login"
 Write-Host 'Dong cua so nay de tat may chu.'
 # Bo hen gio: tu sao luu, tu ngat ca, ap dung cong thuc den gio. Chay trong cua so nay va tat cung web.
 $log = Join-Path $app 'storage\logs\hen-gio.log'
 $scheduler = Start-Process -FilePath $php -ArgumentList 'artisan', 'schedule:work' -WorkingDirectory $app -NoNewWindow -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.loi"
 try {
-    & $php artisan serve --host=0.0.0.0 --port=8001
+    & $php artisan serve --host=0.0.0.0 --port=$Port
 } finally {
     if (-not $scheduler.HasExited) { Stop-Process -Id $scheduler.Id -Force -ErrorAction SilentlyContinue }
 }

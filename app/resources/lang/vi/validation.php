@@ -362,7 +362,7 @@ return [
         'low_stock' => 'mức cảnh báo sắp hết',
         'mail_address' => 'Gmail gửi thư',
         'mail_app_password' => 'mật khẩu ứng dụng Gmail',
-        'mailbox_current_password' => 'mật khẩu đăng nhập An Nam Café',
+        'mailbox_current_password' => 'mật khẩu đăng nhập của bạn',
         'map_url' => 'link chỉ đường',
         'max_discount' => 'mức giảm tối đa',
         'max_distance_km' => 'khoảng cách tối đa',

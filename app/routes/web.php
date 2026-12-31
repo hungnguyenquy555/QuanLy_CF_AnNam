@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AreaController;
 use App\Http\Controllers\AuditLogController;
+use App\Http\Controllers\BrandController;
 use App\Http\Controllers\BusinessManagementController;
 use App\Http\Controllers\CafeController;
 use App\Http\Controllers\CampaignController;
@@ -220,6 +221,7 @@ Route::middleware(['auth:web', EnsureOwnerTwoFactor::class])->prefix('admin')->g
     Route::post('/options/assign', [OptionController::class, 'assign'])->name('admin.options.assign');
     Route::get('/settings', [SettingsController::class, 'edit'])->name('admin.settings');
     Route::post('/settings', [SettingsController::class, 'update']);
+    Route::post('/settings/brand', [BrandController::class, 'update'])->name('admin.settings.brand');
     Route::post('/settings/mailbox', [StaffAccountController::class, 'saveMailbox'])->middleware('throttle:5,1')->name('admin.settings.mailbox');
     Route::post('/settings/mailbox/test', [StaffAccountController::class, 'testMailbox'])->middleware('throttle:5,1')->name('admin.settings.mailbox.test');
     Route::post('/settings/mailbox/clear', [StaffAccountController::class, 'clearMailbox'])->name('admin.settings.mailbox.clear');

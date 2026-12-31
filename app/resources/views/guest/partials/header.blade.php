@@ -5,7 +5,7 @@
             <a class="g-back" href="{{ $back }}" aria-label="Quay lại menu">@include('guest.partials.icon', ['name' => 'back'])</a>
         @endisset
         <a class="g-brand" href="{{ route('qr.menu', $table->qr_token) }}">
-            @empty($back)<img src="{{ asset('an-nam-logo.svg') }}" alt="" width="38" height="38">@endempty
+            @empty($back)<img src="{{ \App\Support\Brand::logoUrl() }}" alt="" width="38" height="38">@endempty
             <span class="g-brand-text">
                 <strong>{{ $shop['shop_name'] }}</strong>
                 <span class="g-table-chip"><b>{{ $table->name }}</b>@if($table->area) · {{ $table->area }}@endif</span>

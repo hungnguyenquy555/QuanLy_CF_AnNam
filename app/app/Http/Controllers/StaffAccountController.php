@@ -74,7 +74,7 @@ class StaffAccountController extends Controller
             DB::table('users')->where('id', $id)->update([
                 'active' => false,
                 'deleted_at' => now(),
-                'email' => 'da-xoa-'.$id.'-'.now()->format('YmdHis').'@nhanvien.annam.invalid',
+                'email' => 'da-xoa-'.$id.'-'.now()->format('YmdHis').'@nhanvien.invalid',
                 'remember_token' => null,
                 'updated_at' => now(),
             ]);
@@ -153,8 +153,8 @@ class StaffAccountController extends Controller
         ], [
             'mail_address.regex' => 'Nhập địa chỉ Gmail (kết thúc bằng @gmail.com).',
             'mail_app_password.regex' => 'Mật khẩu ứng dụng của Gmail '.(trim((string) $request->input('mail_address')) ?: 'gửi mã').' phải gồm đúng 16 chữ cái a–z (bạn đã nhập '.mb_strlen((string) $request->input('mail_app_password')).' ký tự). Đây không phải mật khẩu đăng nhập Gmail: đăng nhập đúng Gmail đó rồi mở myaccount.google.com/apppasswords để tạo.',
-            'mailbox_current_password.required' => 'Nhập mật khẩu An Nam Café của bạn để xác nhận.',
-            'mailbox_current_password.current_password' => 'Ô 3 sai (bạn đã nhập '.mb_strlen((string) $request->input('mailbox_current_password')).' ký tự). Ô 3 là mật khẩu bạn gõ ở trang Đăng nhập An Nam Café với email '.$request->user()->email.', không phải mật khẩu Gmail hay mật khẩu ứng dụng. Bấm nút hình con mắt cạnh ô 3 để xem đã gõ đúng chưa, rồi dán lại mật khẩu ứng dụng vào ô 2.',
+            'mailbox_current_password.required' => 'Nhập mật khẩu đăng nhập '.$this->shopName().' của bạn để xác nhận.',
+            'mailbox_current_password.current_password' => 'Ô 3 sai (bạn đã nhập '.mb_strlen((string) $request->input('mailbox_current_password')).' ký tự). Ô 3 là mật khẩu bạn gõ ở trang Đăng nhập '.$this->shopName().' với email '.$request->user()->email.', không phải mật khẩu Gmail hay mật khẩu ứng dụng. Bấm nút hình con mắt cạnh ô 3 để xem đã gõ đúng chưa, rồi dán lại mật khẩu ứng dụng vào ô 2.',
         ]);
         ShopMailbox::save($data['mail_address'], $data['mail_app_password']);
         $this->audit('settings.mailbox_saved', 'user', (int) $request->user()->id, ['address' => strtolower($data['mail_address'])]);
@@ -201,7 +201,7 @@ class StaffAccountController extends Controller
 
     private function shopName(): string
     {
-        return ShopSettings::get('shop_name') ?: 'An Nam Café';
+        return ShopSettings::get('shop_name');
     }
 
     /**

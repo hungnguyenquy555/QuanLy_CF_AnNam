@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>@yield('title', ($shop['shop_name'] ?? 'An Nam Café'))</title>
-    <link rel="icon" type="image/svg+xml" href="{{ asset('an-nam-logo.svg') }}">
+    <title>@yield('title', $shop['shop_name'])</title>
     <script>try{var t=localStorage.getItem('theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-bs-theme',t)}catch(e){}</script>
     <link rel="stylesheet" href="{{ asset('vendor/metis/metis-cafe.css') }}">
     <link rel="stylesheet" href="{{ asset('cafe-metis.css') }}?v={{ filemtime(public_path('cafe-metis.css')) }}">
+@include('partials.brand-head')
     <script type="module" src="{{ asset('vendor/metis/metis-cafe.js') }}"></script>
 </head>
 <body>
@@ -17,8 +17,8 @@
     <main class="auth-main">
         <div class="auth-topbar">
             <a class="auth-brand" href="{{ url('/') }}">
-                <img src="{{ asset('an-nam-logo.svg') }}" alt="">
-                <span>{{ $shop['shop_name'] ?? 'An Nam Café' }}</span>
+                <img src="{{ \App\Support\Brand::logoUrl() }}" alt="">
+                <span>{{ $shop['shop_name'] }}</span>
             </a>
             <button type="button" class="btn btn-sm btn-outline-secondary" data-theme-toggle aria-label="Đổi giao diện sáng / tối">
                 <i class="bi bi-sun-fill theme-icon-light"></i>

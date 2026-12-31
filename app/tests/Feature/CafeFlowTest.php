@@ -1377,7 +1377,7 @@ class CafeFlowTest extends TestCase
 
         $this->post('/login/demo/barista')->assertRedirect('/ops/c01');
         $this->assertAuthenticated();
-        $this->assertDatabaseHas('users', ['email' => 'demo.phache@annam.test', 'role' => 'barista', 'active' => true]);
+        $this->assertDatabaseHas('users', ['email' => 'phache@quanmau.test', 'role' => 'barista', 'active' => true]);
         $this->assertDatabaseHas('audit_logs', ['action' => 'auth.login']);
         $this->get('/staff')->assertRedirect('/ops/c01');
         $this->get('/ops/c01')->assertOk()->assertSee('Pha chế')
@@ -1396,8 +1396,8 @@ class CafeFlowTest extends TestCase
 
         $this->post('/login/demo/owner')->assertRedirect('/login')->assertSessionHasErrors('email');
         $this->assertGuest();
-        $this->assertDatabaseMissing('users', ['email' => 'admin@annam.local']);
-        $admin = User::factory()->create(['email' => 'admin@annam.local', 'role' => 'owner']);
+        $this->assertDatabaseMissing('users', ['email' => 'chuquan@quanmau.test']);
+        $admin = User::factory()->create(['email' => 'chuquan@quanmau.test', 'role' => 'owner']);
         $this->get('/login')->assertSee('/login/demo/owner', false);
         $this->post('/login/demo/owner')->assertRedirect('/staff');
         $this->assertAuthenticatedAs($admin);
@@ -1412,16 +1412,16 @@ class CafeFlowTest extends TestCase
             ->expectsQuestion('Nhập lại mật khẩu mới', 'mat-khau-moi-rat-dai')
             ->assertSuccessful();
         $this->assertNull($admin->fresh()->two_factor_confirmed_at);
-        $this->post('/login', ['email' => 'admin@annam.local', 'password' => 'mat-khau-moi-rat-dai'])->assertRedirect('/staff');
+        $this->post('/login', ['email' => 'chuquan@quanmau.test', 'password' => 'mat-khau-moi-rat-dai'])->assertRedirect('/staff');
         $this->get('/staff')->assertOk()->assertSee('/admin/settings', false);
         $this->post('/logout');
         $this->get('/login')->assertSee('/login/demo/owner', false);
-        $this->assertDatabaseMissing('users', ['email' => 'demo.chuquan@annam.test']);
+        $this->assertDatabaseMissing('users', ['email' => 'demo.chuquan@quanmau.test']);
 
         $this->post('/login/demo/barista')->assertRedirect('/ops/c01');
-        $this->assertSame(1, DB::table('users')->where('email', 'demo.phache@annam.test')->count());
+        $this->assertSame(1, DB::table('users')->where('email', 'phache@quanmau.test')->count());
         $this->post('/logout');
-        DB::table('users')->where('email', 'demo.phache@annam.test')->update(['active' => false]);
+        DB::table('users')->where('email', 'phache@quanmau.test')->update(['active' => false]);
         $this->post('/login/demo/barista')->assertRedirect('/login')->assertSessionHasErrors('email');
         $this->assertGuest();
 

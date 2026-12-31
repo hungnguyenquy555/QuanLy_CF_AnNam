@@ -5,10 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
     <title>Đăng nhập · {{ $shop['shop_name'] }}</title>
-    <link rel="icon" type="image/svg+xml" href="{{ asset('an-nam-logo.svg') }}">
     <script>try{var t=localStorage.getItem('theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-bs-theme',t)}catch(e){}</script>
     <link rel="stylesheet" href="{{ asset('vendor/metis/metis-cafe.css') }}">
     <link rel="stylesheet" href="{{ asset('cafe-metis.css') }}?v={{ filemtime(public_path('cafe-metis.css')) }}">
+@include('partials.brand-head')
     <script type="module" src="{{ asset('vendor/metis/metis-cafe.js') }}"></script>
 </head>
 <body class="login-page">
@@ -43,7 +43,7 @@
     <main class="login-main">
         <div class="login-topbar">
             <a class="login-brand" href="{{ url('/') }}">
-                <img src="{{ asset('an-nam-logo.svg') }}" alt="" width="38" height="38">
+                <img src="{{ \App\Support\Brand::logoUrl() }}" alt="" width="38" height="38">
                 <span><strong>{{ $shop['shop_name'] }}</strong><small>Hệ thống vận hành quán</small></span>
             </a>
             <button type="button" class="btn btn-sm btn-outline-secondary" data-theme-toggle aria-label="Đổi giao diện sáng / tối">
@@ -73,7 +73,7 @@
                     <label class="form-label" for="login-email">Email</label>
                     <div class="login-field">
                         <i class="bi bi-envelope"></i>
-                        <input type="email" class="form-control" id="login-email" name="email" value="{{ old('email') }}" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="ban@annam.vn" required @if(! $demoAccounts) autofocus @endif>
+                        <input type="email" class="form-control" id="login-email" name="email" value="{{ old('email') }}" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="ban@tenquan.vn" required @if(! $demoAccounts) autofocus @endif>
                     </div>
                 </div>
                 <div class="mb-4">

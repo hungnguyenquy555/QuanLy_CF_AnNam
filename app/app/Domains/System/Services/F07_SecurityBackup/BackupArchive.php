@@ -150,6 +150,7 @@ class BackupArchive
      */
     public static function fingerprint(string $appKey): string
     {
+        // This text is part of the mark stored in every backup made so far: changing it would make them all look foreign.
         return substr(hash('sha256', 'an-nam-app-key|'.$appKey), 0, 12);
     }
 
@@ -251,7 +252,7 @@ class BackupArchive
         return BackupVault::inTemporaryFolder(function (string $folder) use ($zipPath, $callback): array {
             $zip = new ZipArchive;
             if ($zip->open($zipPath, ZipArchive::RDONLY) !== true) {
-                throw new RuntimeException('Không mở được tệp sao lưu: tệp bị hỏng hoặc không phải bản sao lưu của An Nam.');
+                throw new RuntimeException('Không mở được tệp sao lưu: tệp bị hỏng hoặc không phải bản sao lưu của phần mềm này.');
             }
             $manifest = json_decode((string) $zip->getFromName(self::MANIFEST), true);
             $isExtracted = is_array($manifest) && @$zip->extractTo($folder);

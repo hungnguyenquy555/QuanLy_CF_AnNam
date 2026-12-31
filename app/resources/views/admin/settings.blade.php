@@ -162,6 +162,7 @@
 <div class="mt-4"><button class="btn btn-primary"><i class="bi bi-check-lg me-1"></i> Lưu cấu hình</button></div>
 </form>
 
+@include('admin.partials.brand-card')
 @include('admin.partials.printer-card')
 
 <div class="card mt-4" id="mailbox">
@@ -185,7 +186,7 @@
                 <form method="post" action="{{ route('admin.settings.mailbox') }}" autocomplete="off">@csrf
                     <div class="mb-3">
                         <label class="form-label small fw-semibold" for="mail_address"><span class="badge text-bg-secondary me-1">1</span>Gmail của quán dùng để GỬI thư</label>
-                        <input class="form-control" id="mail_address" name="mail_address" type="email" placeholder="annamcafe@gmail.com" value="{{ old('mail_address', $mailbox['address']) }}" required>
+                        <input class="form-control" id="mail_address" name="mail_address" type="email" placeholder="tenquan@gmail.com" value="{{ old('mail_address', $mailbox['address']) }}" required>
                         <div class="form-text">Hộp thư mà quán sở hữu. Thư mã xác thực sẽ hiện người gửi là địa chỉ này.</div>
                     </div>
                     <div class="mb-3">
@@ -197,11 +198,11 @@
                         <div class="form-text" id="mail_app_password_help">
                             16 chữ cái do <strong>Google</strong> tạo cho đúng Gmail ở ô 1. Người giữ Gmail đó đăng nhập <strong data-mail-owner>{{ old('mail_address', $mailbox['address']) ?: 'Gmail ở ô 1' }}</strong> rồi mở
                             <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">myaccount.google.com/apppasswords</a> để tạo.
-                            <br><i class="bi bi-x-circle text-danger"></i> Không phải mật khẩu đăng nhập Gmail. <i class="bi bi-x-circle text-danger ms-1"></i> Không phải mật khẩu An Nam Café. <i class="bi bi-x-circle text-danger ms-1"></i> Không phải của Gmail người nhận.
+                            <br><i class="bi bi-x-circle text-danger"></i> Không phải mật khẩu đăng nhập Gmail. <i class="bi bi-x-circle text-danger ms-1"></i> Không phải mật khẩu đăng nhập {{ $shop['shop_name'] }}. <i class="bi bi-x-circle text-danger ms-1"></i> Không phải của Gmail người nhận.
                         </div>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label small fw-semibold" for="mailbox_current_password"><span class="badge text-bg-secondary me-1">3</span>Mật khẩu đăng nhập An Nam Café của bạn</label>
+                        <label class="form-label small fw-semibold" for="mailbox_current_password"><span class="badge text-bg-secondary me-1">3</span>Mật khẩu đăng nhập {{ $shop['shop_name'] }} của bạn</label>
                         <div class="input-group">
                             <input class="form-control" id="mailbox_current_password" name="mailbox_current_password" type="password" autocomplete="new-password" data-lpignore="true" required>
                             <button class="btn btn-outline-secondary" type="button" data-show-secret="mailbox_current_password" aria-label="Hiện mật khẩu ô 3"><i class="bi bi-eye"></i></button>
@@ -215,7 +216,7 @@
                     <ol class="mt-2 mb-0 ps-3">
                         <li>Trên điện thoại hoặc máy tính, đăng nhập Google bằng <strong data-mail-owner>{{ old('mail_address', $mailbox['address']) ?: 'Gmail ở ô 1' }}</strong> (đúng Gmail của quán, không phải Gmail cá nhân khác).</li>
                         <li>Vào <a href="https://myaccount.google.com/security" target="_blank" rel="noopener noreferrer">Tài khoản Google › Bảo mật</a>, bật <strong>Xác minh 2 bước</strong> nếu chưa bật. Google chỉ cho tạo mật khẩu ứng dụng khi đã bật bước này.</li>
-                        <li>Mở <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">myaccount.google.com/apppasswords</a>, đặt tên "An Nam Café", bấm <strong>Tạo</strong>.</li>
+                        <li>Mở <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">myaccount.google.com/apppasswords</a>, đặt tên "{{ $shop['shop_name'] }}", bấm <strong>Tạo</strong>.</li>
                         <li>Google hiện 16 chữ cái trong khung vàng: chép và dán vào ô 2. Khoảng trắng giữa các nhóm không sao, hệ thống tự bỏ.</li>
                         <li>Mật khẩu này chỉ hiện một lần. Nếu quên, xóa nó trên trang Google rồi tạo cái mới.</li>
                     </ol>

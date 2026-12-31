@@ -50,7 +50,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#2b1a12">
+    <meta name="theme-color" content="{{ \App\Support\Brand::barColor('#2b1a12') }}">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', $shop['shop_name'])</title>
     <meta name="description" content="@yield('description', $shop['seo_description'] ?: ($shop['site_tagline'] ?: $shop['shop_name']))">
@@ -60,9 +60,9 @@
     @if($shop['seo_og_image'])<meta property="og:image" content="{{ $shop['seo_og_image'] }}">@endif
     <meta property="og:site_name" content="{{ $shop['shop_name'] }}">
     <meta property="og:title" content="@yield('title', $shop['shop_name'])">
-    <link rel="icon" type="image/svg+xml" href="{{ asset('an-nam-logo.svg') }}">
     <link rel="stylesheet" href="{{ asset('site.css') }}?v={{ filemtime(public_path('site.css')) }}">
     <link rel="stylesheet" href="{{ asset('cafe-theme.css') }}?v={{ filemtime(public_path('cafe-theme.css')) }}">
+@include('partials.brand-head')
     <script>
     // Runs before the page is drawn: marks that scripts work (the mobile menu collapses only then),
     // and swaps any picture that fails to load for a neutral placeholder (A01.09, A03.07).
@@ -84,7 +84,7 @@
 <a class="skip-link" href="#main">Bỏ qua tới nội dung chính</a>
 <header class="s-header">
     <div class="s-wrap s-header-inner">
-        <a class="s-brand" href="{{ route('site.home') }}" aria-label="{{ $shop['shop_name'] }}, về trang chủ"><img src="{{ asset('an-nam-logo.svg') }}" alt="Logo {{ $shop['shop_name'] }}" width="40" height="40"><span>{{ $shop['shop_name'] }}</span></a>
+        <a class="s-brand" href="{{ route('site.home') }}" aria-label="{{ $shop['shop_name'] }}, về trang chủ"><img src="{{ \App\Support\Brand::logoUrl() }}" alt="Logo {{ $shop['shop_name'] }}" width="40" height="40"><span>{{ $shop['shop_name'] }}</span></a>
         <button class="s-menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav" data-nav-toggle><span class="s-burger" aria-hidden="true"></span><span class="visually-hidden">Điều hướng</span></button>
         <nav class="s-nav" id="site-nav" aria-label="Điều hướng chính">
             @foreach($navItems as $item)
@@ -200,7 +200,7 @@
         if (!badge) { return; }
         var count = 0;
         try {
-            var cart = JSON.parse(localStorage.getItem('an-nam-site-cart') || 'null');
+            var cart = JSON.parse(localStorage.getItem('cafe-site-cart') || 'null');
             if (cart && Array.isArray(cart.items) && Date.now() - (cart.saved_at || 0) <= 24 * 60 * 60 * 1000) {
                 count = cart.items.reduce(function (sum, line) { return sum + (parseInt(line && line.quantity, 10) || 0); }, 0);
             }
@@ -209,7 +209,7 @@
         badge.hidden = count === 0;
     }
     updateCartCount();
-    window.addEventListener('storage', function (event) { if (!event.key || event.key === 'an-nam-site-cart') { updateCartCount(); } });
+    window.addEventListener('storage', function (event) { if (!event.key || event.key === 'cafe-site-cart') { updateCartCount(); } });
     window.addEventListener('pageshow', function (event) { if (event.persisted) { updateCartCount(); } });
 })();
 </script>

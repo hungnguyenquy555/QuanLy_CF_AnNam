@@ -25,7 +25,13 @@ class BackupVault
 
     private const FRAME_BYTES = 1048576;
 
-    private const NAME_PATTERN = '/^an-nam-(\d{8})-\d{6}-[0-9a-f]{6}\.(zip|zip\.enc|sql|sql\.gz\.enc)$/';
+    private const PREFIX = 'sao-luu-';
+
+    /**
+     * Backups made before the software got a neutral name start with "an-nam-"; they are listed, restored and cleaned up
+     * like the others. The first group is the moment a backup was made.
+     */
+    private const NAME_PATTERN = '/^(?:sao-luu|an-nam)-(\d{8}-\d{6}-[0-9a-f]{6})\.(zip|zip\.enc|sql|sql\.gz\.enc)$/';
 
     /**
      * The folder on this computer that holds the backups.
@@ -43,7 +49,7 @@ class BackupVault
      */
     public static function newName(): string
     {
-        return 'an-nam-'.now()->format('Ymd-His').'-'.(new \DateTimeImmutable)->format('u').'.zip';
+        return self::PREFIX.now()->format('Ymd-His').'-'.(new \DateTimeImmutable)->format('u').'.zip';
     }
 
     /**
@@ -56,7 +62,7 @@ class BackupVault
         return collect(File::files(self::directory()))
             ->map(fn (\SplFileInfo $file): string => $file->getPathname())
             ->filter(fn (string $path): bool => preg_match(self::NAME_PATTERN, basename($path)) === 1)
-            ->sortBy(fn (string $path): string => basename($path))
+            ->sortBy(fn (string $path): string => self::moment($path))
             ->values();
     }
 
@@ -67,8 +73,7 @@ class BackupVault
 
     public static function hasBackupFromToday(): bool
     {
-        return preg_match(self::NAME_PATTERN, basename((string) self::latestLocal()), $matches) === 1
-            && $matches[1] === now()->format('Ymd');
+        return str_starts_with(self::moment((string) self::latestLocal()), now()->format('Ymd').'-');
     }
 
     public static function isEncrypted(string $path): bool
@@ -166,7 +171,7 @@ class BackupVault
         }
         if ($magic !== self::MAGIC) {
             fclose($in);
-            throw new RuntimeException('Tệp không phải bản sao lưu đã mã hóa của An Nam.');
+            throw new RuntimeException('Tệp không phải bản sao lưu đã mã hóa của phần mềm này.');
         }
 
         $out = self::open($target, 'wb');
@@ -263,7 +268,7 @@ class BackupVault
         if ($disk === null) {
             return 0;
         }
-        $files = collect(Storage::disk($disk)->files())->filter(fn (string $file): bool => preg_match(self::NAME_PATTERN, $file) === 1)->sort()->values();
+        $files = collect(Storage::disk($disk)->files())->filter(fn (string $file): bool => preg_match(self::NAME_PATTERN, $file) === 1)->sortBy(fn (string $file): string => self::moment($file))->values();
         $outdated = self::outdated($files, $keep);
         $outdated->each(fn (string $file) => Storage::disk($disk)->delete($file));
 
@@ -277,6 +282,14 @@ class BackupVault
     private static function outdated(Collection $files, int $keep): Collection
     {
         return $keep === 0 ? collect() : $files->slice(0, max(0, $files->count() - $keep));
+    }
+
+    /**
+     * When a backup was made, from its name and whatever its prefix, as text that sorts by time; empty for other files.
+     */
+    private static function moment(string $path): string
+    {
+        return preg_match(self::NAME_PATTERN, basename($path), $matches) === 1 ? $matches[1] : '';
     }
 
     private static function frameLabel(int $position, bool $isLast): string

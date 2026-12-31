@@ -114,7 +114,7 @@
     }
     // Coming from "Đổi size/topping" in the cart: start from the guest's earlier choices and go back to the cart after.
     var editing = null;
-    try { editing = JSON.parse(sessionStorage.getItem('an-nam-site-cart-edit') || 'null'); } catch (e) { editing = null; }
+    try { editing = JSON.parse(sessionStorage.getItem('cafe-site-cart-edit') || 'null'); } catch (e) { editing = null; }
     if (!editing || !editing.line || Number(editing.line.product_id) !== product.id || Date.now() - (editing.at || 0) > 6 * 60 * 60 * 1000) {
         editing = null;
     }

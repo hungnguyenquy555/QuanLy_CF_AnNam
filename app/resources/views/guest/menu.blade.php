@@ -182,7 +182,7 @@
 <script src="{{ asset('combo-picker.js') }}?v={{ filemtime(public_path('combo-picker.js')) }}"></script>
 <script>
 (() => {
-    const storageKey = 'an-nam-cart:{{ $table->qr_token }}';
+    const storageKey = 'cafe-cart:{{ $table->qr_token }}';
     const MAX_QTY = 20;
     const items = [...document.querySelectorAll('.g-item:not(.g-combo)')];
     const comboItems = [...document.querySelectorAll('.g-combo')];

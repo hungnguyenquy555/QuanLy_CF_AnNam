@@ -219,7 +219,7 @@
 </div>
 <script>
 (() => {
-    const key = 'an-nam-inventory-tab';
+    const key = 'cafe-inventory-tab';
     const saved = sessionStorage.getItem(key);
     const show = (id) => { const button = document.getElementById(id); if (button && ! button.classList.contains('active')) { button.click(); } };
     document.addEventListener('DOMContentLoaded', () => { if (saved) { show(saved); } });

@@ -179,7 +179,7 @@ final class RbacService
         }
 
         return (int) DB::table('branches')->insertGetId([
-            'name' => 'An Nam Cafe - Cơ sở chính',
+            'name' => 'Cơ sở chính',
             'code' => 'MAIN',
             'timezone' => 'Asia/Ho_Chi_Minh',
             'active' => true,

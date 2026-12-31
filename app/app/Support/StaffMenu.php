@@ -176,6 +176,7 @@ final class StaffMenu
             ['Báo cáo', 'bi-bar-chart-line', [
                 $this->newLink($seesReports, 'd12.index', 'Tổng quan', 'bi-speedometer2', ['admin']),
                 $this->newLink($seesReports, 'd13.index', 'Báo cáo', 'bi-bar-chart-line', ['admin/reports']),
+                $this->newLink($seesReports, 'f10.index', 'Trợ lý cuối ngày', 'bi-stars'),
             ]],
             ['Thực đơn', 'bi-journal-text', [
                 $this->link($isOwner, 'admin.products', 'Thực đơn', 'bi-journal-text', ['mgmt/d02']),

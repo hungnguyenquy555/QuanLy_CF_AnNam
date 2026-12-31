@@ -4,6 +4,7 @@ use App\Domains\Management\Services\D06_Attendance\AttendanceService;
 use App\Domains\Operations\Services\C03_Bom\RecipeService;
 use App\Domains\Operations\Services\C04_Inventory\StocktakeScheduleService;
 use App\Domains\System\Services\F03_Notification\NotificationScanner;
+use App\Domains\System\Services\F10_Ai\EndOfDayBriefService;
 use App\Models\User;
 use App\Support\BackupVault;
 use App\Support\ProductImage;
@@ -368,3 +369,34 @@ Schedule::call(fn () => app(NotificationScanner::class)->scanIfDue())
     ->everyMinute()
     ->name('Tìm việc cần thông báo cho nhân viên, kể cả khi không ai mở web (F03)')
     ->withoutOverlapping(10);
+
+Artisan::command('cafe:daily-brief {--date= : Ngày báo cáo (YYYY-MM-DD), mặc định hôm nay} {--notify : Gửi thông báo cho chủ quán}', function (): int {
+    $rawDate = $this->option('date');
+    if (is_string($rawDate) && $rawDate !== '') {
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawDate) !== 1) {
+            $this->error('Ngày phải có dạng YYYY-MM-DD.');
+
+            return 1;
+        }
+        $date = CarbonImmutable::parse($rawDate);
+    } else {
+        $date = CarbonImmutable::now();
+    }
+
+    $result = app(EndOfDayBriefService::class)->runScheduledBrief($date, (bool) $this->option('notify'));
+    if ($result['skipped']) {
+        $this->info('Bỏ qua báo cáo ngày '.$date->toDateString().' ('.$result['reason'].').');
+
+        return 0;
+    }
+
+    $this->info('Đã tạo báo cáo cuối ngày '.$date->toDateString().' (#'.$result['insight_id'].', nguồn: '.$result['source'].', đã báo: '.$result['notified'].' chủ quán).');
+
+    return 0;
+})->purpose('Tổng hợp bản tin Trợ lý cuối ngày (F10) và tùy chọn gửi thông báo cho chủ quán');
+
+Schedule::command('cafe:daily-brief --notify')
+    ->dailyAt('22:00')
+    ->timezone('Asia/Ho_Chi_Minh')
+    ->withoutOverlapping(30)
+    ->description('Tổng hợp báo cáo Trợ lý cuối ngày (F10)');

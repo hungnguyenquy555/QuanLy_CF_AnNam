@@ -107,4 +107,21 @@ return [
         'account_number' => (string) env('BANK_WEBHOOK_ACCOUNT', ''),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | End-of-day assistant (PR 3 / F10)
+    |--------------------------------------------------------------------------
+    |
+    | Works 100% offline using deterministic rules when gemini_api_key is empty.
+    | When configured, aggregated operational figures (never customer PII) are
+    | sent to Gemini to write commentary and restock recommendations.
+    |
+    */
+
+    'ai' => [
+        'gemini_api_key' => (string) env('GEMINI_API_KEY', ''),
+        'gemini_model' => (string) env('GEMINI_MODEL', 'gemini-3.6-flash'),
+        'gemini_endpoint' => (string) env('GEMINI_ENDPOINT', 'https://generativelanguage.googleapis.com/v1beta/interactions'),
+    ],
+
 ];

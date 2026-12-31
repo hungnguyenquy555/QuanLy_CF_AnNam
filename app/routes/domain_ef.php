@@ -10,6 +10,7 @@ use App\Domains\Crm\Controllers\E03_PromotionController;
 use App\Domains\Crm\Controllers\E04_VoucherController;
 use App\Domains\System\Controllers\F01_AuthController;
 use App\Domains\System\Controllers\F03_NotificationController;
+use App\Domains\System\Controllers\F10_AiController;
 use App\Http\Middleware\EnsureOwnerTwoFactor;
 use Illuminate\Support\Facades\Route;
 
@@ -176,4 +177,10 @@ Route::middleware(['web', 'auth:web', EnsureOwnerTwoFactor::class])->prefix('sys
     Route::post('/{id}/open', [F03_NotificationController::class, 'open'])->whereNumber('id')->name('open');
     Route::get('/settings', [F03_NotificationController::class, 'settings'])->name('settings');
     Route::post('/settings', [F03_NotificationController::class, 'saveSettings'])->name('settings.save');
+});
+
+// ---- F10 (PR 3: Trợ lý cuối ngày + Gemini API tùy chọn) ----
+Route::middleware(['web', 'auth:web', EnsureOwnerTwoFactor::class])->prefix('sys/f10')->name('f10.')->group(function (): void {
+    Route::get('/', [F10_AiController::class, 'index'])->name('index');
+    Route::post('/brief', [F10_AiController::class, 'generate'])->middleware('throttle:10,1')->name('brief');
 });

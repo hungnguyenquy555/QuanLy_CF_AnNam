@@ -48,4 +48,4 @@ Tệp tạo bảng cũ `2026_12_06_000001_...` đổi đúng một chữ: tên c
 - `composer.json` còn ghi giấy phép MIT; `PRODUCT_NAME`, số hỗ trợ chờ chủ dự án.
 - Biểu đồ giữ màu riêng, không đổi theo màu quán.
 - Gói còn kèm thư viện chỉ dùng khi viết mã (máy này không có `composer` để bỏ).
-- Đối chiếu chuyển khoản, chống robot, máy chủ web mạnh hơn: PR 2. Trợ lý cuối ngày: PR 3. Cả hai chưa duyệt.
+- Đối chiếu chuyển khoản, chống robot, HTTPS: PR 2 đã xong 2026-12-31 (`docs/reports/pr2-bao-mat-chuyen-khoan.md`). Trợ lý cuối ngày (F10 + Gemini API tùy chọn): PR 3 đã xong 2026-12-31 (`docs/reports/F10.md`).

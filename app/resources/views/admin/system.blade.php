@@ -149,6 +149,10 @@
     </div>
 
     <div class="tab-pane fade" id="ai">
+        <div class="alert alert-info d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <span class="small">Trợ lý cuối ngày tự tổng hợp doanh thu, ca két, bất thường và gợi ý nhập hàng (hỗ trợ cả Offline và Gemini API tùy chọn).</span>
+            <a class="btn btn-sm btn-primary" href="{{ route('f10.index') }}"><i class="bi bi-stars me-1"></i>Mở Trợ lý cuối ngày (F10)</a>
+        </div>
         <div class="row g-3"><div class="col-lg-5"><div class="card"><div class="card-header"><h2 class="h6 mb-0">Tạo tóm tắt nội bộ</h2></div><div class="card-body"><form method="post" action="{{ route('admin.system.ai') }}">@csrf
             <div class="mb-2"><select class="form-select" name="kind"><option value="daily_summary">Tóm tắt ngày</option><option value="revenue_alert">Cảnh báo doanh thu</option><option value="stock_alert">Cảnh báo kho</option></select></div>
             <div class="mb-3"><textarea class="form-control" name="input_summary" rows="6" maxlength="5000" placeholder="Dán dữ liệu đã tổng hợp: doanh thu, đơn, tồn kho..." required></textarea></div>

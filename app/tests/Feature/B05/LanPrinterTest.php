@@ -33,12 +33,20 @@ class LanPrinterTest extends TestCase
 
             public ?string $problem = null;
 
+            /** @var list<string> */
+            public array $found = [];
+
             public function send(bool $openDrawer, ?string $document): void
             {
                 if ($this->problem !== null) {
                     throw new PrinterException($this->problem);
                 }
                 $this->sent[] = ['drawer' => $openDrawer, 'document' => $document];
+            }
+
+            public function search(string $ownIp, int $port): array
+            {
+                return $this->found;
             }
         };
         $this->app->instance(LanPrinter::class, $this->printer);
@@ -163,6 +171,24 @@ class LanPrinterTest extends TestCase
         $this->post('/admin/settings/printer/test', ['open_drawer' => '1'])->assertSessionHas('success');
         $this->assertTrue($this->printer->sent[0]['drawer']);
         $this->assertStringStartsWith("\x1B@\x1Dv0\x00".pack('v', 48), $this->printer->sent[0]['document']);
+    }
+
+    public function test_owner_finds_the_printer_without_typing_its_address(): void
+    {
+        config(['app.lan_ip' => '192.168.110.145']);
+        $this->actingAs($this->staff('cashier'))->post('/admin/settings/printer/find')->assertForbidden();
+        $this->actingAs($this->staff('owner'));
+
+        $this->followingRedirects()->post('/admin/settings/printer/find')->assertOk()
+            ->assertSee('Chưa thấy máy in nào trong mạng 192.168.110.x')->assertSee('Không tìm thấy máy in?');
+
+        ShopSettings::save(['printer_port' => '9178']);
+        $this->printer->found = ['192.168.110.50', '192.168.110.7'];
+        $this->followingRedirects()->post('/admin/settings/printer/find')->assertOk()
+            ->assertSee('Đã thấy máy in ở 192.168.110.50')->assertSee('Còn thấy 192.168.110.7')->assertSee('value="192.168.110.50"', false)->assertSee('value="9100"', false);
+        $this->assertSame('', ShopSettings::get('printer_host'), 'Chưa bấm lưu thì chưa đổi cài đặt.');
+        $this->assertFalse(LanPrinter::enabled());
+        $this->assertSame([], $this->printer->sent);
     }
 
     public function test_order_page_offers_the_printer_and_browser_pages_follow_the_paper_width(): void
@@ -302,26 +328,44 @@ class LanPrinterTest extends TestCase
     }
 
     /**
+     * Two stand-ins share one port on loopback addresses, so the search meets nothing else of this machine or its network.
+     */
+    public function test_search_puts_the_receipt_printer_before_other_machines(): void
+    {
+        [$printer, $printerPipes, $port] = $this->standIn('127.0.0.9', 'ready', 0, 2);
+        [$other, $otherPipes] = $this->standIn('127.0.0.5', 'silent', $port, 2);
+
+        $this->assertSame(['127.0.0.9', '127.0.0.5'], (new LanPrinter)->search('127.0.0.1', $port));
+
+        $this->assertSame("\x10\x04\x02", base64_decode((string) stream_get_contents($printerPipes[1])), 'Tìm máy in không được làm ra giấy.');
+        stream_get_contents($otherPipes[1]);
+        proc_close($printer);
+        proc_close($other);
+        $this->assertSame([], (new LanPrinter)->search('127.0.0.1', $port));
+    }
+
+    /**
      * @return array{0: resource, 1: array<int, resource>, 2: int}
      */
-    private function standIn(string $host, string $mode): array
+    private function standIn(string $host, string $mode, int $port = 0, int $visits = 1): array
     {
         $code = <<<'PHP'
-            [, $host, $mode] = $argv;
-            $server = stream_socket_server("tcp://$host:0");
+            [, $host, $mode, $port, $visits] = $argv;
+            $server = stream_socket_server("tcp://$host:$port");
             fwrite(STDERR, substr(strrchr(stream_socket_get_name($server, false), ':'), 1)."\n");
-            $client = stream_socket_accept($server, 10);
             $all = '';
-            while (($part = fread($client, 65536)) !== '' && $part !== false) {
-                $all .= $part;
-                if ($mode !== 'silent' && strlen($all) < 20) {
-                    if (str_ends_with($part, "\x10\x04\x02")) { fwrite($client, $mode === 'cover' ? "\x16" : "\x12"); }
-                    if (str_ends_with($part, "\x10\x04\x04")) { fwrite($client, $mode === 'paper' ? "\x72" : "\x12"); }
+            while ($visits-- > 0 && ($client = stream_socket_accept($server, 10))) {
+                while (($part = fread($client, 65536)) !== '' && $part !== false) {
+                    $all .= $part;
+                    if ($mode !== 'silent' && strlen($all) < 20) {
+                        if (str_ends_with($part, "\x10\x04\x02")) { fwrite($client, $mode === 'cover' ? "\x16" : "\x12"); }
+                        if (str_ends_with($part, "\x10\x04\x04")) { fwrite($client, $mode === 'paper' ? "\x72" : "\x12"); }
+                    }
                 }
             }
             echo base64_encode($all);
             PHP;
-        $process = proc_open([PHP_BINARY, '-r', $code, '--', $host, $mode], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $process = proc_open([PHP_BINARY, '-r', $code, '--', $host, $mode, (string) $port, (string) $visits], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
         $port = (int) fgets($pipes[2]);
         $this->assertGreaterThan(0, $port);
 

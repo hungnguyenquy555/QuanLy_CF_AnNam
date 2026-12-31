@@ -10,11 +10,17 @@ use App\Support\ShopSettings;
  */
 class LanPrinter
 {
+    /** Port that receipt printers listen on unless somebody changed it. */
+    public const PORT = 9100;
+
     private const CONNECT_SECONDS = 2;
 
     private const WRITE_SECONDS = 5;
 
     private const STATUS_MICROSECONDS = 400_000;
+
+    /** A printer behind a Wi-Fi extender answers later than one on a cable. */
+    private const SEARCH_MILLISECONDS = 2500;
 
     /** Pulse on drawer pin 2: 50 ms on, 500 ms off. */
     private const OPEN_DRAWER = "\x1Bp\x00\x19\xFA";
@@ -43,7 +49,7 @@ class LanPrinter
         if (! self::validHost($host)) {
             throw new PrinterException('Chưa nhập địa chỉ máy in trong Cấu hình quán.');
         }
-        $socket = $this->connect($host, ShopSettings::int('printer_port') ?: 9100);
+        $socket = $this->connect($host, ShopSettings::int('printer_port') ?: self::PORT);
         try {
             if ($openDrawer) {
                 $this->write($socket, self::OPEN_DRAWER);
@@ -59,13 +65,67 @@ class LanPrinter
     }
 
     /**
+     * Look for printers in this machine's network, so nobody has to read or type an IP address.
+     *
+     * @return list<string> addresses, those that answer like a receipt printer first
+     */
+    public function search(string $ownIp, int $port): array
+    {
+        $hosts = $this->hostsListening(substr($ownIp, 0, (int) strrpos($ownIp, '.') + 1), $port);
+        $receiptPrinters = array_filter($hosts, fn (string $host): bool => $this->answersLikeReceiptPrinter($host, $port));
+
+        return array_values(array_unique([...$receiptPrinters, ...$hosts]));
+    }
+
+    /**
+     * Knock on all 254 addresses at once. curl does it because PHP on Windows waits half a second to close each unanswered stream.
+     *
+     * @return list<string>
+     */
+    private function hostsListening(string $network, int $port): array
+    {
+        $all = curl_multi_init();
+        foreach (range(1, 254) as $last) {
+            $one = curl_init("http://{$network}{$last}:{$port}");
+            curl_setopt_array($one, [CURLOPT_CONNECT_ONLY => true, CURLOPT_CONNECTTIMEOUT_MS => self::SEARCH_MILLISECONDS, CURLOPT_PROXY => '']);
+            curl_multi_add_handle($all, $one);
+        }
+        do {
+            curl_multi_exec($all, $running);
+            curl_multi_select($all, 0.1);
+        } while ($running > 0);
+        $hosts = [];
+        while ($finished = curl_multi_info_read($all)) {
+            if ($finished['result'] === CURLE_OK) {
+                $hosts[] = (string) curl_getinfo($finished['handle'], CURLINFO_PRIMARY_IP);
+            }
+        }
+        sort($hosts, SORT_NATURAL);
+
+        return $hosts;
+    }
+
+    private function answersLikeReceiptPrinter(string $host, int $port): bool
+    {
+        try {
+            $socket = $this->connect($host, $port);
+            $answer = $this->status($socket, 2);
+            fclose($socket);
+        } catch (PrinterException) {
+            return false;
+        }
+
+        return $answer !== null;
+    }
+
+    /**
      * @return resource
      */
     private function connect(string $host, int $port)
     {
         $socket = @stream_socket_client("tcp://{$host}:{$port}", $errorCode, $errorMessage, self::CONNECT_SECONDS);
         if ($socket === false) {
-            throw new PrinterException("Không kết nối được máy in {$host}. Kiểm tra máy in đã bật và dây mạng đã cắm.");
+            throw new PrinterException("Không kết nối được máy in {$host}. Kiểm tra máy in đã bật, dây mạng đã cắm và cục kích sóng Wi-Fi cạnh máy in (nếu có) còn sáng đèn.");
         }
         stream_set_blocking($socket, false);
 

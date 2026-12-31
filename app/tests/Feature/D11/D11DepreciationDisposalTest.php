@@ -52,7 +52,7 @@ class D11DepreciationDisposalTest extends TestCase
     public function test_depreciation_is_shown_to_cost_viewers(): void
     {
         $accountant = $this->makeStaff('accountant');
-        $assetId = (int) $this->createAsset($accountant, ['cost' => 36_000_000, 'category' => 'pos_device', 'name' => 'Máy POS Sunmi', 'acquired_on' => now()->subMonths(5)->toDateString()])
+        $assetId = (int) $this->createAsset($accountant, ['cost' => 36_000_000, 'category' => 'pos_device', 'name' => 'Máy POS Sunmi', 'acquired_on' => now()->subMonthsNoOverflow(5)->toDateString()])
             ->json('data.id');
 
         $show = $this->actingAs($accountant)->getJson('/mgmt/d11/assets/'.$assetId)->assertOk();
@@ -71,7 +71,7 @@ class D11DepreciationDisposalTest extends TestCase
     {
         $owner = $this->makeStaff('owner');
         $assetId = (int) $this->createAsset($owner, [
-            'cost' => 12_000_000, 'category' => 'refrigerator', 'name' => 'Tủ mát cũ', 'acquired_on' => now()->subMonths(30)->toDateString(),
+            'cost' => 12_000_000, 'category' => 'refrigerator', 'name' => 'Tủ mát cũ', 'acquired_on' => now()->subMonthsNoOverflow(30)->toDateString(),
         ])->json('data.id');
         $maintenanceId = (int) $this->scheduleMaintenance($owner, $assetId)->json('data.id');
 
@@ -111,7 +111,7 @@ class D11DepreciationDisposalTest extends TestCase
         $this->actingAs($owner)->postJson('/mgmt/d11/assets/'.$assetId.'/status', ['status' => 'in_use', 'reason' => 'Dùng lại'])->assertStatus(409);
         $this->scheduleMaintenance($owner, $assetId)->assertStatus(409);
         $this->actingAs($owner)->postJson('/mgmt/d11/assets/'.$assetId, [
-            'name' => 'Đổi tên', 'category' => 'refrigerator', 'acquired_on' => now()->subMonths(30)->toDateString(), 'quantity' => 1,
+            'name' => 'Đổi tên', 'category' => 'refrigerator', 'acquired_on' => now()->subMonthsNoOverflow(30)->toDateString(), 'quantity' => 1,
         ])->assertStatus(409);
         $show = $this->actingAs($owner)->getJson('/mgmt/d11/assets/'.$assetId)->assertOk()->assertJsonPath('data.status', 'disposed');
         $this->assertContains('Thanh lý tài sản', array_column($show->json('history'), 'label'));

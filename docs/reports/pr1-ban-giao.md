@@ -18,6 +18,10 @@ Nhánh `feat/pr1-white-label`, làm ngày 31/12/2026 từ `main` `89b4617`. Khô
 
 - 682 bài thử: 668 đạt, 13 bỏ qua (máy tắt `gd`), 1 hỏng.
 - Bài hỏng: `D11DepreciationDisposalTest::test_disposal_records_book_value...`. Nhánh này không sửa bài thử đó hay phần tài sản. Bài thử lùi 30 tháng từ ngày 31/12, ra 01/07/2024 (tháng 6 không có ngày 31) nên đếm dư một tháng; chạy với đồng hồ ngày 30/12 thì đạt. Phần mềm tính đúng. Cách sửa: `subMonthsNoOverflow`.
+- **Cập nhật 31/12/2026 (chốt sạch PR 1):**
+  - Đã đổi 3 chỗ `subMonths(...)` sang `subMonthsNoOverflow(...)` trong `tests/Feature/D11/D11DepreciationDisposalTest.php`.
+  - Đã thêm kiểm tra `databaseReady()` trong `app/Support/ShopMailbox.php` để không ghi cảnh báo lặp `Shop mailbox unavailable` khi chưa có tệp SQLite (CLI/bản mới chưa cài); kiểm chứng bằng `php artisan --version` số dòng cảnh báo giữ nguyên `19`.
+  - Chạy lại nhóm test trọng tâm (`D11DepreciationDisposalTest`, `ConfigureCafeMailTest`, `TwoFactorEmailOnlyTest`, `F05/`, `F09/`) với `.php-ini` có `gd`: **33/33 đạt** (7.098 assertions, `20.9s`).
 - Gói thật (30,6 MB) giải nén ra thư mục mới, cài bằng cửa sổ thật, tên quán và mật khẩu có dấu. Đăng nhập thật: sai mật khẩu bị từ chối, đúng thì vào và bị yêu cầu bật mã 2 lớp. Soát từng tệp: không có `.env`, dữ liệu, bản sao lưu, `docs/`, ảnh `provided-*`.
 - Mở 175 địa chỉ bằng quyền chủ quán ở quán mới cài và ở quán mẫu: không trang nào lỗi, không còn chữ "An Nam".
 - Quán mẫu 60 ngày: 28 món, 6 nhân viên, 40 khách, 862 đơn. Dựng mất 50 giây bằng `scripts/mo-ban-demo.ps1` (bỏ phần tự mở trình duyệt); đã thử đổi logo và màu trên đó.

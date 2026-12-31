@@ -116,6 +116,9 @@ class ShopMailbox
     private static function stored(): ?array
     {
         try {
+            if (! self::databaseReady()) {
+                return null;
+            }
             $values = Cache::rememberForever(self::CACHE_KEY, function (): array {
                 if (! Schema::hasTable('settings')) {
                     return [];
@@ -136,5 +139,16 @@ class ShopMailbox
 
             return null;
         }
+    }
+
+    private static function databaseReady(): bool
+    {
+        $connection = (string) config('database.default');
+        if (config("database.connections.{$connection}.driver") !== 'sqlite') {
+            return true;
+        }
+        $database = (string) config("database.connections.{$connection}.database");
+
+        return $database === ':memory:' || ($database !== '' && is_file($database));
     }
 }

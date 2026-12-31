@@ -47,7 +47,7 @@ class InstallCommandTest extends TestCase
             ->expectsQuestion('Tên chủ tài khoản', 'TIEM LA')
             ->expectsQuestion('Email đăng nhập của chủ quán', 'khong-phai-email')
             ->expectsQuestion('Email đăng nhập của chủ quán', 'Chu@TiemLa.test')
-            ->expectsQuestion('Đặt mật khẩu đăng nhập, từ 12 ký tự (gõ không hiện ra màn hình)', self::PASSWORD)
+            ->expectsQuestion('Đặt mật khẩu đăng nhập, từ 12 ký tự (máy giấu chữ bạn gõ)', self::PASSWORD)
             ->expectsQuestion('Gõ lại mật khẩu', self::PASSWORD)
             ->doesntExpectOutputToContain('base64:')
             ->doesntExpectOutputToContain(self::PASSWORD)
@@ -91,7 +91,7 @@ class InstallCommandTest extends TestCase
         $given = ['--name' => 'Tiệm Lá', '--address' => '', '--phone' => '', '--bank' => 'Để sau', '--email' => 'chu@tiemla.test'];
         $this->artisan('cafe:install', ['--email' => 'khong-phai-email'] + $given)->assertFailed();
         $this->artisan('cafe:install', ['--bank' => 'Ngân hàng lạ'] + $given)->expectsOutputToContain('trong danh sách')->assertFailed();
-        $ask = 'Đặt mật khẩu đăng nhập, từ 12 ký tự (gõ không hiện ra màn hình)';
+        $ask = 'Đặt mật khẩu đăng nhập, từ 12 ký tự (máy giấu chữ bạn gõ)';
         $this->artisan('cafe:install', $given)
             ->expectsQuestion($ask, 'ngan')
             ->expectsQuestion($ask, self::PASSWORD)->expectsQuestion('Gõ lại mật khẩu', 'khac-han-mat-khau')
@@ -109,7 +109,7 @@ class InstallCommandTest extends TestCase
         file_put_contents($this->folder.'/.env', "APP_KEY={$keys['APP_KEY']}\nCAFE_BACKUP_KEY={$keys['CAFE_BACKUP_KEY']}\nMY_OWN_LINE=giu\n");
 
         $this->artisan('cafe:install', ['--name' => 'Tiệm Lá', '--address' => '', '--phone' => '', '--bank' => 'Để sau', '--email' => 'chu@tiemla.test', '--port' => '8010'])
-            ->expectsQuestion('Đặt mật khẩu đăng nhập, từ 12 ký tự (gõ không hiện ra màn hình)', self::PASSWORD)
+            ->expectsQuestion('Đặt mật khẩu đăng nhập, từ 12 ký tự (máy giấu chữ bạn gõ)', self::PASSWORD)
             ->expectsQuestion('Gõ lại mật khẩu', self::PASSWORD)
             ->assertSuccessful();
 

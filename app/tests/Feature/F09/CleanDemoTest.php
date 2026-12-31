@@ -3,9 +3,11 @@
 namespace Tests\Feature\F09;
 
 use App\Support\CleanDemo;
+use GuzzleHttp\Cookie\CookieJar;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -192,6 +194,45 @@ class CleanDemoTest extends TestCase
         $this->assertSame(['static', 'DEMO', 'APP', 'APP'], array_values(array_slice($answers, 0, 4)));
         foreach (array_slice($answers, 4) as $address => $answer) {
             $this->assertContains($answer, ['', 'APP'], $address);
+        }
+    }
+
+    /**
+     * Through a real web server, because PHP's own one hides the folder names from Laravel's usual place to look: a logo
+     * sent to the opened demo once landed among the uploads of the shop installed here.
+     */
+    public function test_a_picture_sent_to_the_opened_demo_stays_in_the_demo(): void
+    {
+        $free = stream_socket_server('tcp://127.0.0.1:0');
+        $port = (int) Str::afterLast(stream_socket_get_name($free, false), ':');
+        fclose($free);
+        $server = CleanDemo::server(self::$folders[1], $port, '127.0.0.1')->start();
+
+        try {
+            $cookies = new CookieJar;
+            $visitor = fn () => Http::baseUrl("http://127.0.0.1:$port")->withOptions(['cookies' => $cookies])->timeout(20)->retry(40, 250, throw: false);
+            $token = fn (string $page): string => preg_match('/name="_token" value="([^"]+)"/', $page, $found) === 1 ? $found[1] : '';
+            $page = $visitor()->get('/login')->body();
+            $this->assertStringContainsString(CleanDemo::SHOP_NAME, $page);
+            $visitor()->asForm()->post('/login/demo/owner', ['_token' => $token($page)]);
+            $settings = $visitor()->get('/admin/settings')->body();
+            $this->assertStringContainsString('brand_logo', $settings, 'signed in as the made-up owner');
+
+            $row = "\0".str_repeat("\x1f\x5c\x3a", 96);
+            $chunk = fn (string $type, string $data): string => pack('N', strlen($data)).$type.$data.pack('N', crc32($type.$data));
+            $png = "\x89PNG\r\n\x1a\n".$chunk('IHDR', pack('NNCCCCC', 96, 96, 8, 2, 0, 0, 0)).$chunk('IDAT', gzcompress(str_repeat($row, 96))).$chunk('IEND', '');
+            $visitor()->attach('brand_logo', $png, 'logo.png')->post(route('admin.settings.brand', absolute: false), ['_token' => $token($settings)]);
+
+            $logo = (string) $this->open(1)->query("select value from settings where key = 'brand_logo'")->fetchColumn();
+            $this->assertMatchesRegularExpression('#^storage/brand/\w+\.png$#', $logo);
+            $file = substr($logo, strlen('storage/'));
+            $strays = array_filter([storage_path('app/public/'.$file), base_path('storage/app/public/'.$file)], is_file(...));
+            array_map(unlink(...), array_unique($strays));
+            $this->assertSame([], $strays, 'nothing was written among the uploads of the shop installed here');
+            $this->assertSame($png, file_get_contents(self::$folders[1].'/kho/app/public/'.$file));
+            $this->assertSame($png, $visitor()->get('/'.$logo)->body());
+        } finally {
+            $server->stop();
         }
     }
 

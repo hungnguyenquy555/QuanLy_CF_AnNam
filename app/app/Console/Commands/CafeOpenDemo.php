@@ -42,8 +42,7 @@ class CafeOpenDemo extends Command
             return self::FAILURE;
         }
 
-        $server = CleanDemo::process($folder, CleanDemo::database($folder), ['-S', '0.0.0.0:'.$port, '-t', public_path(), base_path('../scripts/demo-router.php')], $port)
-            ->forever()->quietly()->start();
+        $server = CleanDemo::server($folder, $port)->start();
         $here = "http://localhost:$port/login";
         if (! $this->showsTheDemo($server, $port)) {
             $server->stop();

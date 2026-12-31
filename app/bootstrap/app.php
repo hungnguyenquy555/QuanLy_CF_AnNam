@@ -57,9 +57,12 @@ $app = Application::configure(basePath: dirname(__DIR__))
         });
     })->create();
 
-// The demo shop (App\Support\CleanDemo) names its own folder here, so it never reads the .env of the shop on this computer.
+// The demo shop (App\Support\CleanDemo) names its own folder here, so it never reads the .env of the shop on this computer
+// and never writes among its uploads and logs. The second line is needed because Laravel looks for LARAVEL_STORAGE_PATH only
+// in $_ENV and $_SERVER, and PHP's own web server puts it in neither.
 if (is_string($folder = getenv('CAFE_ENV_PATH')) && $folder !== '') {
     $app->useEnvironmentPath($folder);
+    $app->useStoragePath($folder.'/kho');
 }
 
 return $app;

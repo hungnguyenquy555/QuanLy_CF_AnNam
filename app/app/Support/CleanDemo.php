@@ -139,6 +139,15 @@ class CleanDemo
     }
 
     /**
+     * The demo's web server. Pictures sent to it stay in the demo's folder; scripts/demo-router.php serves them from there.
+     */
+    public static function server(string $folder, int $port, string $listen = '0.0.0.0'): PendingProcess
+    {
+        return self::process($folder, self::database($folder), ['-S', $listen.':'.$port, '-t', public_path(), base_path('../scripts/demo-router.php')], $port)
+            ->forever()->quietly();
+    }
+
+    /**
      * Stops when this process is not one of the demo's own: checked before the first row is written.
      */
     public static function assertOwnProcess(): void

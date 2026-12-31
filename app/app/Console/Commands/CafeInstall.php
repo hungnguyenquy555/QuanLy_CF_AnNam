@@ -15,6 +15,8 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use RuntimeException;
+use Symfony\Component\Console\Formatter\OutputFormatter;
+use Symfony\Component\Console\Question\ChoiceQuestion;
 
 /**
  * First set-up on the computer of a new shop. Every answer is checked before anything is written, and a computer that
@@ -102,7 +104,7 @@ class CafeInstall extends Command
     {
         $given = $this->option($option);
         for ($try = 1; ; $try++) {
-            $value = trim((string) ($given ?? $this->ask($question)));
+            $value = trim((string) ($given ?? $this->typed($question)));
             $check = Validator::make(['answer' => $value === '' ? null : $value], ['answer' => $rules], [], ['answer' => mb_strtolower($question)]);
             if ($check->passes()) {
                 return $value;
@@ -122,7 +124,10 @@ class CafeInstall extends Command
     private function bank(): array
     {
         $given = $this->option('bank');
-        $name = $given ?? $this->choice('Ngân hàng nhận chuyển khoản', [self::NO_BANK, ...array_values(VietQr::BANKS)], 0);
+        $question = new ChoiceQuestion('Ngân hàng nhận chuyển khoản', [self::NO_BANK, ...array_values(VietQr::BANKS)], 0);
+        // Completing the name while typing leaves stray digits on the line in a plain Windows console.
+        $question->setAutocompleterValues(null);
+        $name = $given ?? $this->output->askQuestion($question);
         if ($name === self::NO_BANK) {
             return [];
         }
@@ -145,19 +150,41 @@ class CafeInstall extends Command
     private function password(): string
     {
         for ($try = 1; $try <= 3; $try++) {
-            $password = (string) $this->secret('Đặt mật khẩu đăng nhập, từ '.self::PASSWORD_LENGTH.' ký tự (gõ không hiện ra màn hình)');
+            $password = $this->typed('Đặt mật khẩu đăng nhập, từ '.self::PASSWORD_LENGTH.' ký tự (máy giấu chữ bạn gõ)', secret: true);
             if (mb_strlen($password) < self::PASSWORD_LENGTH) {
                 $this->warn('Mật khẩu cần ít nhất '.self::PASSWORD_LENGTH.' ký tự.');
 
                 continue;
             }
-            if ($password === (string) $this->secret('Gõ lại mật khẩu')) {
+            if ($password === $this->typed('Gõ lại mật khẩu', secret: true)) {
                 return $password;
             }
             $this->warn('Hai lần gõ không giống nhau.');
         }
 
         throw new RuntimeException('Chưa đặt được mật khẩu.');
+    }
+
+    /**
+     * What the person types. A Windows console hands PHP its text in an old code page that has no letters like "ộ" or "ử",
+     * so there PowerShell reads the line, as Unicode, and passes it on.
+     */
+    private function typed(string $question, bool $secret = false): string
+    {
+        if (PHP_OS_FAMILY === 'Windows' && ! $this->laravel->runningUnitTests() && stream_isatty(STDIN)) {
+            $this->line("\n <info>".OutputFormatter::escape($question).'</info>:');
+            $this->output->write(' > ');
+            $read = $secret
+                ? '$line = [Runtime.InteropServices.Marshal]::PtrToStringUni([Runtime.InteropServices.Marshal]::SecureStringToGlobalAllocUnicode((Read-Host -AsSecureString)))'
+                : '$line = Read-Host';
+            $process = proc_open(['powershell', '-NoProfile', '-Command', $read.'; [Console]::Out.Write("<" + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$line)) + ">")'], [STDIN, ['pipe', 'w'], STDERR], $pipes);
+            $sent = $process ? (string) stream_get_contents($pipes[1]) : '';
+            if ($process && proc_close($process) === 0 && preg_match('/<([A-Za-z0-9+\/=]*)>$/', $sent, $line) === 1) {
+                return (string) base64_decode($line[1]);
+            }
+        }
+
+        return (string) ($secret ? $this->secret($question) : $this->ask($question));
     }
 
     /**

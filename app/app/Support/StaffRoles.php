@@ -71,6 +71,14 @@ class StaffRoles
             || User::query()->where('email', $account['email'])->where('active', true)->where('role', 'owner')->exists());
     }
 
+    /**
+     * Whether this account is one of the quick sign-in buttons: anyone may enter it, so a second factor protects nothing.
+     */
+    public static function isQuickAccount(string $email): bool
+    {
+        return in_array($email, array_column(self::quickAccounts(), 'email'), true);
+    }
+
     public static function can(?string $role, string $screen): bool
     {
         return in_array($screen, self::SCREENS[$role] ?? [], true);

@@ -25,6 +25,8 @@ class NoHardcodedBrandTest extends TestCase
         'app/Domains/System/Services/F07_SecurityBackup/BackupArchive.php' => ["'an-nam-app-key|'"],
         // Backups made before the neutral file name must still be found, restored and cleaned up.
         'app/Support/BackupVault.php' => ['start with "an-nam-"', '(?:sao-luu|an-nam)-'],
+        // The demo shop looks for the name in its own data, to refuse it.
+        'app/Support/CleanDemo.php' => ['return preg_match('],
     ];
 
     public function test_no_shop_is_named_in_the_files_that_are_handed_over(): void

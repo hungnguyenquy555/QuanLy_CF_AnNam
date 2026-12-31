@@ -10,7 +10,7 @@ use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
-return Application::configure(basePath: dirname(__DIR__))
+$app = Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
         commands: __DIR__.'/../routes/console.php',
@@ -56,3 +56,10 @@ return Application::configure(basePath: dirname(__DIR__))
                     : ($exception->getMessage() ?: $blockedStatuses[$status])]);
         });
     })->create();
+
+// The demo shop (App\Support\CleanDemo) names its own folder here, so it never reads the .env of the shop on this computer.
+if (is_string($folder = getenv('CAFE_ENV_PATH')) && $folder !== '') {
+    $app->useEnvironmentPath($folder);
+}
+
+return $app;

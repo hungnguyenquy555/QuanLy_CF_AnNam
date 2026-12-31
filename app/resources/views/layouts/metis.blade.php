@@ -148,7 +148,7 @@
                 @if(session('warning'))
                     <div class="alert alert-warning" role="alert"><i class="bi bi-shield-exclamation me-2"></i>{{ session('warning') }}</div>
                 @endif
-                @if($currentUser->role === 'owner' && $currentUser->two_factor_confirmed_at === null && ! request()->is('account/two-factor*'))
+                @if($currentUser->role === 'owner' && $currentUser->two_factor_confirmed_at === null && ! request()->is('account/two-factor*') && ! \App\Support\StaffRoles::isQuickAccount($currentUser->email))
                     <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2" role="alert">
                         <span><i class="bi bi-shield-exclamation me-2"></i>Chưa bật xác thực 2 lớp cho tài khoản chủ quán.</span>
                         <a class="btn btn-sm btn-warning" href="{{ route('account.two-factor') }}">Bật ngay</a>

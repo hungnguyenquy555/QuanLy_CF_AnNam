@@ -270,7 +270,7 @@ final class FinanceReportService
                 $capitalIn += $signed;
             } elseif ($nature === 'capital_out') {
                 $capitalOut += $signed;
-            } elseif ($nature === 'other_income' || ($direction === 'in' && $nature !== 'capital_in')) {
+            } elseif ($nature === 'other_income' || ($direction === 'in' && ! $isReversalOpposite)) {
                 $otherIncomeTotal += $signed;
             } elseif ($isOperating || ($isReversalOpposite && $this->categories->isOperatingExpenseNature($nature))) {
                 $operatingTotal += $signed;

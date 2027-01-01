@@ -26,6 +26,8 @@ class CashShiftService
 
     public const PREFIX_EXPENSE = '[Chi';
 
+    public const PREFIX_EXPENSE_CANCEL = '[Hủy chi #';
+
     public const PREFIX_HANDOVER_IN = '[Bàn giao vào]';
 
     public const PREFIX_HANDOVER_OUT = '[Bàn giao ra]';
@@ -45,6 +47,8 @@ class CashShiftService
 
     /** Hạn mức chi mặc định trong ca mà thu ngân được tự ghi (B06.07). */
     public const DEFAULT_EXPENSE_LIMIT = 1000000;
+
+    public function __construct(private readonly DrawerExpenseSlip $slips) {}
 
     public function find(int $id): ?object
     {
@@ -167,7 +171,7 @@ class CashShiftService
     }
 
     /**
-     * B06.06 / B06.07 / B06.09: ghi movement tiền mặt vào ca đang mở.
+     * B06.06 / B06.07 / B06.09: ghi movement tiền mặt vào ca đang mở. Khoản chi có phiếu chi đi kèm ({@see DrawerExpenseSlip}).
      *
      * @param  array{kind: string, amount: int, reason: string, category?: string|null, voucher_ref?: string|null, counterpart_name?: string|null, counterpart_id?: int|null}  $data
      * @return array<string, mixed>
@@ -195,9 +199,11 @@ class CashShiftService
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
+            $slipCode = $kind === 'expense' ? $this->slips->attach($movementId, $shift, $data, $actorId) : null;
 
             AuditService::record('shift.movement.'.$kind, 'cash_shift', (int) $shift->id, [
                 'movement_id' => $movementId,
+                'slip_code' => $slipCode,
                 'amount' => $data['amount'],
                 'reason' => $data['reason'],
                 'category' => $data['category'] ?? null,
@@ -205,7 +211,47 @@ class CashShiftService
                 'counterpart_id' => $data['counterpart_id'] ?? null,
             ], null, null, null, $shift->branch_id ? (int) $shift->branch_id : null, $actorId);
 
-            return ['resource_type' => 'cash_movement', 'resource_id' => $movementId, 'movement_id' => $movementId, 'status_code' => 201];
+            return ['resource_type' => 'cash_movement', 'resource_id' => $movementId, 'movement_id' => $movementId, 'slip_code' => $slipCode, 'status_code' => 201];
+        });
+    }
+
+    /**
+     * Hủy khoản chi ghi nhầm khi ca còn mở: trả tiền lại két bằng một dòng ngược và đảo phiếu chi đi kèm, không xóa dòng
+     * cũ (BR-04). Người ghi khoản chi tự hủy được, của người khác thì cần quản lý.
+     *
+     * @return array<string, mixed>
+     */
+    public function cancelExpense(int $shiftId, int $movementId, string $reason, int $actorId, bool $actorCanApprove, string $idempotencyKey): array
+    {
+        $payload = ['shift_id' => $shiftId, 'movement_id' => $movementId, 'reason' => $reason];
+
+        return IdempotencyService::run('b06.shift.expense_cancel', $idempotencyKey, $payload, function () use ($shiftId, $movementId, $reason, $actorId, $actorCanApprove): array {
+            $shift = $this->requireOpenShift($shiftId);
+            $movement = DB::table('cash_movements')->where('id', $movementId)->where('cash_shift_id', $shift->id)->first();
+            abort_unless($movement !== null && str_starts_with((string) $movement->reason, self::PREFIX_EXPENSE), 404, 'Không tìm thấy khoản chi này trong ca.');
+            abort_unless($actorCanApprove || (int) $movement->user_id === $actorId, 403, 'Chỉ người ghi khoản chi hoặc quản lý mới hủy được.');
+            $mark = self::PREFIX_EXPENSE_CANCEL.$movementId.'] ';
+            abort_if(DB::table('cash_movements')->where('cash_shift_id', $shift->id)->where('reason', 'like', $mark.'%')->exists(), 409, 'Khoản chi này đã được hủy rồi.');
+
+            $slipCode = $this->slips->reverse($movement, $reason, $actorId);
+            $returnId = (int) DB::table('cash_movements')->insertGetId([
+                'cash_shift_id' => $shift->id,
+                'user_id' => $actorId,
+                'type' => 'in',
+                'amount' => (int) $movement->amount,
+                'reason' => DrawerExpenseSlip::withCode($mark.$this->expenseText($movement).': '.$reason, $slipCode),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            AuditService::record('shift.expense_cancelled', 'cash_shift', (int) $shift->id, [
+                'movement_id' => $movementId,
+                'return_movement_id' => $returnId,
+                'amount' => (int) $movement->amount,
+                'slip_code' => $slipCode,
+            ], null, null, $reason, $shift->branch_id ? (int) $shift->branch_id : null, $actorId);
+
+            return ['resource_type' => 'cash_movement', 'resource_id' => $returnId, 'amount' => (int) $movement->amount, 'slip_code' => $slipCode, 'status_code' => 201];
         });
     }
 
@@ -447,7 +493,7 @@ class CashShiftService
             $refundsByMethod[$method] ??= (int) $row->total;
         }
 
-        $buckets = ['other_in' => 0, 'expense' => 0, 'handover_in' => 0, 'handover_out' => 0];
+        $buckets = ['other_in' => 0, 'expense' => 0, 'expense_cancel' => 0, 'handover_in' => 0, 'handover_out' => 0];
         foreach (DB::table('cash_movements')->where('cash_shift_id', $shift->id)->get(['type', 'amount', 'reason']) as $movement) {
             $buckets[$this->classify($movement)] += (int) $movement->amount;
         }
@@ -463,7 +509,7 @@ class CashShiftService
             'cash_sales' => $salesByMethod['cash'],
             'cash_refunds' => $refundsByMethod['cash'],
             'other_in' => $buckets['other_in'],
-            'expense' => $buckets['expense'],
+            'expense' => $buckets['expense'] - $buckets['expense_cancel'],
             'handover_in' => $buckets['handover_in'],
             'handover_out' => $buckets['handover_out'],
         ];
@@ -507,20 +553,28 @@ class CashShiftService
     }
 
     /**
-     * Movement của ca, đã phân loại.
+     * Movement của ca, đã phân loại. Khoản chi có thêm nội dung, mã phiếu, danh mục và đã hủy hay chưa.
      */
     public function movements(int $shiftId): Collection
     {
-        return DB::table('cash_movements as m')
+        $rows = DB::table('cash_movements as m')
             ->leftJoin('users as u', 'u.id', '=', 'm.user_id')
             ->where('m.cash_shift_id', $shiftId)
             ->orderByDesc('m.id')
-            ->get(['m.*', 'u.name as user_name'])
-            ->map(function (object $row): object {
-                $row->kind = $this->classify($row);
+            ->get(['m.*', 'u.name as user_name']);
+        $categories = $this->slips->categoryNames($rows->pluck('id')->map(fn (mixed $id): int => (int) $id)->all());
+        $cancelled = $rows->map(fn (object $row): int => preg_match('/^\[Hủy chi #(\d+)\]/u', (string) $row->reason, $match) === 1 ? (int) $match[1] : 0)->filter()->flip();
 
-                return $row;
-            });
+        return $rows->map(function (object $row) use ($categories, $cancelled): object {
+            $row->kind = $this->classify($row);
+            $row->text = in_array($row->kind, ['expense', 'expense_cancel'], true) ? $this->expenseText($row) : (string) $row->reason;
+            $row->slip_code = DrawerExpenseSlip::codeIn((string) $row->reason);
+            $row->category_name = $categories[(int) $row->id] ?? null;
+            $row->cancelled = $cancelled->has((int) $row->id);
+            $row->cancellable = ! $row->cancelled && str_starts_with((string) $row->reason, self::PREFIX_EXPENSE);
+
+            return $row;
+        });
     }
 
     public function adjustments(int $shiftId): Collection
@@ -619,7 +673,11 @@ class CashShiftService
     {
         $reason = (string) $movement->reason;
         if ($movement->type === 'in') {
-            return str_starts_with($reason, self::PREFIX_HANDOVER_IN) ? 'handover_in' : 'other_in';
+            return match (true) {
+                str_starts_with($reason, self::PREFIX_HANDOVER_IN) => 'handover_in',
+                str_starts_with($reason, self::PREFIX_EXPENSE_CANCEL) => 'expense_cancel',
+                default => 'other_in',
+            };
         }
 
         return str_starts_with($reason, self::PREFIX_HANDOVER_OUT) ? 'handover_out' : 'expense';
@@ -631,18 +689,24 @@ class CashShiftService
     }
 
     /**
+     * Nội dung khoản chi, bỏ phần đánh dấu ở đầu và mã phiếu ở cuối.
+     */
+    private function expenseText(object $movement): string
+    {
+        return (string) preg_replace('/^\[[^\]]*\]\s*/u', '', DrawerExpenseSlip::withoutCode((string) $movement->reason));
+    }
+
+    /**
      * @param  array<string, mixed>  $data
      */
     private function composeReason(string $kind, array $data): string
     {
-        $category = trim((string) ($data['category'] ?? ''));
         $reason = trim((string) $data['reason']);
-        $voucher = trim((string) ($data['voucher_ref'] ?? ''));
         $counterpart = trim((string) ($data['counterpart_name'] ?? ''));
 
         return match ($kind) {
-            'other_in' => self::PREFIX_OTHER_IN.($category !== '' ? '/'.$category : '').'] '.$reason,
-            'expense' => self::PREFIX_EXPENSE.($category !== '' ? '/'.$category : '').'] '.$reason.($voucher !== '' ? ' (CT: '.$voucher.')' : ''),
+            'other_in' => self::PREFIX_OTHER_IN.'] '.$reason,
+            'expense' => self::PREFIX_EXPENSE.'] '.$reason,
             'handover_in' => self::PREFIX_HANDOVER_IN.' từ '.$counterpart.': '.$reason,
             'handover_out' => self::PREFIX_HANDOVER_OUT.' cho '.$counterpart.': '.$reason,
         };

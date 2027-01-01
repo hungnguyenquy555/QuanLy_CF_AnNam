@@ -128,6 +128,7 @@ Route::middleware(['web', 'auth:web', EnsureOwnerTwoFactor::class])->group(funct
         Route::get('/{id}', [B06_CashShiftController::class, 'show'])->whereNumber('id')->name('show');
         Route::get('/{id}/print', [B06_CashShiftController::class, 'print'])->whereNumber('id')->name('print');
         Route::post('/{id}/movement', [B06_CashShiftController::class, 'movement'])->whereNumber('id')->name('movement');
+        Route::post('/{id}/movement/{movementId}/cancel', [B06_CashShiftController::class, 'cancelExpense'])->whereNumber(['id', 'movementId'])->name('movement.cancel');
         Route::post('/{id}/handover', [B06_CashShiftController::class, 'handover'])->whereNumber('id')->name('handover');
         Route::post('/{id}/close', [B06_CashShiftController::class, 'close'])->whereNumber('id')->name('close');
         Route::post('/{id}/review', [B06_CashShiftController::class, 'review'])->whereNumber('id')->name('review');

@@ -78,7 +78,30 @@
                 <div class="card-header">Phiếu thu / chi trong ca</div>
                 <ul class="list-group list-group-flush">
                     @forelse($movements as $movement)
-                        <li class="list-group-item small">{{ \App\Support\VnDate::show($movement->created_at) }} · {{ $movement->type === 'in' ? '+' : '−' }}{{ $money($movement->amount) }} · {{ $movement->reason }} · {{ $movement->user_name }}</li>
+                        @php($mayCancel = $movement->cancellable && $canOperate && ($canApprove || (int) $movement->user_id === (int) auth()->id()))
+                        <li class="list-group-item small">
+                            <div class="d-flex justify-content-between align-items-start gap-2">
+                                <div>
+                                    <span @class(['text-decoration-line-through text-muted' => $movement->cancelled])>{{ \App\Support\VnDate::show($movement->created_at) }} · {{ $movement->type === 'in' ? '+' : '−' }}{{ $money($movement->amount) }} · {{ $movement->kind === 'expense_cancel' ? 'Hủy khoản chi · ' : '' }}{{ $movement->text }}</span>
+                                    @if($movement->cancelled)<span class="badge text-bg-secondary">Đã hủy</span>@endif
+                                    <div class="text-muted">{{ $movement->user_name }}@if($movement->category_name) · {{ $movement->category_name }}@endif @if($movement->slip_code) · {{ $movement->slip_code }}@endif</div>
+                                </div>
+                                @if($mayCancel)
+                                    <button class="btn btn-sm btn-outline-danger" type="button" data-bs-toggle="collapse" data-bs-target="#b06-cancel-{{ $movement->id }}" aria-expanded="false" aria-controls="b06-cancel-{{ $movement->id }}">Hủy</button>
+                                @endif
+                            </div>
+                            @if($mayCancel)
+                                <form class="collapse mt-2" id="b06-cancel-{{ $movement->id }}" method="post" action="{{ route('b06.movement.cancel', [$shift->id, $movement->id]) }}">
+                                    @csrf
+                                    <input type="hidden" name="idempotency_key" value="{{ \Illuminate\Support\Str::uuid() }}">
+                                    <label class="form-label small" for="b06-cancel-reason-{{ $movement->id }}">Lý do hủy (tiền sẽ cộng lại vào két)</label>
+                                    <div class="d-flex gap-2">
+                                        <input class="form-control form-control-sm" id="b06-cancel-reason-{{ $movement->id }}" name="reason" maxlength="100" required placeholder="Ví dụ: gõ nhầm số tiền">
+                                        <button class="btn btn-sm btn-danger text-nowrap">Xác nhận hủy</button>
+                                    </div>
+                                </form>
+                            @endif
+                        </li>
                     @empty
                         <li class="list-group-item small text-muted">Chưa có dữ liệu</li>
                     @endforelse
@@ -95,16 +118,27 @@
                     <div class="col-6">
                         <label class="form-label small" for="b06-kind">Loại</label>
                         <select class="form-select form-select-sm" id="b06-kind" name="kind">
+                            <option value="expense">Chi</option>
                             <option value="other_in">Thu khác</option>
-                            <option value="expense">Chi (hạn mức thu ngân {{ $money($expenseLimit) }})</option>
                             <option value="handover_in">Bàn giao vào két</option>
                             <option value="handover_out">Bàn giao ra khỏi két</option>
                         </select>
                     </div>
                     <div class="col-6"><label class="form-label small" for="b06-amount">Số tiền (₫)</label><input class="form-control form-control-sm" id="b06-amount" name="amount" type="number" min="1" required></div>
+                    <div class="col-12 form-text mt-1" data-b06-for="expense">Chi trên {{ $money($expenseLimit) }} cần quản lý ghi, kèm số chứng từ.</div>
+                    @if($expenseCategories->isNotEmpty())
+                    <div class="col-12" data-b06-for="expense">
+                        <label class="form-label small" for="b06-category">Khoản chi</label>
+                        <select class="form-select form-select-sm" id="b06-category" name="category" required>
+                            <option value="">Chọn khoản chi</option>
+                            @foreach($expenseCategories as $category)<option value="{{ $category->code }}">{{ $category->name }}{{ $category->nature === 'inventory_purchase' ? ' (đá, chanh, sữa…)' : '' }}</option>@endforeach
+                        </select>
+                        <div class="form-text">Mua đá, chanh, sữa… để pha chế: chọn mục nhập hàng, vì lãi lỗ đã trừ nguyên liệu lúc pha từng ly. Các mục khác được trừ vào lãi lỗ ngay.</div>
+                    </div>
+                    @endif
                     <div class="col-12"><label class="form-label small" for="b06-reason">Lý do</label><input class="form-control form-control-sm" id="b06-reason" name="reason" maxlength="150" required></div>
-                    <div class="col-6"><label class="form-label small" for="b06-voucher">Số chứng từ</label><input class="form-control form-control-sm" id="b06-voucher" name="voucher_ref" maxlength="40"></div>
-                    <div class="col-6">
+                    <div class="col-12"><label class="form-label small" for="b06-voucher">Số chứng từ</label><input class="form-control form-control-sm" id="b06-voucher" name="voucher_ref" maxlength="40"><div class="form-text" data-b06-for="expense">Trả tiền cho phiếu đã lập ở Thu chi, Bảng lương… thì gõ mã phiếu (PC-…) để không tính hai lần.</div></div>
+                    <div class="col-12" data-b06-for="handover_in handover_out">
                         <label class="form-label small" for="b06-counterpart">Người giao/nhận</label>
                         <select class="form-select form-select-sm" id="b06-counterpart" name="counterpart_id">
                             <option value="">—</option>
@@ -133,3 +167,21 @@
     </div>
 @endif
 @endsection
+
+@if($shift && $canOperate)
+@push('scripts')
+<script>
+(() => {
+    // Chỉ hiện ô cần cho loại đang chọn; ô ẩn bị khóa nên không gửi đi.
+    const kind = document.getElementById('b06-kind');
+    const sync = () => document.querySelectorAll('[data-b06-for]').forEach((box) => {
+        const shown = box.dataset.b06For.split(' ').includes(kind.value);
+        box.hidden = ! shown;
+        box.querySelectorAll('input, select').forEach((field) => { field.disabled = ! shown; });
+    });
+    kind.addEventListener('change', sync);
+    sync();
+})();
+</script>
+@endpush
+@endif

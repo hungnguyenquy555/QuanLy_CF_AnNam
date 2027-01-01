@@ -2,6 +2,7 @@
 
 namespace App\Domains\Management\Services\D08_ExpenseIncome;
 
+use App\Domains\Pos\Services\B06_CashShift\DrawerExpenseSlip;
 use App\Domains\Shared\AuditService;
 use App\Domains\Shared\DocumentSequenceService;
 use App\Domains\Shared\IdempotencyService;
@@ -678,7 +679,19 @@ final class VoucherService
     public function reverseVoucher(int $id, array $data, object $actor, ?string $idempotencyKey = null): object
     {
         abort_unless($this->canFullManage($actor), 403, 'Chỉ Chủ quán hoặc Kế toán mới có quyền lập chứng từ đảo/điều chỉnh.');
+        abort_if(DrawerExpenseSlip::belongsToOpenShift((string) DB::table('finance_vouchers')->where('id', $id)->value('source_key')), 409,
+            'Khoản chi này lấy từ két của ca đang mở. Hãy bấm Hủy ở trang Ca & két tiền để tiền trong két cũng được sửa.');
 
+        return $this->reverseForModule($id, $data, $actor, $idempotencyKey);
+    }
+
+    /**
+     * Lập chứng từ đảo cho phân hệ khác; phân hệ gọi phải tự kiểm tra quyền trước.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function reverseForModule(int $id, array $data, object $actor, ?string $idempotencyKey = null): object
+    {
         $mode = (string) ($data['mode'] ?? 'reverse');
         $reason = trim((string) ($data['reason'] ?? ''));
         abort_if($reason === '', 422, 'Vui lòng nhập lý do đảo/điều chỉnh chứng từ.');

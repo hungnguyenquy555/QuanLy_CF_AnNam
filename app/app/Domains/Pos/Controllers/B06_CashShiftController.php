@@ -3,6 +3,7 @@
 namespace App\Domains\Pos\Controllers;
 
 use App\Domains\Pos\Services\B06_CashShift\CashShiftService;
+use App\Domains\Pos\Services\B06_CashShift\DrawerExpenseSlip;
 use App\Domains\Shared\DomainController;
 use App\Domains\Shared\RbacService;
 use Illuminate\Http\JsonResponse;
@@ -20,6 +21,7 @@ class B06_CashShiftController extends DomainController
 {
     public function __construct(
         private readonly CashShiftService $shifts,
+        private readonly DrawerExpenseSlip $slips,
     ) {}
 
     /**
@@ -49,6 +51,7 @@ class B06_CashShiftController extends DomainController
             'overdue' => $overdue,
             'warningHours' => $this->shifts->warningHours(),
             'expenseLimit' => $this->shifts->expenseLimit(),
+            'expenseCategories' => $shift ? $this->slips->categories() : collect(),
             'registers' => $this->shifts->registers(),
             'staff' => $this->cashierCandidates(),
             'canOperate' => $this->canOperate(),
@@ -111,10 +114,11 @@ class B06_CashShiftController extends DomainController
             'kind' => ['required', Rule::in(['other_in', 'expense', 'handover_in', 'handover_out'])],
             'amount' => ['required', 'integer', 'min:1', 'max:1000000000'],
             'reason' => ['required', 'string', 'max:150'],
-            'category' => ['nullable', 'string', 'max:40'],
+            'category' => [Rule::excludeIf($request->input('kind') !== 'expense'), 'nullable', 'string', Rule::in($this->slips->categories()->pluck('code'))],
             'voucher_ref' => ['nullable', 'string', 'max:40'],
             'counterpart_id' => [Rule::requiredIf(in_array($request->input('kind'), ['handover_in', 'handover_out'], true)), 'nullable', 'integer', 'exists:users,id'],
         ], [
+            'category.in' => 'Hãy chọn khoản chi có trong danh sách.',
             'counterpart_id.required' => 'Hãy chọn người giao/nhận tiền.',
         ]);
 
@@ -131,7 +135,21 @@ class B06_CashShiftController extends DomainController
         $result = $this->shifts->recordMovement($id, $data, (int) Auth::id(), $this->idempotencyKey($request));
         $labels = ['other_in' => 'phiếu thu', 'expense' => 'phiếu chi', 'handover_in' => 'bàn giao vào két', 'handover_out' => 'bàn giao ra khỏi két'];
 
-        return $this->respond($request, 'Đã ghi '.$labels[$data['kind']].' '.$this->shifts->formatMoney($data['amount']).'.', $result, 201);
+        $slip = isset($result['slip_code']) ? ' Mã '.$result['slip_code'].', đã có trong Thu chi và Sổ quỹ nên không cần ghi lại.' : '';
+
+        return $this->respond($request, 'Đã ghi '.$labels[$data['kind']].' '.$this->shifts->formatMoney($data['amount']).'.'.$slip, $result, 201);
+    }
+
+    /**
+     * B06.07: hủy khoản chi ghi nhầm khi ca còn mở.
+     */
+    public function cancelExpense(Request $request, int $id, int $movementId): RedirectResponse|JsonResponse
+    {
+        $this->requireOperate();
+        $data = $request->validate(['reason' => ['required', 'string', 'max:100']], ['reason.required' => 'Hãy ghi lý do hủy khoản chi.']);
+        $result = $this->shifts->cancelExpense($id, $movementId, trim($data['reason']), (int) Auth::id(), $this->canApprove(), $this->idempotencyKey($request));
+
+        return $this->respond($request, 'Đã hủy khoản chi '.$this->shifts->formatMoney((int) $result['amount']).', tiền đã cộng lại vào két.', $result, 201);
     }
 
     /**

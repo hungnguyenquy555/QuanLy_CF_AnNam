@@ -282,7 +282,7 @@ for ($ngay = $moc->copy()->startOfDay(); $coDoiNgay && $ngay->toDateString() <= 
     if ($ngay->day % 2 === 0 && $gioChi->gt($tu) && $gioChi->lte($den)) {
         [$lyDo, $tien] = CHI_KET[intdiv($ngay->day, 2) % count(CHI_KET)];
         $luc($gioChi);
-        $thu('chi ket', fn () => $gui($lan, '/pos/b06/'.$caMo()->id.'/movement', ['kind' => 'expense', 'amount' => $tien, 'reason' => $lyDo, 'category' => 'Chi lặt vặt']));
+        $thu('chi ket', fn () => $gui($lan, '/pos/b06/'.$caMo()->id.'/movement', ['kind' => 'expense', 'amount' => $tien, 'reason' => $lyDo]));
     }
 }
 

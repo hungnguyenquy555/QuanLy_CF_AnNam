@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Domains\Pos\Services\B06_CashShift\CashShiftService;
 use App\Support\CashDrawer;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class ShiftController extends Controller
@@ -54,7 +56,7 @@ class ShiftController extends Controller
         return redirect()->route('staff.shift')->with('success', 'Đã mở ca với tiền đầu ca '.number_format((int) $data['opening_cash'], 0, ',', '.').' ₫.');
     }
 
-    public function movement(Request $request): RedirectResponse
+    public function movement(Request $request, CashShiftService $shifts): RedirectResponse
     {
         $this->role(['owner', 'manager', 'cashier']);
         $data = $request->validate([
@@ -62,17 +64,11 @@ class ShiftController extends Controller
             'amount' => 'required|integer|min:1|max:1000000000',
             'reason' => 'required|string|max:200',
         ]);
-        DB::transaction(function () use ($data) {
-            $shift = CashDrawer::requireOpen();
-            if ($data['type'] === 'out') {
-                abort_if((int) $data['amount'] > CashDrawer::summary($shift)['expected'], 409, 'Số tiền chi vượt tiền mặt dự kiến trong két.');
-            }
-            $movementId = DB::table('cash_movements')->insertGetId([
-                'cash_shift_id' => $shift->id, 'user_id' => Auth::id(), 'type' => $data['type'],
-                'amount' => $data['amount'], 'reason' => $data['reason'], 'created_at' => now(), 'updated_at' => now(),
-            ]);
-            $this->audit('shift.cash_'.$data['type'], 'cash_shift', $shift->id, ['movement_id' => $movementId, 'amount' => (int) $data['amount'], 'reason' => $data['reason']]);
-        }, 3);
+        $shifts->recordMovement((int) CashDrawer::requireOpen()->id, [
+            'kind' => $data['type'] === 'in' ? 'other_in' : 'expense',
+            'amount' => (int) $data['amount'],
+            'reason' => $data['reason'],
+        ], (int) Auth::id(), (string) Str::uuid());
 
         return back()->with('success', $data['type'] === 'in' ? 'Đã ghi khoản nộp thêm vào két.' : 'Đã ghi khoản chi từ két.');
     }

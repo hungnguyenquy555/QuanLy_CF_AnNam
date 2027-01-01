@@ -79,6 +79,7 @@
         <div class="card h-100">
             <div class="card-header"><h2 class="h6 mb-0">Thiết lập mức lương nhân viên</h2></div>
             <div class="card-body">
+                <p class="small text-muted mb-2">Mức đặt ở đây được ưu tiên hơn mức trong hồ sơ. Đã đặt ở đây thì lần sau đổi lương cũng đổi ở đây.</p>
                 <form method="post" action="{{ route('d07.rules.rates.store') }}" class="row g-2">
                     @csrf
                     <input type="hidden" name="request_key" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
@@ -178,7 +179,7 @@
                             <td class="text-end">{{ \App\Domains\Shared\MoneyService::formatVnd($er['monthly_salary']) }}</td>
                             <td class="text-end">{{ $er['overtime_multiplier_pct'] }}%</td>
                             <td class="text-end">{{ \App\Domains\Shared\MoneyService::formatVnd($st->advance_balance['remaining_advance']) }}</td>
-                            <td class="pe-3 font-monospace">{{ \App\Support\VnDate::show($er['effective_date']) }}</td>
+                            <td class="pe-3">{{ $er['entry_id'] === null ? 'Theo hồ sơ' : \App\Support\VnDate::show($er['effective_date']) }}</td>
                         </tr>
                     @endforeach
                 </tbody>

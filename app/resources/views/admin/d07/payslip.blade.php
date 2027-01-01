@@ -31,7 +31,7 @@
                         <tr>
                             <th class="ps-3">Kỳ lương</th>
                             <th>Cơ sở</th>
-                            <th class="text-end">Công / OT</th>
+                            <th class="text-end">Giờ công</th>
                             <th class="text-end">Thực lĩnh</th>
                             <th class="text-end">Đã nhận</th>
                             <th class="text-end">Còn phải nhận</th>
@@ -44,7 +44,7 @@
                             <tr>
                                 <td class="ps-3 font-monospace fw-semibold">{{ $ps->period }}</td>
                                 <td>{{ $ps->branch_name ?? 'Cơ sở chính' }}</td>
-                                <td class="text-end">{{ $ps->worked_minutes }}p (OT {{ $ps->overtime_minutes }}p)</td>
+                                <td class="text-end">{{ \App\Domains\Management\Services\D07_Payroll\PayrollService::hours($ps->worked_minutes) }}{{ $ps->overtime_minutes > 0 ? ' (tăng ca '.\App\Domains\Management\Services\D07_Payroll\PayrollService::hours($ps->overtime_minutes).')' : '' }}</td>
                                 <td class="text-end fw-bold">{{ \App\Domains\Shared\MoneyService::formatVnd($ps->net_amount) }}</td>
                                 <td class="text-end text-success">{{ \App\Domains\Shared\MoneyService::formatVnd($ps->paid_amount) }}</td>
                                 <td class="text-end text-danger">{{ \App\Domains\Shared\MoneyService::formatVnd($ps->remaining_amount) }}</td>
@@ -86,8 +86,13 @@
                                 <td class="text-end pe-3">{{ $payBases[$item->meta['pay_basis'] ?? 'hourly'] ?? '' }}</td>
                             </tr>
                             <tr>
-                                <th class="ps-3">Công chuẩn / Tăng ca xác nhận</th>
-                                <td class="text-end pe-3">{{ $item->worked_minutes }} phút chuẩn · {{ $item->overtime_minutes }} phút tăng ca ({{ $item->meta['overtime_multiplier_pct'] ?? 150 }}%)</td>
+                                <th class="ps-3">Giờ công</th>
+                                <td class="text-end pe-3">
+                                    {{ \App\Domains\Management\Services\D07_Payroll\PayrollService::hours($item->worked_minutes) }}
+                                    @if($item->overtime_minutes > 0)
+                                        · tăng ca {{ \App\Domains\Management\Services\D07_Payroll\PayrollService::hours($item->overtime_minutes) }} ({{ $item->meta['overtime_multiplier_pct'] ?? 150 }}%)
+                                    @endif
+                                </td>
                             </tr>
                             <tr>
                                 <th class="ps-3">Lương cơ bản</th>

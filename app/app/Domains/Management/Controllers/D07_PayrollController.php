@@ -2,6 +2,7 @@
 
 namespace App\Domains\Management\Controllers;
 
+use App\Domains\Management\Services\D07_Payroll\PayrollAutoService;
 use App\Domains\Management\Services\D07_Payroll\PayrollRuleService;
 use App\Domains\Management\Services\D07_Payroll\PayrollService;
 use App\Domains\Management\Services\D13_Report\ReportScope;
@@ -25,6 +26,7 @@ class D07_PayrollController extends DomainController
     public function __construct(
         private readonly PayrollService $payroll,
         private readonly PayrollRuleService $rules,
+        private readonly PayrollAutoService $auto,
     ) {}
 
     /**
@@ -47,6 +49,7 @@ class D07_PayrollController extends DomainController
             $this->requireBranch((int) $filters['branch_id']);
         }
 
+        $autoProblems = $this->refreshAutoPayroll();
         $runs = $this->payroll->listRuns($filters);
         $branches = DB::table('branches')->where('active', true)->orderByDesc('is_default')->orderBy('name')->get();
         $defaultPeriod = now()->format('Y-m');
@@ -57,7 +60,11 @@ class D07_PayrollController extends DomainController
 
         return view('admin.d07.index', [
             'viewMode' => 'runs',
-            'runs' => $runs,
+            'runs' => $runs->each(function (object $run): void {
+                $run->is_auto = $this->auto->keeps($run);
+            }),
+            'auto' => $this->auto->setting(),
+            'autoProblems' => $autoProblems,
             'filters' => $filters,
             'branches' => $branches,
             'statuses' => PayrollService::RUN_STATUSES,
@@ -65,6 +72,42 @@ class D07_PayrollController extends DomainController
             'defaultBranchId' => $this->resolveBranchId($actor, $filters['branch_id']),
             'isOwner' => $isOwner,
         ]);
+    }
+
+    /**
+     * Bật hoặc tắt bảng lương tự lập (D07.11); chỉ chủ quán, vì nó áp dụng cho mọi cơ sở.
+     */
+    public function saveAuto(Request $request): RedirectResponse|JsonResponse
+    {
+        $actor = $this->authorizePayrollManage();
+        abort_unless(RbacService::hasAnyRole(['owner'], $actor), 403, 'Chỉ chủ quán được bật hoặc tắt bảng lương tự lập.');
+        $request->validate(['on' => ['required', 'boolean']]);
+
+        if ($request->boolean('on')) {
+            $this->auto->turnOn((int) $actor->id);
+            $message = 'Đã bật. Từ tháng này, mỗi tháng máy tự lập một bảng lương.';
+        } else {
+            $this->auto->turnOff((int) $actor->id);
+            $message = 'Đã tắt. Các bảng lương đã có vẫn giữ nguyên.';
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json(['message' => $message, 'data' => $this->auto->setting()]);
+        }
+
+        return redirect()->route('d07.index')->with('success', $message);
+    }
+
+    /**
+     * Đưa các bảng lương tự lập về đúng giờ công hiện tại ngay trước khi hiện ra (D07.11).
+     *
+     * @return list<string> những bảng chưa cập nhật được và lý do, chỉ của các cơ sở người này được xem
+     */
+    private function refreshAutoPayroll(): array
+    {
+        return collect($this->auto->refresh()['problems'])
+            ->filter(fn (array $problem): bool => RbacService::canAccessBranch($problem['branch_id']))
+            ->pluck('message')->values()->all();
     }
 
     /**
@@ -136,6 +179,7 @@ class D07_PayrollController extends DomainController
     public function show(Request $request, int $runId): View|JsonResponse
     {
         $actor = $this->authorizePayrollManage();
+        $autoProblems = $this->refreshAutoPayroll();
         $run = $this->payroll->findRunOrFail($runId);
         $this->requireBranch($run->branch_id);
 
@@ -143,8 +187,15 @@ class D07_PayrollController extends DomainController
             return response()->json(['data' => $run]);
         }
 
+        $isAuto = $this->auto->keeps($run);
+        $monthIsOver = $run->base_period < now()->format('Y-m');
+
         return view('admin.d07.show', [
             'run' => $run,
+            'isAuto' => $isAuto,
+            'autoProblems' => $autoProblems,
+            'monthIsOver' => $monthIsOver,
+            'rateChanges' => $isAuto && $monthIsOver ? $this->payroll->ratesChangedSince($run) : [],
             'statuses' => PayrollService::RUN_STATUSES,
             'paymentMethods' => PayrollService::PAYMENT_METHODS,
             'payBases' => PayrollRuleService::PAY_BASES,
@@ -161,7 +212,7 @@ class D07_PayrollController extends DomainController
             'manual_items' => ['nullable', 'array'],
         ]);
 
-        $run = $this->payroll->recalculateRun($runId, $data['manual_items'] ?? [], (int) $actor->id);
+        $run = $this->payroll->recalculateRun($runId, $data['manual_items'] ?? null, (int) $actor->id);
 
         if ($request->expectsJson()) {
             return response()->json(['message' => 'Đã tính lại bảng lương nháp.', 'data' => $run]);
@@ -178,7 +229,20 @@ class D07_PayrollController extends DomainController
         $actor = $this->authorizePayrollManage();
         $data = $request->validate([
             'note' => ['nullable', 'string', 'max:500'],
+            'seen_total_net' => ['nullable', 'integer'],
         ]);
+
+        $problems = $this->auto->refresh()['problems'];
+        $run = $this->payroll->findRunOrFail($runId);
+        $this->requireBranch($run->branch_id);
+        foreach ($problems as $problem) {
+            abort_if($problem['branch_id'] === $run->branch_id && $problem['period'] === $run->period, 422, $problem['message']);
+        }
+        abort_if(
+            isset($data['seen_total_net']) && (int) $data['seen_total_net'] !== $run->total_net,
+            409,
+            'Giờ công hoặc mức lương vừa thay đổi nên bảng này đã được tính lại. Xem lại số mới rồi bấm Phê duyệt lần nữa.'
+        );
 
         $run = $this->payroll->approveRun($runId, $data['note'] ?? null, (int) $actor->id);
 

@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\Management\Services\D06_Attendance\AttendanceService;
+use App\Domains\Management\Services\D07_Payroll\PayrollAutoService;
 use App\Domains\Operations\Services\C03_Bom\RecipeService;
 use App\Domains\Operations\Services\C04_Inventory\StocktakeScheduleService;
 use App\Domains\System\Services\F03_Notification\NotificationScanner;
@@ -364,6 +365,22 @@ Schedule::command('cafe:attendance-auto-close')
     ->everyMinute()
     ->withoutOverlapping(10)
     ->description('Tự đóng ca làm việc đã hết giờ (D06, chấm công QR)');
+
+Artisan::command('cafe:payroll-auto', function (): int {
+    $result = app(PayrollAutoService::class)->refresh();
+    $this->info('Bảng lương tự lập: mở mới '.$result['created'].', cập nhật '.$result['updated'].', vướng '.count($result['problems']).'.');
+    foreach ($result['problems'] as $problem) {
+        $this->warn($problem['message']);
+    }
+
+    return 0;
+})->purpose('Lập và cập nhật bảng lương nháp của tháng từ giờ chấm công (D07.11) khi chủ quán đã bật');
+
+// Trang Bảng lương tự tính lại mỗi khi mở; lịch này để bảng của tháng vẫn có khi không ai mở trang.
+Schedule::command('cafe:payroll-auto')
+    ->everyTenMinutes()
+    ->withoutOverlapping(10)
+    ->description('Lập và cập nhật bảng lương nháp của tháng (D07.11)');
 
 Schedule::call(fn () => app(NotificationScanner::class)->scanIfDue())
     ->everyMinute()

@@ -83,6 +83,14 @@ class PayrollRuleService
     }
 
     /**
+     * Kỳ lương viết cho người đọc: "tháng 1/2027".
+     */
+    public static function monthLabel(string $period): string
+    {
+        return 'tháng '.(int) substr($period, 5, 2).'/'.substr($period, 0, 4);
+    }
+
+    /**
      * Lưu thiết lập mức lương nhân viên kèm ngày hiệu lực & hệ số tăng ca (D07.01..D07.04).
      *
      * @param  array<string, mixed>  $data

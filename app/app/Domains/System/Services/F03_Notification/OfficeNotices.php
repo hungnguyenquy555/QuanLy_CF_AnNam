@@ -3,6 +3,7 @@
 namespace App\Domains\System\Services\F03_Notification;
 
 use App\Domains\Management\Services\D06_Attendance\WorkScheduleService;
+use App\Domains\Management\Services\D07_Payroll\PayrollRuleService;
 use App\Domains\Management\Services\D10_Debt\DebtService;
 use App\Domains\Operations\Services\C04_Inventory\StocktakeService;
 use App\Domains\Operations\Services\C06_Purchase\PurchaseOrderService;
@@ -50,6 +51,7 @@ final class OfficeNotices
             'ca két' => [['shift.attention'], fn (): array => $this->shifts()],
             'việc chờ duyệt' => [['approval.needed'], fn (): array => [
                 ...$this->moneyToApprove(), ...$this->purchasesToApprove(), ...$this->stocktakesToApprove(), ...$this->staffRequests(),
+                ...$this->payrollsToApprove(),
             ]],
             'tin của khách' => [['customer.message'], fn (): array => $this->customerMessages()],
         ];
@@ -229,6 +231,22 @@ final class OfficeNotices
             ));
 
         return [...$leaves, ...$hours, ...$signUps];
+    }
+
+    /**
+     * Payrolls still in draft although their month is over, so nobody has been paid from them yet.
+     *
+     * @return list<Notice>
+     */
+    private function payrollsToApprove(): array
+    {
+        return DB::table('payroll_runs')->where('status', 'draft')->where('period', '<', now()->format('Y-m'))->orderBy('id')
+            ->get(['id', 'period', 'branch_id'])
+            ->map(fn (object $run): Notice => $this->approval(
+                'payroll:'.$run->id, 'bảng lương '.PayrollRuleService::monthLabel((string) $run->period),
+                'Tháng đã hết. Xem lại giờ công và số tiền rồi duyệt để trả lương.', null, null, $run->branch_id,
+                fn (NotificationRecipient $person): ?string => $person->can('payroll.manage') ? $this->to('d07.runs.show', $run->id) : null,
+            ))->all();
     }
 
     /**

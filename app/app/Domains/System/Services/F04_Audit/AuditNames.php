@@ -55,6 +55,8 @@ final class AuditNames
         'd06.marked_absent' => 'Ghi vắng mặt',
         'd06.schedule_assigned' => 'Xếp lịch làm',
         'd06.schedules_published' => 'Công bố lịch làm',
+        'd07.auto_payroll_off' => 'Tắt bảng lương tự lập',
+        'd07.auto_payroll_on' => 'Bật bảng lương tự lập',
         'd08.categories_seeded' => 'Tạo các nhóm thu chi có sẵn',
         'd08.recurring_draft_generated' => 'Lập phiếu nháp cho khoản định kỳ',
         'd09.low_balance.notified' => 'Báo quỹ sắp hết tiền',

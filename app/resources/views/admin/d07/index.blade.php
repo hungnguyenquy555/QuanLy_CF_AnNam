@@ -308,6 +308,33 @@
     </div>
 
 @else
+    {{-- Bảng lương tự lập (D07.11) --}}
+    @foreach($autoProblems as $problem)
+        <div class="alert alert-warning mb-3" role="alert"><i class="bi bi-exclamation-triangle me-1"></i>Bảng lương chưa tính lại được. {{ $problem }}</div>
+    @endforeach
+    @if($auto !== null || $isOwner)
+        <div class="card mb-4">
+            <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div>
+                    @if($auto !== null)
+                        <div class="fw-semibold"><i class="bi bi-check-circle text-success me-1"></i>Bảng lương tự lập đang bật, từ {{ \App\Domains\Management\Services\D07_Payroll\PayrollRuleService::monthLabel($auto['from']) }}</div>
+                        <small class="text-muted">Máy tính từ giờ chấm công và mức lương của từng người. Mỗi lần mở trang này là số mới nhất. Hết tháng, chuông báo nhắc bạn xem lại rồi duyệt.</small>
+                    @else
+                        <div class="fw-semibold">Bảng lương tự lập đang tắt</div>
+                        <small class="text-muted">Bật lên thì từ tháng này máy tự lập bảng lương từ giờ chấm công, bạn chỉ còn xem lại và duyệt.</small>
+                    @endif
+                </div>
+                @if($isOwner)
+                    <form method="post" action="{{ route('d07.auto') }}">
+                        @csrf
+                        <input type="hidden" name="on" value="{{ $auto !== null ? 0 : 1 }}">
+                        <button class="btn btn-sm {{ $auto !== null ? 'btn-outline-secondary' : 'btn-primary' }}" type="submit">{{ $auto !== null ? 'Tắt' : 'Bật tự lập' }}</button>
+                    </form>
+                @endif
+            </div>
+        </div>
+    @endif
+
     {{-- Danh sách các bảng lương --}}
     <div class="card mb-4">
         <div class="card-body">
@@ -349,7 +376,7 @@
             <span class="badge text-bg-light border">{{ $runs->count() }} kỳ bảng lương</span>
         </div>
         @if($runs->isEmpty())
-            <div class="card-body text-center text-muted py-5">Chưa có dữ liệu bảng lương.</div>
+            <div class="card-body text-center text-muted py-5">{{ $auto !== null ? 'Tháng này chưa ai chấm công. Có người vào ca là máy lập bảng lương.' : 'Chưa có dữ liệu bảng lương.' }}</div>
         @else
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">
@@ -372,6 +399,8 @@
                                     <span class="fw-semibold font-monospace">{{ $r->period }}</span>
                                     @if($r->is_supplement)
                                         <span class="badge bg-purple-subtle text-body ms-1">Bổ sung</span>
+                                    @elseif($r->is_auto)
+                                        <span class="badge bg-info-subtle text-info-emphasis ms-1">Tự cập nhật</span>
                                     @endif
                                     @if($r->warning_count > 0)
                                         <div><small class="text-warning">{{ $r->warning_count }} cảnh báo công</small></div>

@@ -7,6 +7,7 @@ use App\Domains\Management\Services\D13_Report\ReportScope;
 use App\Domains\Shared\AuditService;
 use App\Domains\Shared\IdempotencyService;
 use App\Domains\Shared\InventoryService;
+use App\Domains\Shared\MoneyService;
 use App\Domains\Shared\PaymentService;
 use App\Domains\Shared\RbacService;
 use Carbon\CarbonImmutable;
@@ -31,6 +32,9 @@ class PayrollService
         'cash' => 'Tiền mặt (Quỹ tiền mặt)',
         'transfer' => 'Chuyển khoản (Ngân hàng)',
     ];
+
+    /** Phần của mức lương quyết định số tiền, lưu kèm trong từng dòng lương. */
+    private const RATE_FIELDS = ['pay_basis', 'hourly_rate', 'shift_rate', 'monthly_salary'];
 
     public function __construct(
         private readonly AttendanceService $attendance,
@@ -222,17 +226,20 @@ class PayrollService
         ])->filter(static fn (object $adj): bool => (string) $adj->work_date >= $fromDate && (string) $adj->work_date <= $toDate)->values();
 
         $warnings = [];
+        $workingNow = DB::table('attendance_records')->whereDate('work_date', now()->toDateString())
+            ->whereNotNull('check_in_at')->whereNull('check_out_at')->pluck('user_id')->map(intval(...))->all();
 
         foreach ($attSummary['rows'] as $row) {
-            if ((int) $row->unclosed_count > 0) {
+            $unclosed = (int) $row->unclosed_count - (in_array((int) $row->user_id, $workingNow, true) ? 1 : 0);
+            if ($unclosed > 0) {
                 $warnings[] = [
                     'type' => 'unclosed_checkout',
                     'severity' => 'warning',
                     'user_id' => (int) $row->user_id,
                     'employee_code' => (string) $row->employee_code,
                     'full_name' => (string) $row->full_name,
-                    'count' => (int) $row->unclosed_count,
-                    'message' => $row->full_name.' có '.$row->unclosed_count.' ca chưa check-out trong kỳ '.$parsed['base_period'].'.',
+                    'count' => $unclosed,
+                    'message' => $row->full_name.' có '.$unclosed.' ca chưa check-out trong kỳ '.$parsed['base_period'].'.',
                 ];
             }
 
@@ -303,132 +310,7 @@ class PayrollService
 
         RbacService::requireBranchAccess($branchId);
 
-        $execute = function () use ($parsed, $branchId, $isSupplementFlag, $note, $manualItems, $actorId): array {
-            $period = $parsed['period'];
-            $basePeriod = $parsed['base_period'];
-            $isSupplement = $parsed['is_supplement'] || $isSupplementFlag;
-
-            if ($isSupplement && ! $parsed['is_supplement']) {
-                // Tự sinh mã kỳ bổ sung kế tiếp (VD: 2026-12#S1, 2026-12#S2)
-                $existingSupCount = DB::table('payroll_runs')
-                    ->where('branch_id', $branchId)
-                    ->where('period', 'like', $basePeriod.'#%')
-                    ->lockForUpdate()
-                    ->count();
-                $suffix = 'S'.($existingSupCount + 1);
-                while (DB::table('payroll_runs')->where('branch_id', $branchId)->where('period', $basePeriod.'#'.$suffix)->exists()) {
-                    $existingSupCount++;
-                    $suffix = 'S'.($existingSupCount + 1);
-                }
-                $period = $basePeriod.'#'.$suffix;
-                $parsed['period'] = $period;
-                $parsed['is_supplement'] = true;
-                $parsed['suffix'] = $suffix;
-            }
-
-            if (! $isSupplement) {
-                $duplicate = DB::table('payroll_runs')
-                    ->where('branch_id', $branchId)
-                    ->where('period', $period)
-                    ->lockForUpdate()
-                    ->exists();
-
-                abort_if(
-                    $duplicate,
-                    409,
-                    'Bảng lương kỳ '.$period.' của cơ sở này đã tồn tại. Nếu cần điều chỉnh sau khi duyệt/chốt, hãy tạo bảng lương bổ sung.'
-                );
-            } else {
-                $dupSup = DB::table('payroll_runs')
-                    ->where('branch_id', $branchId)
-                    ->where('period', $period)
-                    ->lockForUpdate()
-                    ->exists();
-                abort_if($dupSup, 409, 'Mã bảng lương bổ sung '.$period.' đã tồn tại.');
-            }
-
-            $dataset = $isSupplement
-                ? $this->computeSupplementDataset($parsed, $branchId, $manualItems)
-                : $this->computePayrollDataset($parsed, $branchId, $manualItems, null);
-
-            abort_if($dataset['items'] === [], 422, $isSupplement
-                ? 'Không phát sinh khoản chênh lệch hoặc điều chỉnh bổ sung nào so với các bảng lương đã duyệt/chốt của kỳ '.$basePeriod.'.'
-                : 'Chưa có nhân viên hợp lệ hoặc dữ liệu công để lập bảng lương kỳ '.$period.'.');
-
-            $comparison = $this->buildComparisonWithPreviousRun($branchId, $basePeriod, $dataset['items'], null);
-
-            $snapshot = [
-                'version' => 1,
-                'period' => $period,
-                'base_period' => $basePeriod,
-                'is_supplement' => $isSupplement,
-                'from_date' => $parsed['from_date'],
-                'to_date' => $parsed['to_date'],
-                'branch_id' => $branchId,
-                'note' => $note,
-                'policy' => $dataset['policy'],
-                'warnings' => $dataset['warnings'],
-                'attendance_totals' => $dataset['attendance_totals'],
-                'rules_snapshot' => $dataset['rules_snapshot'],
-                'comparison' => $comparison,
-                'history' => [[
-                    'event' => 'created',
-                    'at' => now()->toDateTimeString(),
-                    'by' => $actorId,
-                    'total_gross' => $dataset['total_gross'],
-                    'total_net' => $dataset['total_net'],
-                ]],
-            ];
-
-            $runId = (int) DB::table('payroll_runs')->insertGetId([
-                'period' => $period,
-                'branch_id' => $branchId,
-                'status' => 'draft',
-                'total_gross' => $dataset['total_gross'],
-                'total_net' => $dataset['total_net'],
-                'total_paid' => 0,
-                'snapshot' => json_encode($snapshot, JSON_UNESCAPED_UNICODE),
-                'created_by' => $actorId,
-                'approved_by' => null,
-                'approved_at' => null,
-                'locked_at' => null,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
-
-            $this->insertPayrollItems($runId, $dataset['items']);
-
-            AuditService::record(
-                'd07.payroll_created',
-                'payroll_run',
-                $runId,
-                [
-                    'period' => $period,
-                    'base_period' => $basePeriod,
-                    'is_supplement' => $isSupplement,
-                    'employee_count' => count($dataset['items']),
-                    'total_gross' => $dataset['total_gross'],
-                    'total_net' => $dataset['total_net'],
-                    'warning_count' => count($dataset['warnings']),
-                ],
-                null,
-                [
-                    'status' => 'draft',
-                    'total_gross' => $dataset['total_gross'],
-                    'total_net' => $dataset['total_net'],
-                    'total_paid' => 0,
-                ],
-                $note,
-                $branchId,
-                $actorId
-            );
-
-            return [
-                'resource_type' => 'payroll_run',
-                'resource_id' => $runId,
-                'status_code' => 201,
-            ];
-        };
+        $execute = fn (): array => $this->storeDraft($parsed, $branchId, $isSupplementFlag, $note, $manualItems, $actorId);
 
         if ($idempotencyKey !== null && trim($idempotencyKey) !== '') {
             $result = IdempotencyService::run(
@@ -454,11 +336,148 @@ class PayrollService
     }
 
     /**
+     * Ghi bản nháp mới; nơi gọi đã kiểm tra quyền và mở transaction.
+     *
+     * @param  array{period: string, base_period: string, is_supplement: bool, suffix: string|null, from_date: string, to_date: string}  $parsed
+     * @param  array<string, mixed>  $manualItems
+     * @param  bool  $automatic  do máy tự lập: nhật ký không ghi tên người nào
+     * @return array{resource_type: string, resource_id: int, status_code: int}
+     */
+    private function storeDraft(array $parsed, int $branchId, bool $isSupplementFlag, ?string $note, array $manualItems, int $actorId, bool $automatic = false): array
+    {
+        $period = $parsed['period'];
+        $basePeriod = $parsed['base_period'];
+        $isSupplement = $parsed['is_supplement'] || $isSupplementFlag;
+
+        if ($isSupplement && ! $parsed['is_supplement']) {
+            // Tự sinh mã kỳ bổ sung kế tiếp (VD: 2026-12#S1, 2026-12#S2)
+            $existingSupCount = DB::table('payroll_runs')
+                ->where('branch_id', $branchId)
+                ->where('period', 'like', $basePeriod.'#%')
+                ->lockForUpdate()
+                ->count();
+            $suffix = 'S'.($existingSupCount + 1);
+            while (DB::table('payroll_runs')->where('branch_id', $branchId)->where('period', $basePeriod.'#'.$suffix)->exists()) {
+                $existingSupCount++;
+                $suffix = 'S'.($existingSupCount + 1);
+            }
+            $period = $basePeriod.'#'.$suffix;
+            $parsed['period'] = $period;
+            $parsed['is_supplement'] = true;
+            $parsed['suffix'] = $suffix;
+        }
+
+        if (! $isSupplement) {
+            $duplicate = DB::table('payroll_runs')
+                ->where('branch_id', $branchId)
+                ->where('period', $period)
+                ->lockForUpdate()
+                ->exists();
+
+            abort_if(
+                $duplicate,
+                409,
+                'Bảng lương kỳ '.$period.' của cơ sở này đã tồn tại. Nếu cần điều chỉnh sau khi duyệt/chốt, hãy tạo bảng lương bổ sung.'
+            );
+        } else {
+            $dupSup = DB::table('payroll_runs')
+                ->where('branch_id', $branchId)
+                ->where('period', $period)
+                ->lockForUpdate()
+                ->exists();
+            abort_if($dupSup, 409, 'Mã bảng lương bổ sung '.$period.' đã tồn tại.');
+        }
+
+        $dataset = $isSupplement
+            ? $this->computeSupplementDataset($parsed, $branchId, $manualItems)
+            : $this->computePayrollDataset($parsed, $branchId, $manualItems, null);
+
+        abort_if($dataset['items'] === [], 422, $isSupplement
+            ? 'Không phát sinh khoản chênh lệch hoặc điều chỉnh bổ sung nào so với các bảng lương đã duyệt/chốt của kỳ '.$basePeriod.'.'
+            : 'Chưa có nhân viên hợp lệ hoặc dữ liệu công để lập bảng lương kỳ '.$period.'.');
+
+        $comparison = $this->buildComparisonWithPreviousRun($branchId, $basePeriod, $dataset['items'], null);
+
+        $snapshot = [
+            'version' => 1,
+            'period' => $period,
+            'base_period' => $basePeriod,
+            'is_supplement' => $isSupplement,
+            'from_date' => $parsed['from_date'],
+            'to_date' => $parsed['to_date'],
+            'branch_id' => $branchId,
+            'note' => $note,
+            'policy' => $dataset['policy'],
+            'warnings' => $dataset['warnings'],
+            'attendance_totals' => $dataset['attendance_totals'],
+            'rules_snapshot' => $dataset['rules_snapshot'],
+            'comparison' => $comparison,
+            'manual_items' => $manualItems,
+            'history' => [[
+                'event' => 'created',
+                'at' => now()->toDateTimeString(),
+                'by' => $actorId,
+                'total_gross' => $dataset['total_gross'],
+                'total_net' => $dataset['total_net'],
+            ]],
+        ];
+
+        $runId = (int) DB::table('payroll_runs')->insertGetId([
+            'period' => $period,
+            'branch_id' => $branchId,
+            'status' => 'draft',
+            'total_gross' => $dataset['total_gross'],
+            'total_net' => $dataset['total_net'],
+            'total_paid' => 0,
+            'snapshot' => json_encode($snapshot, JSON_UNESCAPED_UNICODE),
+            'created_by' => $actorId,
+            'approved_by' => null,
+            'approved_at' => null,
+            'locked_at' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->insertPayrollItems($runId, $dataset['items']);
+
+        AuditService::record(
+            'd07.payroll_created',
+            'payroll_run',
+            $runId,
+            [
+                'period' => $period,
+                'base_period' => $basePeriod,
+                'is_supplement' => $isSupplement,
+                'employee_count' => count($dataset['items']),
+                'total_gross' => $dataset['total_gross'],
+                'total_net' => $dataset['total_net'],
+                'warning_count' => count($dataset['warnings']),
+            ],
+            null,
+            [
+                'status' => 'draft',
+                'total_gross' => $dataset['total_gross'],
+                'total_net' => $dataset['total_net'],
+                'total_paid' => 0,
+            ],
+            $note,
+            $branchId,
+            $automatic ? null : $actorId
+        );
+
+        return [
+            'resource_type' => 'payroll_run',
+            'resource_id' => $runId,
+            'status_code' => 201,
+        ];
+    }
+
+    /**
      * Tính lại bảng lương nháp (chặn 409 nếu bảng đã duyệt hoặc đã chốt cứng) (D07.11, D07.14).
      *
-     * @param  array<string, mixed>  $manualItems
+     * @param  array<string, mixed>|null  $manualItems  null là giữ các khoản cộng trừ bằng tay đang có
      */
-    public function recalculateRun(int $runId, array $manualItems, int $actorId): object
+    public function recalculateRun(int $runId, ?array $manualItems, int $actorId): object
     {
         DB::transaction(function () use ($runId, $manualItems, $actorId): void {
             $run = DB::table('payroll_runs')->where('id', $runId)->lockForUpdate()->first();
@@ -480,14 +499,13 @@ class PayrollService
             $parsed = PayrollRuleService::parsePeriod((string) $run->period);
             $oldSnapshot = json_decode((string) ($run->snapshot ?? '{}'), true) ?: [];
             $isSupplement = (bool) ($oldSnapshot['is_supplement'] ?? $parsed['is_supplement']);
+            $manualItems ??= is_array($oldSnapshot['manual_items'] ?? null) ? $oldSnapshot['manual_items'] : [];
 
             $dataset = $isSupplement
                 ? $this->computeSupplementDataset($parsed, (int) $run->branch_id, $manualItems)
                 : $this->computePayrollDataset($parsed, (int) $run->branch_id, $manualItems, $runId);
 
             abort_if($dataset['items'] === [], 422, 'Không có dòng nhân viên hợp lệ để tính lại.');
-
-            $comparison = $this->buildComparisonWithPreviousRun((int) $run->branch_id, $parsed['base_period'], $dataset['items'], $runId);
 
             $history = is_array($oldSnapshot['history'] ?? null) ? $oldSnapshot['history'] : [];
             $history[] = [
@@ -499,33 +517,8 @@ class PayrollService
                 'delta_total_net' => $dataset['total_net'] - (int) $run->total_net,
             ];
 
-            $snapshot = [
-                'version' => 1,
-                'period' => (string) $run->period,
-                'base_period' => $parsed['base_period'],
-                'is_supplement' => $isSupplement,
-                'from_date' => $parsed['from_date'],
-                'to_date' => $parsed['to_date'],
-                'branch_id' => (int) $run->branch_id,
-                'note' => $oldSnapshot['note'] ?? null,
-                'policy' => $dataset['policy'],
-                'warnings' => $dataset['warnings'],
-                'attendance_totals' => $dataset['attendance_totals'],
-                'rules_snapshot' => $dataset['rules_snapshot'],
-                'comparison' => $comparison,
-                'history' => $history,
-            ];
-
-            DB::table('payroll_items')->where('payroll_run_id', $runId)->delete();
-            $this->insertPayrollItems($runId, $dataset['items']);
-
-            DB::table('payroll_runs')->where('id', $runId)->update([
-                'total_gross' => $dataset['total_gross'],
-                'total_net' => $dataset['total_net'],
-                'total_paid' => 0,
-                'snapshot' => json_encode($snapshot, JSON_UNESCAPED_UNICODE),
-                'updated_at' => now(),
-            ]);
+            $snapshot = $this->draftSnapshot($run, $parsed, $isSupplement, $dataset, $oldSnapshot['note'] ?? null, $manualItems, $history);
+            $this->rewriteDraft($runId, $dataset, $snapshot, replaceItems: true);
 
             AuditService::record(
                 'd07.payroll_recalculated',
@@ -545,6 +538,178 @@ class PayrollService
         }, 3);
 
         return $this->findRunOrFail($runId);
+    }
+
+    /**
+     * Mở bản nháp của tháng khi đã có công để tính, hoặc đưa bản nháp đang có về đúng số liệu hiện tại (D07.11). Máy tự gọi
+     * theo lịch nên không hỏi quyền của người đang đăng nhập. Bảng đã duyệt hoặc đã chốt giữ nguyên.
+     *
+     * @return 'created'|'updated'|'unchanged'|'empty'|'closed' 'updated' chỉ khi giờ công hoặc số tiền của ai đó đổi
+     */
+    public function keepDraftCurrent(string $month, int $branchId, int $createdBy, string $note): string
+    {
+        $parsed = PayrollRuleService::parsePeriod($month);
+
+        return DB::transaction(function () use ($parsed, $branchId, $createdBy, $note): string {
+            $run = DB::table('payroll_runs')->where('branch_id', $branchId)->where('period', $parsed['period'])->lockForUpdate()->first();
+            if ($run !== null && $run->status !== 'draft') {
+                return 'closed';
+            }
+
+            $old = $run !== null ? (json_decode((string) $run->snapshot, true) ?: []) : [];
+            $manualItems = is_array($old['manual_items'] ?? null) ? $old['manual_items'] : [];
+            // Tháng đã qua giữ mức lương lúc hết tháng, để đổi lương cho tháng mới không làm đổi tiền của tháng cũ còn chờ duyệt.
+            $keptRates = $run !== null && $parsed['period'] < now()->format('Y-m') ? $this->ratesInDraft((int) $run->id) : [];
+            $dataset = $this->computePayrollDataset($parsed, $branchId, $manualItems, $run !== null ? (int) $run->id : null, $keptRates);
+            if ($run === null) {
+                if ($dataset['items'] === []) {
+                    return 'empty';
+                }
+                $this->storeDraft($parsed, $branchId, false, $note, [], $createdBy, automatic: true);
+
+                return 'created';
+            }
+
+            $changed = ! $this->draftHolds((int) $run->id, $dataset['items']);
+            $history = is_array($old['history'] ?? null) ? $old['history'] : [];
+            if ($changed) {
+                // Các lần máy cập nhật liền nhau gộp thành một dòng, nếu không mỗi lượt vào ra ca lại thêm một dòng.
+                $last = $history !== [] && ($history[array_key_last($history)]['event'] ?? null) === 'auto_updated' ? array_pop($history) : null;
+                $history[] = [
+                    'event' => 'auto_updated',
+                    'at' => now()->toDateTimeString(),
+                    'prev_total_net' => $last['prev_total_net'] ?? (int) $run->total_net,
+                    'new_total_net' => $dataset['total_net'],
+                ];
+            }
+
+            $snapshot = $this->draftSnapshot($run, $parsed, false, $dataset, $old['note'] ?? null, $manualItems, $history);
+            if ($changed || json_decode((string) json_encode($snapshot), true) != $old) {
+                $this->rewriteDraft((int) $run->id, $dataset, $snapshot, replaceItems: $changed);
+            }
+
+            return $changed ? 'updated' : 'unchanged';
+        }, 3);
+    }
+
+    /**
+     * Mức lương của từng người mà bản nháp đang tính theo.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function ratesInDraft(int $runId): array
+    {
+        return DB::table('payroll_items')->where('payroll_run_id', $runId)->pluck('note', 'user_id')
+            ->map(static fn (?string $note): array => array_intersect_key(json_decode((string) $note, true) ?: [], array_flip(self::RATE_FIELDS)))
+            ->all();
+    }
+
+    /**
+     * Những người có mức lương trong hồ sơ nay đã khác mức mà bảng của tháng đã qua đang giữ.
+     *
+     * @return list<array{name: string, kept: string, now: string}>
+     */
+    public function ratesChangedSince(object $run): array
+    {
+        $toDate = PayrollRuleService::parsePeriod((string) $run->period)['to_date'];
+
+        return collect($run->items)->map(function (object $item) use ($run, $toDate): array {
+            return [
+                'name' => (string) $item->display_name,
+                'kept' => self::rateText($item->meta),
+                'now' => self::rateText($this->rules->resolveEffectiveRateForUser((int) $item->user_id, (int) $run->branch_id, $toDate)),
+            ];
+        })->filter(static fn (array $change): bool => $change['kept'] !== $change['now'])->values()->all();
+    }
+
+    /**
+     * @param  array<string, mixed>  $rate
+     */
+    private static function rateText(array $rate): string
+    {
+        return match ($rate['pay_basis'] ?? 'hourly') {
+            'monthly' => MoneyService::formatVnd((int) ($rate['monthly_salary'] ?? 0)).'/tháng',
+            'shift' => MoneyService::formatVnd((int) ($rate['shift_rate'] ?? 0)).'/ca',
+            default => MoneyService::formatVnd((int) ($rate['hourly_rate'] ?? 0)).'/giờ',
+        };
+    }
+
+    /**
+     * Bản nháp đang lưu đúng những dòng lương này chưa.
+     *
+     * @param  list<array<string, mixed>>  $items
+     */
+    private function draftHolds(int $runId, array $items): bool
+    {
+        $columns = [
+            'user_id', 'worked_minutes', 'overtime_minutes', 'base_amount', 'overtime_amount', 'allowance_amount', 'bonus_amount',
+            'tip_amount', 'deduction_amount', 'advance_amount', 'net_amount', 'note',
+        ];
+        $asText = static fn (array $row): array => array_map(strval(...), array_intersect_key($row, array_flip($columns)));
+
+        $stored = DB::table('payroll_items')->where('payroll_run_id', $runId)->get($columns)
+            ->mapWithKeys(fn (object $row): array => [(int) $row->user_id => $asText((array) $row)])->all();
+        $computed = collect($items)->mapWithKeys(fn (array $item): array => [(int) $item['user_id'] => $asText($item)])->all();
+
+        return $stored == $computed;
+    }
+
+    /**
+     * @param  array{period: string, base_period: string, is_supplement: bool, suffix: string|null, from_date: string, to_date: string}  $parsed
+     * @param  array<string, mixed>  $dataset
+     * @param  array<string, mixed>  $manualItems
+     * @param  list<array<string, mixed>>  $history
+     * @return array<string, mixed>
+     */
+    private function draftSnapshot(object $run, array $parsed, bool $isSupplement, array $dataset, ?string $note, array $manualItems, array $history): array
+    {
+        return [
+            'version' => 1,
+            'period' => (string) $run->period,
+            'base_period' => $parsed['base_period'],
+            'is_supplement' => $isSupplement,
+            'from_date' => $parsed['from_date'],
+            'to_date' => $parsed['to_date'],
+            'branch_id' => (int) $run->branch_id,
+            'note' => $note,
+            'policy' => $dataset['policy'],
+            'warnings' => $dataset['warnings'],
+            'attendance_totals' => $dataset['attendance_totals'],
+            'rules_snapshot' => $dataset['rules_snapshot'],
+            'comparison' => $this->buildComparisonWithPreviousRun((int) $run->branch_id, $parsed['base_period'], $dataset['items'], (int) $run->id),
+            'manual_items' => $manualItems,
+            'history' => $history,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $dataset
+     * @param  array<string, mixed>  $snapshot
+     */
+    private function rewriteDraft(int $runId, array $dataset, array $snapshot, bool $replaceItems): void
+    {
+        if ($replaceItems) {
+            DB::table('payroll_items')->where('payroll_run_id', $runId)->delete();
+            $this->insertPayrollItems($runId, $dataset['items']);
+        }
+
+        DB::table('payroll_runs')->where('id', $runId)->update([
+            'total_gross' => $dataset['total_gross'],
+            'total_net' => $dataset['total_net'],
+            'total_paid' => 0,
+            'snapshot' => json_encode($snapshot, JSON_UNESCAPED_UNICODE),
+            'updated_at' => now(),
+        ]);
+    }
+
+    /**
+     * Giờ công cho người đọc: "8 giờ 5 phút".
+     */
+    public static function hours(int $minutes): string
+    {
+        [$hours, $rest] = [intdiv($minutes, 60), $minutes % 60];
+
+        return trim(($hours > 0 ? $hours.' giờ ' : '').($rest > 0 || $hours === 0 ? $rest.' phút' : ''));
     }
 
     /**
@@ -1076,7 +1241,7 @@ class PayrollService
      * @param  array<string, mixed>  $manualItems
      * @return array<string, mixed>
      */
-    private function computePayrollDataset(array $parsed, int $branchId, array $manualItems, ?int $excludeDraftRunId): array
+    private function computePayrollDataset(array $parsed, int $branchId, array $manualItems, ?int $excludeDraftRunId, array $keptRates = []): array
     {
         $basePeriod = $parsed['base_period'];
         $fromDate = $parsed['from_date'];
@@ -1142,6 +1307,10 @@ class PayrollService
             $att = $attByUser->get($uid);
             $userRecs = $attRecords->where('user_id', $uid);
             $rate = $this->rules->resolveEffectiveRateForUser($uid, $branchId, $toDate);
+            // Mức có ngày hiệu lực đã đúng theo từng tháng; hồ sơ chỉ ghi mức hiện nay nên mới cần mức giữ lại.
+            if ($rate['entry_id'] === null) {
+                $rate = [...$rate, ...($keptRates[$uid] ?? [])];
+            }
 
             $regularMinutes = (int) ($att->regular_minutes ?? 0);
             $confirmedOtMinutes = (int) ($att->overtime_confirmed_minutes ?? 0);

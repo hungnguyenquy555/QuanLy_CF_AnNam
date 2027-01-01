@@ -8,6 +8,7 @@
         'approved' => 'bg-info-subtle text-info-emphasis',
         'locked' => 'bg-success-subtle text-success-emphasis',
     ];
+    $monthLabel = \App\Domains\Management\Services\D07_Payroll\PayrollRuleService::monthLabel($run->base_period);
 @endphp
 
 <x-page-header
@@ -19,12 +20,16 @@
         <i class="bi bi-download me-1"></i>Xuất CSV
     </a>
     @if($run->status === 'draft')
-        <form method="post" action="{{ route('d07.runs.recalculate', $run->id) }}" class="d-inline">
+        @unless($isAuto)
+            <form method="post" action="{{ route('d07.runs.recalculate', $run->id) }}" class="d-inline">
+                @csrf
+                <button class="btn btn-outline-primary" type="submit"><i class="bi bi-arrow-clockwise me-1"></i>Tính lại nháp</button>
+            </form>
+        @endunless
+        <form method="post" action="{{ route('d07.runs.approve', $run->id) }}" class="d-inline"
+            @unless($monthIsOver || $run->is_supplement) onsubmit="return confirm('{{ ucfirst($monthLabel) }} chưa hết. Duyệt bây giờ thì giờ công từ nay đến cuối tháng không vào bảng này. Vẫn duyệt?')" @endunless>
             @csrf
-            <button class="btn btn-outline-primary" type="submit"><i class="bi bi-arrow-clockwise me-1"></i>Tính lại nháp</button>
-        </form>
-        <form method="post" action="{{ route('d07.runs.approve', $run->id) }}" class="d-inline">
-            @csrf
+            <input type="hidden" name="seen_total_net" value="{{ $run->total_net }}">
             <button class="btn btn-info text-white" type="submit"><i class="bi bi-check2-circle me-1"></i>Phê duyệt</button>
         </form>
     @elseif($run->status === 'approved')
@@ -44,6 +49,33 @@
     @endif
 </x-page-header>
 
+@foreach($autoProblems as $problem)
+    <div class="alert alert-warning mb-3" role="alert"><i class="bi bi-exclamation-triangle me-1"></i>Bảng lương chưa tính lại được. {{ $problem }}</div>
+@endforeach
+@if($isAuto)
+    <div class="alert alert-info mb-4" role="alert">
+        <i class="bi bi-arrow-repeat me-1"></i>
+        @if($monthIsOver)
+            {{ ucfirst($monthLabel) }} đã hết. Xem lại giờ công và số tiền của từng người rồi bấm Phê duyệt.
+        @else
+            Máy tự tính bảng này theo giờ chấm công đến hết {{ $monthLabel }}. Đợi hết tháng rồi hãy duyệt.
+        @endif
+    </div>
+@endif
+@if($rateChanges !== [])
+    <div class="alert alert-warning mb-4" role="alert">
+        <strong><i class="bi bi-exclamation-triangle me-1"></i>Mức lương đã đổi sau khi hết {{ $monthLabel }}. Bảng này vẫn tính theo mức cũ:</strong>
+        <ul class="mb-3 mt-1 ps-3">
+            @foreach($rateChanges as $change)
+                <li>{{ $change['name'] }}: {{ $change['kept'] }}, nay là {{ $change['now'] }}</li>
+            @endforeach
+        </ul>
+        <form method="post" action="{{ route('d07.runs.recalculate', $run->id) }}">
+            @csrf
+            <button class="btn btn-sm btn-outline-dark" type="submit">Tính {{ $monthLabel }} theo mức mới</button>
+        </form>
+    </div>
+@endif
 @if(! empty($run->warnings))
     <div class="alert alert-warning mb-4" role="alert">
         <strong><i class="bi bi-exclamation-triangle me-1"></i>Cảnh báo dữ liệu chấm công khi lập bảng:</strong>
@@ -97,14 +129,14 @@
                 <thead>
                     <tr>
                         <th class="ps-3">Nhân viên</th>
-                        <th class="text-end">Công / OT</th>
+                        <th class="text-end">Giờ công</th>
                         <th class="text-end">Lương cơ bản</th>
                         <th class="text-end">Tăng ca</th>
-                        <th class="text-end">Phụ cấp / Thưởng / Tip</th>
-                        <th class="text-end">Khấu trừ / Tạm ứng</th>
+                        <th class="text-end">Cộng thêm</th>
+                        <th class="text-end">Trừ</th>
                         <th class="text-end">Thực lĩnh</th>
                         <th class="text-end">Đã trả / Nợ</th>
-                        <th class="text-end pe-3">Phiếu lương & Chi trả</th>
+                        <th class="text-end pe-3">Phiếu lương</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -114,22 +146,35 @@
                                 <div class="fw-semibold">{{ $it->display_name }}</div>
                                 <small class="text-muted font-monospace">{{ $it->employee_code ?? 'U-'.$it->user_id }} · {{ $payBases[$it->meta['pay_basis'] ?? 'hourly'] ?? '' }}</small>
                             </td>
-                            <td class="text-end">
-                                <div>{{ $it->worked_minutes }}p</div>
-                                <small class="text-muted">OT: {{ $it->overtime_minutes }}p</small>
+                            <td class="text-end text-nowrap">
+                                <div>{{ \App\Domains\Management\Services\D07_Payroll\PayrollService::hours($it->worked_minutes) }}</div>
+                                @if($it->overtime_minutes > 0)
+                                    <small class="text-muted">Tăng ca: {{ \App\Domains\Management\Services\D07_Payroll\PayrollService::hours($it->overtime_minutes) }}</small>
+                                @endif
                             </td>
-                            <td class="text-end">{{ \App\Domains\Shared\MoneyService::formatVnd($it->base_amount) }}</td>
+                            <td class="text-end">
+                                <div>{{ \App\Domains\Shared\MoneyService::formatVnd($it->base_amount) }}</div>
+                                @if(($it->meta['pay_basis'] ?? '') === 'hourly')
+                                    <small class="text-muted">{{ \App\Domains\Shared\MoneyService::formatVnd((int) ($it->meta['hourly_rate'] ?? 0)) }}/giờ</small>
+                                @endif
+                            </td>
                             <td class="text-end">{{ \App\Domains\Shared\MoneyService::formatVnd($it->overtime_amount) }}</td>
-                            <td class="text-end">
-                                <div>PC: {{ \App\Domains\Shared\MoneyService::formatVnd($it->allowance_amount) }}</div>
-                                <small class="text-muted">Thưởng: {{ \App\Domains\Shared\MoneyService::formatVnd($it->bonus_amount) }} · Tip: {{ \App\Domains\Shared\MoneyService::formatVnd($it->tip_amount) }}</small>
+                            <td class="text-end text-nowrap">
+                                @forelse(array_filter(['Phụ cấp' => $it->allowance_amount, 'Thưởng' => $it->bonus_amount, 'Tip' => $it->tip_amount]) as $label => $amount)
+                                    <div><small class="text-muted">{{ $label }}</small> {{ \App\Domains\Shared\MoneyService::formatVnd($amount) }}</div>
+                                @empty
+                                    0 ₫
+                                @endforelse
                             </td>
-                            <td class="text-end">
-                                <div class="text-danger">-{{ \App\Domains\Shared\MoneyService::formatVnd($it->deduction_amount) }}</div>
-                                <small class="text-muted">Ứng: -{{ \App\Domains\Shared\MoneyService::formatVnd($it->advance_amount) }}</small>
+                            <td class="text-end text-nowrap">
+                                @forelse(array_filter(['Khấu trừ' => $it->deduction_amount, 'Tạm ứng' => $it->advance_amount]) as $label => $amount)
+                                    <div class="text-danger"><small class="text-muted">{{ $label }}</small> -{{ \App\Domains\Shared\MoneyService::formatVnd($amount) }}</div>
+                                @empty
+                                    0 ₫
+                                @endforelse
                             </td>
-                            <td class="text-end fw-bold">{{ \App\Domains\Shared\MoneyService::formatVnd($it->net_amount) }}</td>
-                            <td class="text-end">
+                            <td class="text-end text-nowrap fw-bold">{{ \App\Domains\Shared\MoneyService::formatVnd($it->net_amount) }}</td>
+                            <td class="text-end text-nowrap">
                                 <div class="text-success">{{ \App\Domains\Shared\MoneyService::formatVnd($it->paid_amount) }}</div>
                                 <small class="text-danger">Nợ: {{ \App\Domains\Shared\MoneyService::formatVnd($it->remaining_amount) }}</small>
                             </td>

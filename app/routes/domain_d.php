@@ -214,6 +214,7 @@ Route::middleware(['web', 'auth:web', EnsureOwnerTwoFactor::class])->group(funct
         Route::get('/', [D07_PayrollController::class, 'index'])->name('index');
         Route::get('/runs/create', [D07_PayrollController::class, 'create'])->name('runs.create');
         Route::post('/runs', [D07_PayrollController::class, 'storeRun'])->name('runs.store');
+        Route::post('/auto', [D07_PayrollController::class, 'saveAuto'])->name('auto');
 
         // Thiết lập mức lương, hệ số tăng ca, phụ cấp, thưởng, khấu trừ, tạm ứng & tiền tip
         Route::get('/rules', [D07_PayrollController::class, 'rules'])->name('rules');

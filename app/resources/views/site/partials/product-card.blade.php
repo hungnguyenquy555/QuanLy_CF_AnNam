@@ -11,6 +11,6 @@
         </div>
         <h3><a class="s-card-link" href="{{ route('site.product', $product->id) }}">{{ $product->name }}</a></h3>
         @if($product->description)<p>{{ \Illuminate\Support\Str::limit($product->description, 90) }}</p>@endif
-        <span class="s-price">@if(isset($product->sold))Đã bán {{ $product->sold }} · @endif{{ ($product->size_count ?? 0) > 1 ? 'Từ ' : '' }}{{ number_format($product->from_price, 0, ',', '.') }} ₫</span>
+        <span class="s-price">@if(isset($product->sold))Đã bán {{ $product->sold }} · @endif{{ ($product->size_count ?? 0) > 1 ? 'Từ ' : '' }}{{ number_format($product->from_price, 0, ',', '.') }}&nbsp;₫</span>
     </div>
 </article>

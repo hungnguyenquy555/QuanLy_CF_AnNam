@@ -63,6 +63,7 @@
     <link rel="stylesheet" href="{{ asset('site.css') }}?v={{ filemtime(public_path('site.css')) }}">
     <link rel="stylesheet" href="{{ asset('cafe-theme.css') }}?v={{ filemtime(public_path('cafe-theme.css')) }}">
 @include('partials.brand-head')
+    <link rel="stylesheet" href="{{ asset('site-look.css') }}?v={{ filemtime(public_path('site-look.css')) }}">
     <script>
     // Runs before the page is drawn: marks that scripts work (the mobile menu collapses only then),
     // and swaps any picture that fails to load for a neutral placeholder (A01.09, A03.07).
@@ -119,12 +120,11 @@
 <footer class="s-footer">
     <div class="s-wrap">
         <div class="s-footer-grid">
-            <section aria-labelledby="footer-shop">
+            <section class="s-footer-shop" aria-labelledby="footer-shop">
+                <img src="{{ \App\Support\Brand::logoUrl() }}" alt="" width="72" height="72">
                 <h2 id="footer-shop">{{ $shop['shop_name'] }}</h2>
                 @if($shop['site_tagline'])<p>{{ $shop['site_tagline'] }}</p>@endif
                 @if($siteAddress !== '')<p>{{ $siteAddress }}@if($siteMap)<br><a href="{{ $siteMap }}" target="_blank" rel="noopener noreferrer">Xem bản đồ chỉ đường</a>@endif</p>@endif
-                @if($siteTel)<p>Điện thoại: <a href="{{ $siteTel }}">{{ $sitePhone }}</a></p>@endif
-                @if($siteZalo)<p><a href="{{ $siteZalo }}" target="_blank" rel="noopener noreferrer">Nhắn tin qua Zalo</a></p>@endif
             </section>
             <section aria-labelledby="footer-hours">
                 <h2 id="footer-hours">Giờ mở cửa</h2>
@@ -161,16 +161,30 @@
                     <li><a href="{{ auth('web')->check() ? url('/staff') : route('login') }}" rel="nofollow">Quản lý quán (nhân viên)</a></li>
                 </ul>
             </nav>
-            @if($siteSocials)
-            <section aria-labelledby="footer-social">
-                <h2 id="footer-social">Theo dõi quán</h2>
-                <div class="s-social">@foreach($siteSocials as $label => $url)<a href="{{ $url }}" target="_blank" rel="noopener noreferrer">{{ $label }}</a>@endforeach</div>
-            </section>
-            @endif
         </div>
+        @if($siteTel || $siteSocials)
+        <section class="s-follow" aria-labelledby="footer-social">
+            <h2 id="footer-social">Theo dõi quán</h2>
+            <div>
+                @if($siteTel)<a class="call" href="{{ $siteTel }}"><svg class="s-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M6.6 3.5h3l1.6 4.4-2.1 1.3a11.5 11.5 0 0 0 5.7 5.7l1.3-2.1 4.4 1.6v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.5 5.7a2 2 0 0 1 2.1-2.2z"/></svg>Gọi quán {{ $sitePhone }}</a>@endif
+                @if($siteFacebook)<a class="facebook" href="{{ $siteFacebook }}" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="currentColor"><path d="M14 22v-9h3l.5-4H14V7c0-1.2.4-2 2-2h2V1.4A25 25 0 0 0 15 1c-3 0-5 1.8-5 5v3H7v4h3v9z"/></svg>Facebook</a>@endif
+                @if($siteZalo)<a class="zalo" href="{{ $siteZalo }}" target="_blank" rel="noopener noreferrer"><img src="{{ asset('zalo-logo.png') }}" width="24" height="24" alt="">Liên hệ Zalo</a>@endif
+                @foreach(array_diff_key($siteSocials, ['Facebook' => 1, 'Zalo' => 1]) as $label => $url)<a href="{{ $url }}" target="_blank" rel="noopener noreferrer">{{ $label }}</a>@endforeach
+            </div>
+        </section>
+        @endif
         <p class="s-copy">© {{ $siteNow->year }} {{ $shop['shop_name'] }}. Giá trên website chỉ là dự kiến cho tới khi quán xác nhận đơn.</p>
     </div>
 </footer>
+<script>
+(function () {
+    // The floating contact buttons step aside while the footer, which has the same buttons, is on screen.
+    var quick = document.querySelector('.s-quick');
+    var footer = document.querySelector('.s-footer');
+    if (!quick || !footer || !('IntersectionObserver' in window)) { return; }
+    new IntersectionObserver(function (entries) { quick.classList.toggle('is-away', entries[0].isIntersecting); }).observe(footer);
+})();
+</script>
 <script>
 (function () {
     // Mobile menu: a button opens and closes the page list (Escape, a click outside or a chosen link closes it).

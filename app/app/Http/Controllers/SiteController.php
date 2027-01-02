@@ -53,17 +53,16 @@ class SiteController extends Controller
     public function home(): View
     {
         $products = Website::menuProducts();
-        $categories = DB::table('categories')->orderBy('sort_order')->orderBy('name')->get()
-            ->filter(fn ($category) => $products->where('category_ref', $category->id)->isNotEmpty())->values();
+        // An event without a date stays listed; one whose day has passed leaves the home page.
+        $comingEvents = Website::published('event')
+            ->filter(fn ($event) => ! $event->event_starts_at || $event->event_starts_at >= now()->startOfDay()->toDateTimeString());
 
         return view('site.home', [
             'banners' => DB::table('site_photos')->where('group', 'banner')->orderBy('sort_order')->orderBy('id')->limit(6)->get(),
-            'categories' => $categories,
             'featured' => $products->where('is_featured', true)->where('orderable', true)->take(8)->values(),
             'newProducts' => $products->where('is_new', true)->where('orderable', true)->take(4)->values(),
-            'bestSellers' => Website::bestSellers(4, $products),
+            'news' => $comingEvents->merge(Website::published('news'))->sortByDesc('published_at')->take(3)->values(),
             'promos' => Website::published('promo', 3),
-            'events' => Website::published('event', 3),
             'space' => DB::table('site_photos')->where('group', 'space')->orderBy('sort_order')->orderBy('id')->limit(6)->get(),
             'reviews' => DB::table('reviews')->where('status', 'approved')->orderByDesc('id')->limit(3)->get(),
             'isOpen' => Website::isOpen(),
@@ -113,6 +112,7 @@ class SiteController extends Controller
         return view('site.menu', [
             'products' => $products,
             'categories' => $categories,
+            'bestSellers' => Website::bestSellers(4, $products),
             'combos' => $combos,
             'comboCategory' => self::COMBO_CATEGORY,
             'selected' => $selected,

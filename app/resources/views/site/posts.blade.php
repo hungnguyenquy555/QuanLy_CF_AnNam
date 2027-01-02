@@ -28,7 +28,7 @@
 
         @if($posts->isNotEmpty())
             <h2 class="visually-hidden">Danh sách bài viết</h2>
-            <div class="s-grid">
+            <div class="s-grid s-post-grid">
                 @foreach($posts as $post)
                     @php
                         $published = \Carbon\Carbon::parse($post->published_at);

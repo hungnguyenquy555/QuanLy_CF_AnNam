@@ -5,6 +5,15 @@
 <div class="s-page-head"><div class="s-wrap"><h1>Thực đơn</h1><p>Giá có thể khác theo size và topping. Món tạm hết vẫn hiện để bạn biết.</p></div></div>
 <section class="s-section">
     <div class="s-wrap">
+        @if($search === '' && $price === '' && $selected === '')
+            <nav class="s-chips s-menu-groups" aria-label="Danh mục đồ uống">@foreach($categories as $name => $items)<a class="s-chip" href="{{ route('site.menu', ['danh-muc' => $name]) }}">{{ $items->first()->category_icon }} {{ $name }}</a>@endforeach</nav>
+            @if($bestSellers->isNotEmpty())
+            <section class="s-best">
+                <h2 class="s-category-title">Bán chạy</h2>
+                <div class="s-grid s-dishes">@foreach($bestSellers as $product)@include('site.partials.product-card')@endforeach</div>
+            </section>
+            @endif
+        @endif
         <form class="s-toolbar" role="search" method="get" action="{{ route('site.menu') }}" data-menu-filter>
             <div class="s-field"><label for="menu-search">Tìm món</label><input id="menu-search" name="q" type="search" value="{{ $search }}" maxlength="100" placeholder="Ví dụ: bac xiu, trà đào" autocomplete="off"></div>
             <div class="s-field"><label for="menu-category">Danh mục</label>
@@ -25,7 +34,7 @@
             <section class="s-menu-category" data-category="{{ $comboCategory }}" @if($sectionHidden) hidden @endif>
                 <h2 class="s-category-title">🎁 Combo</h2>
                 <p class="s-notice" data-combo-added role="status" hidden><span></span> <a href="{{ route('site.cart') }}">Xem giỏ hàng</a></p>
-                <div class="s-grid" data-grid>
+                <div class="s-grid s-dishes" data-grid>
                 @foreach($combos as $combo)
                     <article class="s-card" data-name="{{ $combo['name'] }} {{ $combo['summary'] }} {{ $combo['description'] }}" data-price="{{ $combo['price'] }}" data-order="{{ $loop->index }}" data-popular="0" @if(! $combo['matches']) hidden @endif>
                         <div class="s-thumb">@if($combo['image'])<img src="{{ $combo['image'] }}" alt="" loading="lazy" onerror="this.hidden = true; this.nextElementSibling.hidden = false"><span hidden>🎁</span>@else<span>🎁</span>@endif</div>
@@ -50,7 +59,7 @@
             @endphp
             <section class="s-menu-category" data-category="{{ $name }}" @if($sectionHidden) hidden @endif>
                 <h2 class="s-category-title">{{ $items->first()->category_icon }} {{ $name }}</h2>
-                <div class="s-grid" data-grid>@foreach($items as $product)@include('site.partials.product-card')@endforeach</div>
+                <div class="s-grid s-dishes" data-grid>@foreach($items as $product)@include('site.partials.product-card')@endforeach</div>
             </section>
         @empty
             <p class="s-empty">Quán đang cập nhật thực đơn.</p>
@@ -59,7 +68,7 @@
         @if($photoCredits->isNotEmpty())
             <details class="s-post-meta" style="margin-top:24px">
                 <summary>Nguồn ảnh minh họa</summary>
-                <p>Ảnh giúp bạn hình dung món; cách trình bày thực tế tại quán có thể khác.</p>
+                <p>Ảnh giúp bạn hình dung món; cách trình bày thực tế tại quán có thể khác. Một số ảnh đã được cắt cho vừa khung.</p>
                 <ul>@foreach($photoCredits as $photo)<li>{{ $photo['label'] }}: @if($photo['source'])<a href="{{ $photo['source'] }}" target="_blank" rel="noopener noreferrer">{{ $photo['author'] }}</a>@else{{ $photo['author'] }}@endif @if($photo['license_url'])· <a href="{{ $photo['license_url'] }}" target="_blank" rel="noopener noreferrer">{{ $photo['license'] }}</a>@endif</li>@endforeach</ul>
             </details>
         @endif

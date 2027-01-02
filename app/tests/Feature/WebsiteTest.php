@@ -116,6 +116,7 @@ class WebsiteTest extends TestCase
             ->assertDontSee('Ưu đãi đã hết hạn')
             ->assertDontSee('Món mẫu thử')
             ->assertDontSee('Bán chạy');
+        $this->get('/menu')->assertOk()->assertDontSee('Bán chạy');
 
         // Best sellers come only from finished real orders, never from made-up figures.
         $orderId = DB::table('orders')->insertGetId([
@@ -130,7 +131,9 @@ class WebsiteTest extends TestCase
             'order_batch_id' => $batchId, 'product_id' => $menu['sized'], 'name_snapshot' => 'Bạc xỉu', 'unit_price' => 30000,
             'quantity' => 3, 'line_total' => 90000, 'status' => 'served', 'created_at' => now(), 'updated_at' => now(),
         ]);
-        $this->get('/')->assertOk()->assertSee('Bán chạy')->assertSee('Đã bán 3');
+        $this->get('/menu')->assertOk()->assertSee('Bán chạy')->assertSee('Đã bán 3');
+        $this->get('/menu?q=bac+xiu')->assertOk()->assertDontSee('Bán chạy');
+        $this->get('/')->assertOk()->assertDontSee('Bán chạy');
 
         $this->travelTo(CarbonImmutable::parse('2026-12-05 23:00'));
         $this->get('/')->assertOk()->assertSee('Đang đóng cửa');
@@ -461,6 +464,43 @@ class WebsiteTest extends TestCase
         $this->actingAs($owner)->get('/admin/website')->assertOk()->assertSee($message->code)->assertSee('Món giao thiếu topping trân châu.');
         $this->actingAs($owner)->post('/admin/website/messages/'.$message->id.'/handled')->assertRedirect();
         $this->assertDatabaseHas('contact_messages', ['id' => $message->id, 'status' => 'handled', 'handled_by' => $owner->id]);
+    }
+
+    public function test_home_page_lists_news_coming_events_and_offers_but_not_past_events(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-05 10:00'));
+        $post = fn (string $type, string $title, array $more = []) => DB::table('site_posts')->insert($more + [
+            'type' => $type, 'title' => $title, 'slug' => Str::slug($title), 'published_at' => now()->subDay(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->get('/')->assertOk()->assertDontSee('Tin tức &amp; Sự kiện</h2>', false)->assertDontSee('Khuyến mãi &amp; Ưu đãi</h2>', false);
+
+        $post('news', 'Cà phê rạp phim');
+        $post('event', 'Đêm nhạc tối nay', ['event_starts_at' => '2026-12-05 19:30:00', 'event_location' => 'Sân vườn']);
+        $post('event', 'Buổi cupping tuần trước', ['event_starts_at' => '2026-11-28 09:00:00']);
+        $post('promo', 'Giờ vàng buổi sáng', ['expires_on' => '2026-12-31']);
+        $this->get('/')->assertOk()
+            ->assertSee('Tin tức &amp; Sự kiện</h2>', false)->assertSee('Cà phê rạp phim')
+            ->assertSee('Đêm nhạc tối nay')->assertSee('19:30 05/12/2026')->assertSee('Sân vườn')
+            ->assertDontSee('Buổi cupping tuần trước')
+            ->assertSee('Khuyến mãi &amp; Ưu đãi</h2>', false)->assertSee('Giờ vàng buổi sáng')->assertSee('Áp dụng đến 31/12/2026');
+    }
+
+    public function test_home_page_cover_is_the_shops_banner_photo_or_the_bundled_drawing(): void
+    {
+        $this->get('/')->assertOk()->assertSee('site-cover.jpg');
+        $this->assertFileExists(public_path('site-cover.jpg'));
+
+        DB::table('site_photos')->insert(['group' => 'banner', 'path' => 'storage/site/anh-quan.jpg', 'sort_order' => 0, 'created_at' => now(), 'updated_at' => now()]);
+        $this->get('/')->assertOk()->assertSee('storage/site/anh-quan.jpg')->assertDontSee('site-cover.jpg');
+    }
+
+    public function test_home_page_highlights_the_words_the_shop_put_in_quotation_marks(): void
+    {
+        ShopSettings::save(['shop_name' => 'Quán Mẫu', 'about_story' => "Quán nhỏ trong ngõ.\n\nCái tên gửi gắm hai chữ “Bình Yên” cho người ghé qua."]);
+        $this->get('/')->assertOk()->assertSee('<strong>“Bình Yên”</strong>', false)->assertSee('Điều Quán Mẫu gửi gắm cho bất kỳ ai ghé qua.');
+
+        ShopSettings::save(['about_story' => 'Quán nhỏ trong ngõ.']);
+        $this->get('/')->assertOk()->assertDontSee('gửi gắm cho bất kỳ ai ghé qua.');
     }
 
     public function test_owner_publishes_posts_faq_and_policies_while_drafts_stay_hidden(): void

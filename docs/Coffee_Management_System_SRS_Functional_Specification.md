@@ -2,18 +2,18 @@
 
 > Tài liệu yêu cầu sản phẩm và phần mềm (Functional Specification / SRS nền tảng)
 > 
-> Phiên bản: 1.0 | Ngày lập: 02/12/2026 | Trạng thái: Đề xuất để duyệt
+> Phiên bản: 1.1 | Ngày lập: 02/12/2026 | Cập nhật: 02/01/2027 | Trạng thái: Đề xuất để duyệt (thay đổi ở mục 14, hiện trạng ở mục 15)
 > 
 > Phạm vi: Website khách hàng + POS + phục vụ + KDS + quản trị + hệ thống.
 
 ## 0. Cách sử dụng tài liệu
 
-- Tài liệu này là nguồn yêu cầu cho người phát triển và AI coding agent. Mã A01.01–F10.20 ổn định; không tự đổi mã khi tách ticket.
+- Tài liệu này là nguồn yêu cầu cho người phát triển và AI coding agent. Mã A01.01–F10.20 ổn định; không tự đổi mã khi tách ticket. Mã mới chỉ thêm vào cuối module, không đánh số lại mã cũ.
 - Mỗi dòng có mã, tên và mô tả hành vi. Mỗi module có vai trò, phụ thuộc, quy tắc nghiệp vụ và tiêu chí nghiệm thu. Đây là catalog đặc tả, không phải đặc tả API/schema vật lý hoặc thiết kế UI cuối cùng.
 - Khi triển khai một mã, đọc quy tắc chung, module liên quan, ma trận phạm vi phiên bản và kiểm thử tích hợp ở cuối tài liệu. Chức năng hiển thị không được tự tạo dữ liệu giả trong production.
 - P0 = thiết yếu ở mức module; P1 = quan trọng sau lõi; P2 = mở rộng. Ưu tiên module giữ nguyên từ danh mục đã thống nhất. Không phải mọi dòng trong một module P0 đều bắt buộc ở V1: các dòng phụ thuộc tính năng chưa bật được hoãn theo mục 4. Nghĩa vụ pháp lý/bảo mật phải đạt trước khi chạy thực tế, bất kể phiên bản.
 - Mã phụ thuộc chỉ sự phối hợp dữ liệu/nghiệp vụ, không phải toàn bộ thứ tự triển khai. Các vòng liên kết như order–kho–KDS cần được thiết kế giao diện module cùng nhau, sau đó triển khai theo luồng dọc.
-- Trạng thái thực hiện ban đầu: chưa đánh giá/chưa triển khai. Không được hiểu các yêu cầu trong file là chức năng đã hoạt động.
+- Tình trạng từng mã ghi ở `docs/reports/<MÃ>.md`, tóm tắt ở mục 15. Không được hiểu các yêu cầu trong file là chức năng đã hoạt động.
 
 ## 1. Bối cảnh và phạm vi
 
@@ -101,9 +101,10 @@ Không nhất thiết 6 ứng dụng riêng; có thể dùng chung code frontend
 
 ### BR-04 — Ca, sổ quỹ, tài chính
 
-- Ca nhân sự và ca bán hàng là hai khái niệm khác nhau. Mỗi két có tối đa một ca bán đang mở; mọi thu/chi tiền mặt gắn ca/két khi vận hành. Chốt ca snapshot và khóa, điều chỉnh qua chứng từ bù có phê duyệt.
+- Ca nhân sự và ca bán hàng là hai khái niệm khác nhau. Mỗi két có tối đa một ca bán đang mở; mọi thu/chi tiền mặt gắn ca/két khi vận hành. Quy tắc này áp dụng cho bán hàng, hoàn tiền, phiếu thu/chi, trả lương, nộp/rút tiền ngân hàng, thu/trả công nợ, trả nhà cung cấp và tiền cọc. Khi ca đang mở, mỗi khoản tiền mặt làm đổi tiền dự kiến của két đúng một lần và không chi quá số tiền két đang có. Chưa mở ca thì chỉ ghi sổ quỹ, hoặc chặn nếu module bắt buộc có ca. Khoản có ngày trước lúc mở ca và chứng từ đảo của khoản thuộc ca đã chốt chỉ ghi sổ quỹ, vì tiền đầu ca đã được đếm thật. Chốt ca snapshot và khóa, điều chỉnh qua chứng từ bù có phê duyệt.
 - Tiền mặt dự kiến = đầu ca + thu tiền mặt + thu khác - chi tiền mặt - hoàn tiền mặt - bàn giao ra + bàn giao vào (không tính trùng khoản đầu ca). Chênh lệch = thực đếm - dự kiến.
 - Doanh thu quản trị ghi nhận khi nghĩa vụ giao món hoàn thành theo chính sách duyệt; không mặc định mọi khoản tiền nhận là doanh thu. Tiền cọc/thu trước, công nợ, góp vốn, chuyển quỹ có bản chất riêng. Báo cáo thu tiền theo ngày payment, doanh thu theo ngày ghi nhận, có nhãn phân biệt.
+- Ngày kinh doanh mặc định trùng ngày lịch tại giờ cơ sở (từ 00:00). Quán bán qua nửa đêm thì đặt giờ chốt ngày ở F05.27. Doanh thu thuộc ngày đơn hoàn thành; đơn nhập bù từ sổ giấy (B03.30) thuộc ngày bán thật.
 - Doanh thu thuần quản trị = doanh thu bán hợp lệ (không gồm thuế thu hộ nếu có) - giảm giá - điều chỉnh/hoàn doanh thu. Lợi nhuận gộp = doanh thu thuần - COGS; lợi nhuận hoạt động = lợi nhuận gộp - chi phí hoạt động - hao hụt chưa nằm trong COGS. Không gọi đây là lợi nhuận sau thuế nếu chưa tính thuế, lãi vay và khoản cần thiết.
 - Nhập hàng tăng tài sản tồn kho và có thể giảm tiền/tăng nợ; chỉ tiêu hao mới thành giá vốn/hao hụt theo mục đích. Trả nợ không ghi chi phí lần hai. Chuyển tiền nội bộ không tạo thu nhập/chi phí toàn quán. Tất cả chứng từ có nguồn duy nhất.
 
@@ -140,21 +141,22 @@ Không nhất thiết 6 ứng dụng riêng; có thể dùng chung code frontend
 - D02.16, D04, D05.10/D05.18–20, D06–07, D10–11 và KPI phụ thuộc dữ liệu chưa có được hoãn hoặc hiển thị “chưa có dữ liệu”; không hiển thị số 0 giả. D13 V1 ưu tiên .01–.03, .06, .08–.10, .13–.17, .19–.23, .34–.37, .42–.44 trong phạm vi nguồn đã triển khai.
 - E07 V1 gồm logo, banner, giới thiệu, ảnh, điều hướng, liên hệ, giờ mở cửa, chính sách; bài viết/sự kiện nâng cao tùy nhu cầu. E08 SEO nền tảng .01–.09 nên làm cùng website, analytics tùy consent và cấu hình.
 - F06 V1 tích hợp máy in/KDS/QR cần thiết, hóa đơn điện tử nếu bắt buộc, sao lưu và lưu media; các provider khác tắt mặc định. F03 chỉ sự kiện từ module đã bật. F08 chỉ tạo branch mặc định và scope dữ liệu; không cần UI đa chi nhánh. F09 chỉ offline nháp + quy trình dự phòng ở V1.
+- Mã thêm ở bản 1.1: B03.30 cần khi quán còn ghi sổ giấy; B04.25 và F05.27 chỉ làm khi chủ quán xác nhận có nhu cầu (DEC-13).
 - Chính sách cá nhân, pháp lý, bảo mật, kiểm thử khôi phục và khả năng vận hành dự phòng là cổng go-live, không phải tính năng có thể bỏ qua.
 
 ## 5. Danh mục module và chức năng chi tiết
 
-**Tổng cộng: 54 module. 1.034 hạng mục có mã và mô tả riêng.**
+**Tổng cộng: 54 module. 1.037 hạng mục có mã và mô tả riêng.**
 
 | Phân hệ | Số module | Số hạng mục |
 |---|---:|---:|
 | [A — Website khách hàng](#a-modules) | 9 | 131 |
-| [B — Bán hàng POS](#b-modules) | 6 | 130 |
+| [B — Bán hàng POS](#b-modules) | 6 | 132 |
 | [C — Quản lý vận hành](#c-modules) | 8 | 144 |
 | [D — Quản trị kinh doanh](#d-modules) | 13 | 270 |
 | [E — CRM, Marketing và quản trị website](#e-modules) | 8 | 162 |
-| [F — Quản trị hệ thống](#f-modules) | 10 | 197 |
-| **Tổng** | **54** | **1034** |
+| [F — Quản trị hệ thống](#f-modules) | 10 | 198 |
+| **Tổng** | **54** | **1037** |
 
 ### Mục lục module
 
@@ -507,7 +509,7 @@ Không nhất thiết 6 ứng dụng riêng; có thể dùng chung code frontend
 
 #### B03. Quản lý đơn hàng
 
-**Ưu tiên:** P0 · **Vai trò:** Thu ngân, phục vụ, quản lý · **Số hạng mục:** 29  
+**Ưu tiên:** P0 · **Vai trò:** Thu ngân, phục vụ, quản lý · **Số hạng mục:** 30  
 **Phụ thuộc/liên kết:** B01, B02, C01, C04, B04
 
 **Quy tắc nghiệp vụ:** Tách trạng thái order, item và payment; lưu snapshot giá/tùy chọn/công thức; cập nhật theo version; đơn đã xác nhận không xóa cứng.
@@ -545,12 +547,13 @@ Không nhất thiết 6 ứng dụng riêng; có thể dùng chung code frontend
 | `B03.27` | In phiếu tạm tính | In số tiền hiện tại, ghi rõ chưa phải chứng từ thu tiền. |
 | `B03.28` | Xuất danh sách đơn hàng | Xuất theo bộ lọc và quyền, không lộ trường nhạy cảm. |
 | `B03.29` | Đóng đơn hàng | Kiểm tra món kết thúc và số dư/ngoại lệ, khóa chỉnh sửa trực tiếp. |
+| `B03.30` | Nhập bù đơn từ sổ giấy | Đối chiếu đơn đã có trước khi thêm, chống nhập trùng; ghi ngày bán thật, cách trả tiền, người nhập; ca đã chốt chỉ đổi qua điều chỉnh được duyệt. |
 
 <a id="b04"></a>
 
 #### B04. Thanh toán
 
-**Ưu tiên:** P0 · **Vai trò:** Thu ngân, quản lý, chủ · **Số hạng mục:** 24  
+**Ưu tiên:** P0 · **Vai trò:** Thu ngân, quản lý, chủ · **Số hạng mục:** 25  
 **Phụ thuộc/liên kết:** B03, B06, D09, F06
 
 **Quy tắc nghiệp vụ:** Số tiền VND dùng số nguyên; giao dịch có trạng thái riêng; webhook xác minh chữ ký, mã giao dịch, số tiền; không tin ảnh chụp chuyển khoản; hoàn tiền là bản ghi riêng.
@@ -583,6 +586,7 @@ Không nhất thiết 6 ứng dụng riêng; có thể dùng chung code frontend
 | `B04.22` | Tra cứu lịch sử thanh toán | Hiện mã giao dịch, trạng thái, phương thức, người xử lý. |
 | `B04.23` | Đối soát giao dịch | So sánh giao dịch nội bộ và nguồn ngân hàng/provider, đánh dấu lệch. |
 | `B04.24` | Ngăn chặn thanh toán trùng lặp | Dùng idempotency key, unique provider transaction ID và khóa giao dịch. |
+| `B04.25` | Ghi nhận tiền tip | Tách tip khỏi tiền hàng khi thu, không tính doanh thu; tip tiền mặt vẫn vào két; chuyển số liệu cho D07.09. |
 
 <a id="b05"></a>
 
@@ -618,9 +622,9 @@ Không nhất thiết 6 ứng dụng riêng; có thể dùng chung code frontend
 #### B06. Quản lý ca bán hàng và két tiền
 
 **Ưu tiên:** P0 · **Vai trò:** Thu ngân, quản lý, chủ · **Số hạng mục:** 19  
-**Phụ thuộc/liên kết:** B04, D08, D09
+**Phụ thuộc/liên kết:** B04, C06, C07, D07, D08, D09, D10
 
-**Quy tắc nghiệp vụ:** Ca thu ngân khác ca nhân sự; tiền kỳ vọng = đầu ca + thu tiền mặt + thu khác - chi - hoàn tiền mặt - tiền bàn giao; không tính chuyển khoản vào két.
+**Quy tắc nghiệp vụ:** Ca thu ngân khác ca nhân sự; tiền kỳ vọng = đầu ca + thu tiền mặt + thu khác - chi - hoàn tiền mặt - bàn giao ra + bàn giao vào; không tính chuyển khoản vào két.
 
 **Nghiệm thu module:** Mở ca 500k, thu 2.5tr, chi 200k, cuối 2.78tr: kỳ vọng 2.8tr, lệch -20k; khóa ca đã chốt.
 
@@ -709,7 +713,7 @@ Không nhất thiết 6 ứng dụng riêng; có thể dùng chung code frontend
 | `C02.05` | Quản lý mã nguyên liệu | Mã duy nhất theo tổ chức, tìm kiếm bằng mã. |
 | `C02.06` | Quản lý hình ảnh nguyên liệu | Tải ảnh có kiểm tra, dùng cho nhận diện kho. |
 | `C02.07` | Quản lý đơn vị tính | Khai báo g, ml, cái và đơn vị mua. |
-| `C02.08` | Quy đổi đơn vị tính | Lưu hệ số theo nguyên liệu; không tự đổi khối lượng sang thể tích. |
+| `C02.08` | Quy đổi đơn vị tính | Lưu hệ số theo nguyên liệu; không tự đổi khối lượng sang thể tích. Công thức ghi ml mà kho tính gram (hoặc ngược lại) phải có hệ số cân đo thật hoặc theo bao bì, kèm nguồn. |
 | `C02.09` | Thiết lập tồn kho ban đầu | Tạo movement opening với số lượng và giá trị, chỉ một lần mỗi kỳ khởi tạo. |
 | `C02.10` | Thiết lập tồn kho tối thiểu | Ngưỡng cảnh báo theo kho. |
 | `C02.11` | Thiết lập tồn kho tối đa | Ngưỡng chống nhập dư. |
@@ -1115,7 +1119,7 @@ Không nhất thiết 6 ứng dụng riêng; có thể dùng chung code frontend
 #### D07. Quản lý tiền lương
 
 **Ưu tiên:** P1 · **Vai trò:** Chủ, nhân sự, kế toán · **Số hạng mục:** 18  
-**Phụ thuộc/liên kết:** D06, D08
+**Phụ thuộc/liên kết:** B06, D06, D08, D09
 
 **Quy tắc nghiệp vụ:** Quy tắc lương có hiệu lực theo kỳ; chỉ khoản khấu trừ hợp lệ; bảng đã chốt điều chỉnh bằng kỳ bổ sung; không coi tính lương là đã trả.
 
@@ -1137,7 +1141,7 @@ Không nhất thiết 6 ứng dụng riêng; có thể dùng chung code frontend
 | `D07.12` | Tạo bảng lương | Sinh bảng nháp theo kỳ, tránh trùng nhân viên/kỳ. |
 | `D07.13` | Kiểm tra và phê duyệt bảng lương | Duyệt sau đối chiếu, hiển thị chênh lệch. |
 | `D07.14` | Chốt bảng lương | Khóa snapshot công thức và dữ liệu. |
-| `D07.15` | Ghi nhận thanh toán lương | Ghi khoản chi thực tế, liên kết bảng lương. |
+| `D07.15` | Ghi nhận thanh toán lương | Ghi khoản chi thực tế, liên kết bảng lương. Trả tiền mặt thì trừ két của ca đang mở (BR-04). |
 | `D07.16` | Cung cấp phiếu lương cho nhân viên | Chỉ nhân viên tương ứng và người có quyền xem. |
 | `D07.17` | Tra cứu lịch sử trả lương | Lọc kỳ, trạng thái, số đã trả/còn nợ. |
 | `D07.18` | Xuất bảng lương Excel | Xuất theo quyền hạn, bảo vệ tệp và dữ liệu. |
@@ -1157,8 +1161,8 @@ Không nhất thiết 6 ứng dụng riêng; có thể dùng chung code frontend
 |---|---|---|
 | `D08.01` | Tạo danh mục khoản thu | Khai báo mã, nhóm thu, bản chất tài chính. |
 | `D08.02` | Tạo danh mục khoản chi | Khai báo nhóm chi và cách phân loại báo cáo. |
-| `D08.03` | Tạo phiếu thu | Nhập nguồn, quỹ, số tiền, ngày, chứng từ; post theo quyền. |
-| `D08.04` | Tạo phiếu chi | Nhập mục đích, người nhận, quỹ, số tiền, chứng từ. |
+| `D08.03` | Tạo phiếu thu | Nhập nguồn, quỹ, số tiền, ngày, chứng từ; post theo quyền. Thu tiền mặt thì cộng két của ca đang mở (BR-04). |
+| `D08.04` | Tạo phiếu chi | Nhập mục đích, người nhận, quỹ, số tiền, chứng từ. Chi tiền mặt thì trừ két của ca đang mở (BR-04). |
 | `D08.05` | Ghi nhận doanh thu bán hàng | Tự động từ sự kiện hoàn thành nghiệp vụ, không nhập tay trùng. |
 | `D08.06` | Ghi nhận thu nhập khác | Phân loại thu ngoài bán hàng, không nhầm góp vốn. |
 | `D08.07` | Ghi nhận chi phí nguyên liệu | Lấy giá vốn từ tiêu hao hoặc hao hụt; tiền mua hàng ghi riêng. |
@@ -1188,7 +1192,7 @@ Không nhất thiết 6 ứng dụng riêng; có thể dùng chung code frontend
 
 **Quy tắc nghiệp vụ:** Mỗi giao dịch post một lần; chuyển nội bộ là hai vế cân bằng, không tính thu/chi toàn quán; đối soát không tự sửa tiền.
 
-**Nghiệm thu module:** Chuyển 1tr từ két sang ngân hàng, tổng quỹ không đổi; hoàn tiền mặt giảm đúng két.
+**Nghiệm thu module:** Chuyển 1tr từ két sang ngân hàng, tổng quỹ không đổi, tiền dự kiến của két giảm 1tr; hoàn tiền mặt giảm đúng két.
 
 | Mã | Chức năng | Mô tả chi tiết / hành vi yêu cầu |
 |---|---|---|
@@ -1197,7 +1201,7 @@ Không nhất thiết 6 ứng dụng riêng; có thể dùng chung code frontend
 | `D09.03` | Quản lý số dư đầu kỳ | Ghi movement opening có duyệt và thời điểm. |
 | `D09.04` | Theo dõi tiền vào | Liệt kê giao dịch thu đã xác nhận theo quỹ. |
 | `D09.05` | Theo dõi tiền ra | Liệt kê giao dịch chi/hoàn đã xác nhận. |
-| `D09.06` | Chuyển tiền giữa các quỹ | Tạo transfer hai vế liên kết, xử lý phí riêng. |
+| `D09.06` | Chuyển tiền giữa các quỹ | Tạo transfer hai vế liên kết, xử lý phí riêng. Vế tiền mặt phải qua két của ca đang mở (BR-04). |
 | `D09.07` | Đối soát tiền mặt | So số dư sổ với tiền thực đếm. |
 | `D09.08` | Đối soát chuyển khoản | So giao dịch sổ với sao kê hoặc nguồn tích hợp. |
 | `D09.09` | Kiểm tra chênh lệch số dư | Hiện khoản chưa khớp, tạo yêu cầu xử lý. |
@@ -1211,7 +1215,7 @@ Không nhất thiết 6 ứng dụng riêng; có thể dùng chung code frontend
 #### D10. Quản lý công nợ
 
 **Ưu tiên:** P1 · **Vai trò:** Chủ, kế toán · **Số hạng mục:** 12  
-**Phụ thuộc/liên kết:** C06, B04, D09
+**Phụ thuộc/liên kết:** B04, B06, C06, D09
 
 **Quy tắc nghiệp vụ:** Công nợ chỉ hình thành từ chứng từ/ngoại lệ được duyệt; không thanh toán vượt dư nợ; không xóa khoản đã phát sinh.
 
@@ -1223,7 +1227,7 @@ Không nhất thiết 6 ứng dụng riêng; có thể dùng chung code frontend
 | `D10.02` | Quản lý khoản phải trả | Theo dõi nhà cung cấp, hóa đơn và hạn trả. |
 | `D10.03` | Ghi nhận khách hàng mua chịu nếu được phép | Kiểm tra hạn mức, chủ duyệt, liên kết đơn. |
 | `D10.04` | Ghi nhận nợ nhà cung cấp | Tạo khoản phải trả từ chứng từ mua hàng. |
-| `D10.05` | Ghi nhận thanh toán công nợ | Tạo giao dịch phân bổ vào chứng từ và sổ quỹ. |
+| `D10.05` | Ghi nhận thanh toán công nợ | Tạo giao dịch phân bổ vào chứng từ và sổ quỹ. Tiền mặt phải qua két của ca đang mở (BR-04). |
 | `D10.06` | Thanh toán công nợ từng phần | Giảm dư nợ theo phần thực trả. |
 | `D10.07` | Thiết lập thời hạn thanh toán | Lưu due date theo điều khoản. |
 | `D10.08` | Cảnh báo công nợ đến hạn | Thông báo trước số ngày cấu hình. |
@@ -1776,7 +1780,7 @@ Không nhất thiết 6 ứng dụng riêng; có thể dùng chung code frontend
 
 #### F05. Cấu hình hệ thống
 
-**Ưu tiên:** P0 · **Vai trò:** Chủ, quản trị được cấp quyền · **Số hạng mục:** 26  
+**Ưu tiên:** P0 · **Vai trò:** Chủ, quản trị được cấp quyền · **Số hạng mục:** 27  
 **Phụ thuộc/liên kết:** E07, B04, B05, C04, F08
 
 **Quy tắc nghiệp vụ:** Cấu hình có kiểu, phạm vi, mặc định, ngày hiệu lực; thay đổi tài chính không hồi tố; secret lưu riêng; cấu hình module chưa bật không xuất hiện.
@@ -1811,6 +1815,7 @@ Không nhất thiết 6 ứng dụng riêng; có thể dùng chung code frontend
 | `F05.24` | Cấu hình chính sách thành viên | Tỷ lệ điểm, điều kiện, hạn và version. |
 | `F05.25` | Cấu hình phạm vi đặt món QR | Phiên bàn, token, thời hạn, rate limit và yêu cầu xác nhận. |
 | `F05.26` | Cấu hình chế độ bảo trì website | Hiện thông báo và tạm nhận đơn; không khóa POS ngoài chủ ý. |
+| `F05.27` | Cấu hình giờ chốt ngày kinh doanh | Mặc định 00:00; đổi giờ chỉ áp dụng từ ngày sau, không đổi báo cáo cũ. |
 
 <a id="f06"></a>
 
@@ -2027,7 +2032,7 @@ Thanh toán có thể xảy ra trước pha chế hoặc nhiều lần; sơ đ�
 
 ## 7. Mô hình dữ liệu logic đề xuất
 
-Các tên dưới đây là gợi ý, chưa phải migration SQL cuối cùng. PK ổn định (UUID/ULID hoặc tương đương); mã hiển thị riêng. Các bảng nghiệp vụ có `organization_id` hoặc liên kết tổ chức, `branch_id` khi phù hợp, `created_at`, `updated_at`, `created_by`, `version` nếu có cạnh tranh ghi. Timestamp lưu UTC, hiển thị theo múi giờ cơ sở. Chứng từ post có `posted_at`, `posted_by`, source reference.
+Các tên dưới đây là gợi ý, chưa phải migration SQL cuối cùng. PK ổn định (UUID/ULID hoặc tương đương); mã hiển thị riêng. Các bảng nghiệp vụ có `organization_id` hoặc liên kết tổ chức, `branch_id` khi phù hợp, `created_at`, `updated_at`, `created_by`, `version` nếu có cạnh tranh ghi. Timestamp lưu UTC, hiển thị theo múi giờ cơ sở. Bản đang chạy dùng khóa số tự tăng và lưu giờ Asia/Ho_Chi_Minh; cần đổi trước khi có cơ sở ở múi giờ khác. Chứng từ post có `posted_at`, `posted_by`, source reference.
 
 | Nhóm | Entity/bảng gợi ý | Quan hệ/ràng buộc chính |
 |---|---|---|
@@ -2056,6 +2061,8 @@ Các tên dưới đây là gợi ý, chưa phải migration SQL cuối cùng. P
 - Không lưu số dư tài chính, điểm hoặc kho chỉ bằng một trường mutable không có sổ giao dịch. Có thể dùng projection/cache để đọc nhanh nhưng phải đối chiếu được.
 
 ## 8. Kiến trúc và API định hướng
+
+**Công nghệ đang dùng (02/01/2027):** PHP 8.4, Laravel 13, Blade và JavaScript thuần, một ứng dụng chung trong thư mục `app/`. Máy quán dùng SQLite, còn `CLAUDE.md` ghi MySQL 8.4; cần chốt một loại trước khi đưa web ra internet (DEC-10). Bản này chưa có `/api/v1`, màn hình gọi thẳng địa chỉ web của từng module. Phần dưới là đề xuất ban đầu, giữ để tham khảo, không phải yêu cầu viết lại.
 
 Đề xuất (chưa bắt buộc): TypeScript, Next.js/React, NestJS modular monolith, PostgreSQL, ORM phù hợp (ví dụ Prisma), WebSocket/SSE, lưu file S3-compatible, Docker, reverse proxy HTTPS. Redis/queue chuyên dụng bổ sung khi cần; outbox DB là lựa chọn ban đầu. Không cần microservices cho một quán.
 
@@ -2122,6 +2129,8 @@ API định hướng không phải hợp đồng hoàn chỉnh; khi làm từng 
 
 Các chỉ tiêu tải và phục hồi là mục tiêu để duyệt, chưa phải kết quả benchmark.
 
+**Hiện trạng 02/01/2027:** NFR-02 chưa đạt, màn hình pha chế và phục vụ hỏi dữ liệu mới mỗi 5 giây. NFR-06 có sao lưu tự động mỗi đêm. NFR-07 đã khôi phục được, chưa ghi lại thời gian. NFR-08 còn thiếu HTTPS vì web mới chạy trong mạng quán, phải có trước khi mở ra internet.
+
 ## 10. Bộ test nghiệm thu đầu-cuối (bắt buộc trước bật chức năng liên quan)
 
 | Test | Kịch bản | Kết quả kỳ vọng |
@@ -2144,7 +2153,7 @@ Các chỉ tiêu tải và phục hồi là mục tiêu để duyệt, chưa ph�
 | E2E-16 | Ca đầu 500k, thu mặt 2.5tr, chi 200k, thực đếm 2.78tr | Dự kiến 2.8tr; lệch -20k; cần lý do/duyệt |
 | E2E-17 | Nhập 2 kg cà phê với giá 200k/kg | Tồn tăng 2000g, giá trị tăng 400k; không ghi toàn bộ vào COGS ngay |
 | E2E-18 | Kiểm kê lệch -100g, duyệt và post hai lần | Tạo một movement -100g; lần lặp không trừ thêm |
-| E2E-19 | Chuyển 1tr từ két sang tài khoản | Hai vế sổ quỹ; tổng quỹ không đổi; doanh thu/chi phí không đổi trừ phí nếu có |
+| E2E-19 | Chuyển 1tr từ két sang tài khoản | Hai vế sổ quỹ; tổng quỹ không đổi; tiền dự kiến của két giảm 1tr; doanh thu/chi phí không đổi trừ phí nếu có |
 | E2E-20 | Góp vốn 5tr | Quỹ tăng 5tr, doanh thu/lãi không tăng |
 | E2E-21 | Phục vụ gọi API lợi nhuận trực tiếp | 403 hoặc phản hồi không tiết lộ; không có trường giá vốn trong payload |
 | E2E-22 | Đóng phiên bàn và quét QR cũ | Có thể xem menu công khai; không xem/đặt vào phiên cũ |
@@ -2160,6 +2169,11 @@ Các chỉ tiêu tải và phục hồi là mục tiêu để duyệt, chưa ph�
 | E2E-32 | API provider hóa đơn trả timeout | Hiện pending/error và đối soát trước retry; không phát hành trùng |
 | E2E-33 | Hai cơ sở có cùng mã bàn, user chỉ có quyền A | Đọc/ghi B bị chặn; mã đơn/branch không nhầm |
 | E2E-34 | AI không có lịch sử đủ để dự báo | Báo thiếu dữ liệu; không tạo số giả hoặc tự đặt mua |
+| E2E-35 | Ca đang mở, két 500k; phiếu chi 100k, nộp ngân hàng 200k, trả lương 50k, đều bằng tiền mặt | Két dự kiến 150k; quỹ tiền mặt giảm 350k; đếm đủ 150k thì lệch 0; mỗi khoản ghi một lần |
+| E2E-36 | Nhập bù hai đơn hôm qua từ sổ giấy rồi gửi lại lần hai | Doanh thu vào ngày hôm qua; không trùng đơn; ca đã chốt không tự đổi |
+| E2E-37 | Đơn 45k, khách đưa 50k tiền mặt và cho luôn 5k tiền tip | Doanh thu 45k; két tăng 50k; tip 5k ghi riêng; chốt ca lệch 0 |
+
+Bài kiểm tra tự động phải ghi mã E2E tương ứng để biết kịch bản nào đã đạt.
 
 ## 11. Definition of Done cho mỗi mã chức năng
 
@@ -2206,19 +2220,40 @@ Các chỉ tiêu tải và phục hồi là mục tiêu để duyệt, chưa ph�
 
 ## 13. Các quyết định còn mở
 
-| ID | Nội dung cần chủ quán xác nhận | Ảnh hưởng |
-|---|---|---|
-| DEC-01 | Tên quán, phong cách, số cơ sở, bàn, khu vực, chỗ ngồi | Website, sơ đồ bàn |
-| DEC-02 | Phục vụ tại bàn hay tại quầy, trả trước/sau, mang đi/giao | POS, KDS, order state |
-| DEC-03 | Menu thực tế, biến thể, tùy chọn, combo, bao bì, dị nguyên | Catalog, BOM, kho |
-| DEC-04 | Chính sách định lượng, hao hụt, lô/hạn và tồn đầu | Giá vốn, kho |
-| DEC-05 | Máy in/model, POS, thiết bị, Internet, phương án offline | F06/F09 |
-| DEC-06 | Tài khoản ngân hàng, cổng/đối soát, hoàn tiền, tiền cọc | B04, D09 |
-| DEC-07 | Loại hình kinh doanh, nghĩa vụ thuế/hóa đơn, dữ liệu và lương | Pháp lý, triển khai |
-| DEC-08 | Nhân viên, ca, lương, quyền xem lợi nhuận, hạn mức duyệt | HR, RBAC |
-| DEC-09 | Điểm, voucher, CRM, chính sách khách hàng | V3 |
-| DEC-10 | Hosting, domain, ngân sách, mục tiêu RPO/RTO, người bảo trì | Hạ tầng |
-| DEC-11 | Thời điểm ghi nhận doanh thu, phân loại chi phí, ngày kinh doanh | Báo cáo và tài chính |
-| DEC-12 | Phạm vi V1 thực sự, các chức năng tắt bằng feature flag | Kế hoạch phát triển |
+| ID | Nội dung cần chủ quán xác nhận | Ảnh hưởng | Tình trạng 02/01/2027 |
+|---|---|---|---|
+| DEC-01 | Tên quán, phong cách, số cơ sở, bàn, khu vực, chỗ ngồi | Website, sơ đồ bàn | Một phần: một cơ sở, tên An Nam Café; bàn và khu vực đã khai trên web |
+| DEC-02 | Phục vụ tại bàn hay tại quầy, trả trước/sau, mang đi/giao | POS, KDS, order state | Còn mở |
+| DEC-03 | Menu thực tế, biến thể, tùy chọn, combo, bao bì, dị nguyên | Catalog, BOM, kho | Một phần: 8 món cà phê đã có công thức thật; các món khác và dị nguyên còn thiếu |
+| DEC-04 | Chính sách định lượng, hao hụt, lô/hạn và tồn đầu | Giá vốn, kho | Còn mở: chưa đếm tồn đầu kỳ |
+| DEC-05 | Máy in/model, POS, thiết bị, Internet, phương án offline | F06/F09 | Một phần: máy POS Android, máy in nhiệt có cổng USB và LAN; chưa thử in thật |
+| DEC-06 | Tài khoản ngân hàng, cổng/đối soát, hoàn tiền, tiền cọc | B04, D09 | Một phần: nhận tiền mặt và chuyển khoản; chưa chốt cọc và hoàn tiền |
+| DEC-07 | Loại hình kinh doanh, nghĩa vụ thuế/hóa đơn, dữ liệu và lương | Pháp lý, triển khai | Còn mở |
+| DEC-08 | Nhân viên, ca, lương, quyền xem lợi nhuận, hạn mức duyệt | HR, RBAC | Một phần: lương theo giờ, bảng lương tự lập từ 01/2027, chủ quán duyệt |
+| DEC-09 | Điểm, voucher, CRM, chính sách khách hàng | V3 | Một phần: giữ combo và voucher đang chạy; chưa chốt chính sách điểm |
+| DEC-10 | Hosting, domain, ngân sách, mục tiêu RPO/RTO, người bảo trì | Hạ tầng | Một phần: web chạy trong mạng quán; chưa có tên miền, chưa chốt RPO/RTO |
+| DEC-11 | Thời điểm ghi nhận doanh thu, phân loại chi phí, ngày kinh doanh | Báo cáo và tài chính | Một phần: doanh thu thuộc ngày đơn hoàn thành; ngày kinh doanh tạm theo ngày lịch |
+| DEC-12 | Phạm vi V1 thực sự, các chức năng tắt bằng feature flag | Kế hoạch phát triển | Còn mở: bản đầu tiên đang gồm 33/54 module |
+| DEC-13 | Có nhận tiền tip không, có bán qua nửa đêm không | B04.25, F05.27 | Còn mở |
 
 **Kết luận:** Ưu tiên hoàn thiện luồng đơn hàng–pha chế–kho–thanh toán–chốt ca–báo cáo trước khi mở rộng. Tài liệu này là cơ sở để xây dựng backlog, ERD vật lý, OpenAPI, UI/UX, test case chi tiết và nghiệm thu. Chưa xác minh thông tin riêng của quán, thiết bị/provider, quy định pháp lý cụ thể hoặc benchmark; cần xác nhận các quyết định mở trước khi triển khai production.
+
+## 14. Lịch sử thay đổi
+
+| Bản | Ngày | Nội dung |
+|---|---|---|
+| 1.0 | 02/12/2026 | Bản đầu: 54 module, 1.034 hạng mục, 34 kịch bản nghiệm thu |
+| 1.1 | 02/01/2027 | Viết rõ mọi khoản tiền mặt phải qua két (BR-04, B06, D07–D10); định nghĩa ngày kinh doanh; thêm B03.30, B04.25, F05.27, E2E-35 đến E2E-37, DEC-13; ghi công nghệ đang dùng, hiện trạng và tình trạng các quyết định. Không đổi hay xóa mã cũ |
+
+## 15. Hiện trạng ngày 02/01/2027
+
+Tổng hợp từ mã nguồn, `docs/reports/` và `docs/technical-debt.md` ở mức module, chưa soát từng mã.
+
+| Phân hệ | Module có thư mục bài kiểm tra riêng | Phần đã biết còn thiếu |
+|---|---|---|
+| A | A08; phần còn lại nằm trong bài kiểm tra chung | Chưa có bài riêng cho từng module |
+| B | B01, B02, B04, B05, B06 | B03.30, B04.25 mới thêm; hóa đơn điện tử B05.13–14 chờ nhà cung cấp |
+| C | C01–C08 | C01.01 cập nhật 5 giây một lần |
+| D | D01–D13 | D02.16 và D13.45 hoãn |
+| E | E01–E04 | E05–E08 chưa có bài riêng |
+| F | F01–F05, F07, F09, F10 | F03.18, F04.17–18 chưa làm; F05.27 mới thêm; F07.18 chưa có lịch tự diễn tập |

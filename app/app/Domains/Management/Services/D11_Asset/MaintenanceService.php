@@ -2,6 +2,7 @@
 
 namespace App\Domains\Management\Services\D11_Asset;
 
+use App\Domains\Pos\Services\B06_CashShift\DrawerCash;
 use App\Domains\Shared\AuditService;
 use App\Domains\Shared\IdempotencyService;
 use App\Domains\Shared\PaymentService;
@@ -357,6 +358,9 @@ final class MaintenanceService
                     (int) $actor->id,
                 );
                 AssetService::tagVoucher($voucherId, (string) $asset->name, 'maintenance');
+                if ($method === 'cash') {
+                    DrawerCash::forVoucher($voucherId, 'out', $cost, self::KINDS[$record->kind].' '.AssetService::displayCode((int) $asset->id), (int) $actor->id);
+                }
                 DB::table('asset_maintenances')->where('id', $id)->update(['finance_voucher_id' => $voucherId]);
             }
 

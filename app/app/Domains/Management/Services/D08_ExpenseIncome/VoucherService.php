@@ -2,6 +2,7 @@
 
 namespace App\Domains\Management\Services\D08_ExpenseIncome;
 
+use App\Domains\Pos\Services\B06_CashShift\DrawerCash;
 use App\Domains\Pos\Services\B06_CashShift\DrawerExpenseSlip;
 use App\Domains\Shared\AuditService;
 use App\Domains\Shared\DocumentSequenceService;
@@ -296,6 +297,9 @@ final class VoucherService
             }
 
             $this->saveVoucherMeta($voucherId, $voucherCode, $meta, (int) $actor->id);
+            if ($targetStatus === 'posted') {
+                $this->moveDrawer($voucherId, $direction, $fund, $amount, $occurredAt, $actor);
+            }
 
             AuditService::record(
                 action: $targetStatus === 'posted' ? 'd08.voucher_posted' : 'd08.voucher_created',
@@ -587,6 +591,7 @@ final class VoucherService
             $meta['paid_at'] = $occurredDate;
             $meta['nature'] = $nature;
             $this->saveVoucherMeta($id, $voucherCode, $meta, (int) $actor->id);
+            $this->moveDrawer($id, (string) $voucher->direction, (string) $voucher->fund, (int) $voucher->amount, $occurredDate, $actor);
 
             AuditService::record(
                 action: 'd08.voucher_posted',
@@ -682,7 +687,7 @@ final class VoucherService
         abort_if(DrawerExpenseSlip::belongsToOpenShift((string) DB::table('finance_vouchers')->where('id', $id)->value('source_key')), 409,
             'Khoản chi này lấy từ két của ca đang mở. Hãy bấm Hủy ở trang Ca & két tiền để tiền trong két cũng được sửa.');
 
-        return $this->reverseForModule($id, $data, $actor, $idempotencyKey);
+        return $this->reverseForModule($id, ['through_drawer' => true] + $data, $actor, $idempotencyKey);
     }
 
     /**
@@ -783,6 +788,9 @@ final class VoucherService
                 'branch_id' => $branchId,
             ];
             $this->saveVoucherMeta($revId, $revCode, $revMeta, (int) $actor->id);
+            if (! empty($data['through_drawer']) && DrawerCash::passed($origCode)) {
+                $this->moveDrawer($revId, $newDirection, $newFund, $newAmount, null, $actor);
+            }
 
             if ($mode === 'reverse') {
                 $origMeta['reversed_by_id'] = $revId;
@@ -834,6 +842,16 @@ final class VoucherService
         $res = DB::transaction($execute, 3);
 
         return $this->findVoucherOrFail((int) $res['resource_id']);
+    }
+
+    /**
+     * Phiếu tiền mặt thì tiền đi qua két của ca đang mở (BR-04); mã phiếu phải được lưu trước khi gọi.
+     */
+    private function moveDrawer(int $voucherId, string $direction, string $fund, int $amount, ?string $occurredAt, object $actor): void
+    {
+        if ($fund === 'cash') {
+            DrawerCash::forVoucher($voucherId, $direction, $amount, $direction === 'in' ? 'Thu theo phiếu' : 'Chi theo phiếu', (int) $actor->id, $occurredAt);
+        }
     }
 
     /**

@@ -4,6 +4,7 @@ namespace App\Domains\Management\Services\D07_Payroll;
 
 use App\Domains\Management\Services\D06_Attendance\AttendanceService;
 use App\Domains\Management\Services\D13_Report\ReportScope;
+use App\Domains\Pos\Services\B06_CashShift\DrawerCash;
 use App\Domains\Shared\AuditService;
 use App\Domains\Shared\IdempotencyService;
 use App\Domains\Shared\InventoryService;
@@ -944,6 +945,8 @@ class PayrollService
                 $sourceKey,
                 $actorId
             );
+            // Thu ngân xem được dòng ở két nên lý do không ghi tên người nhận lương.
+            $shiftId = $fund === 'cash' ? DrawerCash::forVoucher($voucherId, 'out', $amount, 'Trả lương nhân viên', $actorId, $paidAt) : null;
 
             AuditService::record(
                 'd07.salary_paid',
@@ -957,6 +960,7 @@ class PayrollService
                     'method' => $method,
                     'fund' => $fund,
                     'finance_voucher_id' => $voucherId,
+                    'cash_shift_id' => $shiftId,
                     'source_key' => $sourceKey,
                     'remaining_after' => max(0, (int) $item->net_amount - $newPaidAmount),
                 ],

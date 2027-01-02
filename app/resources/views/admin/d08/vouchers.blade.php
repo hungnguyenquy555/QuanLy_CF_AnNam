@@ -80,6 +80,7 @@
                             <option value="{{ $fKey }}" @selected(old('fund', $editingVoucher->fund ?? 'cash') === $fKey)>{{ $fLabel }}</option>
                         @endforeach
                     </select>
+                    <div class="form-text">Tiền mặt tự tính vào két của ca đang mở.</div>
                 </div>
                 <div class="col-md-3">
                     <label class="form-label" for="v-date">Ngày phát sinh</label>

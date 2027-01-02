@@ -2,6 +2,7 @@
 
 namespace App\Domains\Management\Services\D11_Asset;
 
+use App\Domains\Pos\Services\B06_CashShift\DrawerCash;
 use App\Domains\Shared\AuditService;
 use App\Domains\Shared\IdempotencyService;
 use App\Domains\Shared\PaymentService;
@@ -406,7 +407,7 @@ final class AssetService
 
             $voucherId = null;
             if ($payload['payment'] !== 'none') {
-                $voucherId = $this->postPurchaseVoucher($id, $payload['name'], $payload['cost'], $payload['payment'], (int) $actor->id);
+                $voucherId = $this->postPurchaseVoucher($id, $payload['name'], $payload['cost'], $payload['payment'], (int) $actor->id, (string) $payload['acquired_on']);
             }
 
             AuditService::record(
@@ -743,7 +744,7 @@ final class AssetService
         return $asset;
     }
 
-    private function postPurchaseVoucher(int $assetId, string $name, int $cost, string $fund, int $actorId): int
+    private function postPurchaseVoucher(int $assetId, string $name, int $cost, string $fund, int $actorId, ?string $paidOn = null): int
     {
         $voucherId = PaymentService::postFinanceVoucher(
             'out',
@@ -755,6 +756,9 @@ final class AssetService
             $actorId,
         );
         self::tagVoucher($voucherId, $name, 'asset');
+        if ($fund === 'cash') {
+            DrawerCash::forVoucher($voucherId, 'out', $cost, 'Mua tài sản '.self::displayCode($assetId), $actorId, $paidOn);
+        }
 
         return $voucherId;
     }

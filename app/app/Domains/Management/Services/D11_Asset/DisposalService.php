@@ -2,6 +2,7 @@
 
 namespace App\Domains\Management\Services\D11_Asset;
 
+use App\Domains\Pos\Services\B06_CashShift\DrawerCash;
 use App\Domains\Shared\AuditService;
 use App\Domains\Shared\IdempotencyService;
 use App\Domains\Shared\PaymentService;
@@ -74,6 +75,9 @@ final class DisposalService
                     (int) $actor->id,
                 );
                 AssetService::tagVoucher($voucherId, (string) $asset->name, 'other_income');
+                if ($method === 'cash') {
+                    DrawerCash::forVoucher($voucherId, 'in', $proceeds, 'Thu thanh lý '.AssetService::displayCode($id), (int) $actor->id, $disposedOn);
+                }
             }
 
             DB::table('business_assets')->where('id', $id)->update([

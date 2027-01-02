@@ -27,6 +27,7 @@
                 <div class="col-md-3"><label class="form-label small">Thời điểm</label><input class="form-control form-control-sm" type="datetime-local" name="occurred_at"></div>
                 <div class="col-md-7"><label class="form-label small">Ghi chú</label><input class="form-control form-control-sm" name="note" maxlength="255"></div>
                 <div class="col-md-2 d-flex align-items-end"><button class="btn btn-sm btn-primary w-100" type="submit">Ghi lệnh chuyển</button></div>
+                <div class="col-12 small text-muted">Chuyển từ hoặc đến quỹ tiền mặt thì két của ca đang mở tự đổi theo, không cần ghi thêm ở trang Ca & két tiền.</div>
             </form>
         @endif
     </div>

@@ -192,6 +192,7 @@
                                         </select>
                                         <button class="btn btn-sm btn-success" type="submit">Trả</button>
                                     </form>
+                                    <div class="small text-muted">Tiền mặt tự trừ vào két của ca đang mở.</div>
                                 @endif
                             </td>
                         </tr>

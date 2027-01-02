@@ -2,6 +2,7 @@
 
 namespace App\Domains\Management\Services\D10_Debt;
 
+use App\Domains\Pos\Services\B06_CashShift\DrawerCash;
 use App\Domains\Shared\AuditService;
 use App\Domains\Shared\IdempotencyService;
 use App\Domains\Shared\MoneyService;
@@ -17,6 +18,7 @@ use Illuminate\Support\Facades\DB;
  * - Công nợ chỉ hình thành khi được duyệt: Chủ quán tạo -> `open`; Kế toán tạo -> `pending_approval` chờ Chủ quán duyệt.
  * - Không thanh toán vượt dư nợ (409). Không sửa/xóa khoản đã phát sinh: sửa sai bằng phiếu đảo thanh toán hoặc hủy khoản chưa thanh toán.
  * - Mỗi thanh toán / đảo thanh toán ghi đúng 1 phiếu thu/chi + 1 dòng sổ quỹ qua PaymentService::postFinanceVoucher (source_key duy nhất).
+ * - Tiền mặt thu / trả khi đang có ca mở thì đi qua két của ca đó: thêm 1 dòng ở két gắn mã phiếu, Sổ quỹ vẫn chỉ tính theo phiếu.
  */
 final class DebtService
 {
@@ -349,6 +351,13 @@ final class DebtService
                 );
 
                 DB::table('debt_payments')->where('id', $paymentId)->update(['finance_voucher_id' => $voucherId]);
+                $shiftId = $method === 'cash' ? $this->moveDrawerCash(
+                    $voucherId,
+                    $isReceivable ? 'in' : 'out',
+                    $amount,
+                    ($isReceivable ? 'Thu nợ ' : 'Trả nợ ').$debt->party_name.' · công nợ #'.$id,
+                    (int) $actor->id,
+                ) : null;
 
                 $after = $before + $amount;
                 $status = $after >= (int) $debt->amount ? 'closed' : 'open';
@@ -362,7 +371,7 @@ final class DebtService
                     action: 'd10.debt_payment_recorded',
                     subjectType: 'business_debt',
                     subjectId: $id,
-                    details: ['payment_id' => $paymentId, 'amount' => $amount, 'method' => $method, 'finance_voucher_id' => $voucherId],
+                    details: ['payment_id' => $paymentId, 'amount' => $amount, 'method' => $method, 'finance_voucher_id' => $voucherId, 'cash_shift_id' => $shiftId],
                     before: ['paid_amount' => $before, 'status' => $debt->status],
                     after: ['paid_amount' => $after, 'status' => $status],
                     reason: $note !== '' ? $note : null,
@@ -432,6 +441,13 @@ final class DebtService
                 );
 
                 DB::table('debt_payments')->where('id', $reversalId)->update(['finance_voucher_id' => $voucherId]);
+                $shiftId = $this->wentThroughDrawer($payment) ? $this->moveDrawerCash(
+                    $voucherId,
+                    $isReceivable ? 'out' : 'in',
+                    $amount,
+                    ($isReceivable ? 'Hủy thu nợ ' : 'Hủy trả nợ ').$debt->party_name.' · công nợ #'.$debtId,
+                    (int) $actor->id,
+                ) : null;
 
                 $after = $before - $amount;
                 $status = $debt->status === 'closed' ? 'open' : $debt->status;
@@ -445,7 +461,7 @@ final class DebtService
                     action: 'd10.debt_payment_reversed',
                     subjectType: 'business_debt',
                     subjectId: $debtId,
-                    details: ['payment_id' => $paymentId, 'reversal_id' => $reversalId, 'amount' => $amount, 'finance_voucher_id' => $voucherId],
+                    details: ['payment_id' => $paymentId, 'reversal_id' => $reversalId, 'amount' => $amount, 'finance_voucher_id' => $voucherId, 'cash_shift_id' => $shiftId],
                     before: ['paid_amount' => $before, 'status' => $debt->status],
                     after: ['paid_amount' => $after, 'status' => $status],
                     reason: $reason,
@@ -599,5 +615,24 @@ final class DebtService
         $row->paid_formatted = MoneyService::formatVnd($row->paid_amount);
 
         return $row;
+    }
+
+    /**
+     * Ghi tiền mặt của một phiếu công nợ vào két của ca đang mở, trả về mã ca. Mã phiếu ở cuối lý do để Sổ quỹ không tính hai lần.
+     * Chưa mở ca thì không ghi két: tiền đầu ca sau được đếm lại nên vẫn đúng. Gọi trong transaction của khoản thu / trả.
+     */
+    private function moveDrawerCash(int $voucherId, string $type, int $amount, string $reason, int $actorId): ?int
+    {
+        return DrawerCash::forVoucher($voucherId, $type, $amount, $reason, $actorId);
+    }
+
+    /**
+     * Khoản trả này đã lấy / bỏ tiền ở két, nên khi đảo thì két cũng phải đổi lại.
+     */
+    private function wentThroughDrawer(object $payment): bool
+    {
+        $code = $payment->method === 'cash' ? DB::table('finance_vouchers')->where('id', $payment->finance_voucher_id)->value('voucher_code') : null;
+
+        return DrawerCash::passed($code);
     }
 }

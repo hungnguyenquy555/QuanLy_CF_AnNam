@@ -2,6 +2,7 @@
 
 namespace App\Domains\Management\Services\D09_Cashbook;
 
+use App\Domains\Pos\Services\B06_CashShift\DrawerCash;
 use App\Domains\Shared\AuditService;
 use App\Domains\Shared\IdempotencyService;
 use App\Domains\Shared\PaymentService;
@@ -159,6 +160,16 @@ class FundTransferService
                 $feeVoucherId = PaymentService::postFinanceVoucher('out', 'other_expense', $fee, (string) $feeAccount->code, 'Phí chuyển tiền quỹ #'.$transferId, 'd09:transfer-fee:'.$transferId, $actorId);
             }
 
+            $at = $occurredAt->format('Y-m-d H:i:s');
+            if ($from->code === 'cash') {
+                DrawerCash::move(self::code($transferId), 'out', $amount, 'Chuyển tiền sang '.$to->name, $actorId, $at);
+            } elseif ($to->code === 'cash') {
+                DrawerCash::move(self::code($transferId), 'in', $amount, 'Nhận tiền từ '.$from->name, $actorId, $at);
+            }
+            if ($feeVoucherId !== null && $feeAccount->code === 'cash') {
+                DrawerCash::forVoucher((int) $feeVoucherId, 'out', $fee, 'Phí chuyển tiền', $actorId, $at);
+            }
+
             AuditService::record('d09.transfer.created', 'fund_transfer', $transferId, [
                 'from' => $from->code, 'to' => $to->code, 'amount' => $amount, 'fee' => $fee,
                 'fee_account' => $feeAccount->code, 'fee_voucher_id' => $feeVoucherId,
@@ -166,6 +177,14 @@ class FundTransferService
 
             return ['resource_type' => 'fund_transfer', 'resource_id' => $transferId, 'transfer_id' => $transferId, 'fee_voucher_id' => $feeVoucherId, 'status_code' => 201];
         }, $actorId);
+    }
+
+    /**
+     * Mã lệnh chuyển quỹ gắn ở dòng két, để Sổ quỹ không tính hai lần.
+     */
+    public static function code(int $transferId): string
+    {
+        return 'CQ-'.str_pad((string) $transferId, 5, '0', STR_PAD_LEFT);
     }
 
     /**
@@ -196,6 +215,10 @@ class FundTransferService
             $label = 'Đảo chuyển quỹ #'.$transferId.' (chứng từ #'.$reversalId.'): '.$reason;
             $this->postLeg(now(), (string) $transfer->to_account, 'out', (int) $transfer->amount, $label, 'd09:transfer:'.$transferId.':rev-out', $actorId);
             $this->postLeg(now(), (string) $transfer->from_account, 'in', (int) $transfer->amount, $label, 'd09:transfer:'.$transferId.':rev-in', $actorId);
+
+            if (DrawerCash::passed(self::code($transferId))) {
+                DrawerCash::move(self::code($reversalId), $transfer->from_account === 'cash' ? 'in' : 'out', (int) $transfer->amount, 'Đảo chuyển quỹ', $actorId);
+            }
 
             AuditService::record('d09.transfer.reversed', 'fund_transfer', $transferId, ['reversal_id' => $reversalId, 'amount' => (int) $transfer->amount], reason: $reason, actorId: $actorId);
 

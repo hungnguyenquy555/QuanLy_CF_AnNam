@@ -43,7 +43,7 @@
                 <div class="col-md-4"><label class="form-label" for="pay-note">Ghi chú</label>
                     <input class="form-control" id="pay-note" name="note" maxlength="255"></div>
                 <div class="col-12"><button class="btn btn-primary" type="submit">Ghi nhận thanh toán</button>
-                    <span class="small text-muted ms-2">Tối đa {{ $debt->remaining_formatted }}. Phiếu thu/chi và sổ quỹ được ghi tự động.</span></div>
+                    <span class="small text-muted ms-2">Tối đa {{ $debt->remaining_formatted }}. Tiền mặt tự tính vào két của ca đang mở; Sổ quỹ và phiếu thu/chi được ghi tự động.</span></div>
             </form>
         </div></div></div>
     @endif

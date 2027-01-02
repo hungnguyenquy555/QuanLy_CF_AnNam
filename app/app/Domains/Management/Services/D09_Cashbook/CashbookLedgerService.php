@@ -677,7 +677,7 @@ class CashbookLedgerService
     }
 
     /**
-     * Thu chi khác tại két, đã gắn danh mục. Bỏ bàn giao nội bộ và khoản chi trùng phiếu D08 đã ghi sổ quỹ tiền mặt.
+     * Thu chi khác tại két, đã gắn danh mục. Bỏ bàn giao nội bộ và khoản đã ghi sổ theo phiếu tiền mặt hoặc lệnh chuyển quỹ.
      *
      * @return Collection<int, object>
      */
@@ -685,7 +685,8 @@ class CashbookLedgerService
     {
         $postedCashVoucherCodes = DB::table('finance_vouchers')
             ->where('status', 'posted')->where('fund', self::POS_CASH_FUND)->whereNotNull('voucher_code')
-            ->pluck('voucher_code')->map(fn ($code) => (string) $code)->flip();
+            ->pluck('voucher_code')->map(fn ($code) => (string) $code)
+            ->merge(DB::table('fund_transfers')->pluck('id')->map(fn ($id): string => FundTransferService::code((int) $id)))->flip();
 
         return DB::table('cash_movements')
             ->when($from, fn (Builder $query) => $query->where('created_at', '>=', $from->format('Y-m-d H:i:s')))

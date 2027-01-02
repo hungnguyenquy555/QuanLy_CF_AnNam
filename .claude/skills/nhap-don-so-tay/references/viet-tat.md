@@ -16,6 +16,10 @@
 | Ca cao 35k | Chocolate, cỡ M | chắc, chủ quán xác nhận 31/12/2026 |
 | SC lắc 40k | Sữa chua kem muối (Sữa chua lắc trên thực đơn giá 45.000 ₫) | chắc, chủ quán xác nhận 31/12/2026 |
 | chữ đọc như "trà sữa quế hoa" 45k | Sữa chua kiều mạch | chắc, chủ quán xác nhận 31/12/2026 |
+| xay | Đen xay, cỡ M | chắc, chủ quán xác nhận 02/01/2027 |
+| nâu 25k | Nâu xay, cỡ M | chắc, chủ quán xác nhận 02/01/2027 |
+| trà đào 40k | Trà đào cam sả/cam quế, cỡ M | chắc, chủ quán xác nhận 02/01/2027 |
+| matcha 45k | Matcha latte yến mạch, cỡ M | chủ quán chọn 02/01/2027; thực đơn có 5 loại cùng giá, sổ ghi thêm chữ thì hỏi lại |
 | nâu lắc béo | Nâu lắc | **đoán** theo giá |
 
 Gặp dòng còn ghi "đoán" thì đưa vào lượt hỏi chủ quán. Chủ quán trả lời xong thì sửa dòng đó thành "chắc"; gặp chữ mới thì thêm một dòng.

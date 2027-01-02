@@ -42,6 +42,26 @@ class Brand
         return asset(ShopSettings::get('brand_logo') ?: self::DEFAULT_LOGO);
     }
 
+    /**
+     * The logo for dark backgrounds such as the website's header: a light picture with a clear background, if the shop has one.
+     */
+    public static function lightLogoUrl(): string
+    {
+        return ($light = ShopSettings::get('brand_logo_light')) !== '' ? asset($light) : self::logoUrl();
+    }
+
+    /**
+     * The shop's name in two parts for the website's wordmark: "Quán Mẫu Café" becomes "Quán Mẫu" above a small "Café".
+     *
+     * @return array{0: string, 1: string|null}
+     */
+    public static function nameParts(): array
+    {
+        return preg_match('/^(\S.*?)\s+(cà phê|café|cafe|coffee|trà|tea|bistro|bakery)$/iu', trim(self::name()), $parts) === 1
+            ? [$parts[1], $parts[2]]
+            : [self::name(), null];
+    }
+
     public static function faviconUrl(): string
     {
         return asset(ShopSettings::get('brand_favicon') ?: ShopSettings::get('brand_logo') ?: self::DEFAULT_LOGO);

@@ -26,6 +26,7 @@ final class AuditDetails
         'brand_color' => 'Màu chính',
         'brand_favicon' => 'Biểu tượng trình duyệt',
         'brand_logo' => 'Logo',
+        'brand_logo_light' => 'Logo sáng cho nền đậm',
         'brand_short_name' => 'Tên ngắn',
         'break_minutes' => 'Nghỉ giữa ca',
         'capacity' => 'Số ghế',

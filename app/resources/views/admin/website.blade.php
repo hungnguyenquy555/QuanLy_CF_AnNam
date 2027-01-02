@@ -12,6 +12,10 @@
         'about_space' => ['Không gian quán', 2000],
         'about_team' => ['Đội ngũ', 2000],
     ];
+    $aboutHints = [
+        'about_story' => 'Đoạn đầu nằm cạnh ảnh đầu trang. Cụm chữ đặt trong dấu “ ” ở các đoạn sau hiện thành chữ lớn. Cách các đoạn bằng một dòng trống.',
+        'about_style' => 'Nằm trong khung cuối trang. Dòng đầu ngắn, không có dấu chấm, là tiêu đề; đoạn cuối hiện dưới địa chỉ.',
+    ];
     $linkFields = [
         'social_facebook' => ['Facebook', 200, 'https://www.facebook.com/...'],
         'social_tiktok' => ['TikTok', 200, 'https://www.tiktok.com/@...'],
@@ -249,6 +253,7 @@
                     <label class="form-label" for="{{ $key }}">{{ $label }}</label>
                     <textarea class="form-control @error($key) is-invalid @enderror" id="{{ $key }}" name="{{ $key }}" maxlength="{{ $max }}" rows="4">{{ $value($key) }}</textarea>
                     @error($key)<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    @isset($aboutHints[$key])<div class="form-text">{{ $aboutHints[$key] }}</div>@endisset
                 </div>
                 @endforeach
             </div>
@@ -323,7 +328,7 @@
                 </div>
                 <div class="col-md-2 d-grid"><button class="btn btn-sm btn-primary"><i class="bi bi-upload me-1"></i> Tải ảnh lên</button></div>
             </form>
-            <p class="form-text mb-4">JPG, PNG hoặc WebP, tối đa 4 MB. Ảnh đầu tiên của nhóm Banner trang chủ là ảnh nền phần đầu trang chủ; các ảnh banner sau hiện thành dải ảnh bên dưới. Ảnh Không gian quán và Thư viện ảnh hiện ở trang chủ và trang Giới thiệu.@if($canEditPhotos) Dùng nút mũi tên để đổi thứ tự ảnh trong nhóm.@endif</p>
+            <p class="form-text mb-4">JPG, PNG hoặc WebP, tối đa 4 MB. Ảnh đầu tiên của nhóm Banner trang chủ là ảnh nền phần đầu trang chủ; các ảnh banner sau hiện thành dải ảnh bên dưới. Ảnh Không gian quán và Thư viện ảnh hiện ở trang chủ và trang Giới thiệu. Ảnh đầu tiên của nhóm Ảnh đầu trang Giới thiệu nằm cạnh câu chuyện của quán, kèm chú thích.@if($canEditPhotos) Dùng nút mũi tên để đổi thứ tự ảnh trong nhóm.@endif</p>
 
             @foreach($photoGroups as $groupKey => $groupLabel)
                 @php $groupPhotos = $photos[$groupKey] ?? collect(); @endphp

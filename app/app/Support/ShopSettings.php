@@ -23,6 +23,7 @@ class ShopSettings
         // The shop's own look (App\Support\Brand). Empty keeps the bundled logo and the colours of the stylesheets.
         'brand_short_name' => '',
         'brand_logo' => '',
+        'brand_logo_light' => '',
         'brand_favicon' => '',
         'brand_color' => '',
         'brand_accent' => '',

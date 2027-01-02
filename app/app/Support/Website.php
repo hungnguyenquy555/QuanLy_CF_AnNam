@@ -237,6 +237,40 @@ class Website
     }
 
     /**
+     * @return list<string> the text's paragraphs, which the owner separates with an empty line
+     */
+    public static function paragraphs(?string $text): array
+    {
+        return array_values(array_filter(array_map('trim', preg_split('/\R[ \t]*\R/u', (string) $text) ?: [])));
+    }
+
+    /**
+     * The first few words the shop put in “…”, for a large quote beside its story.
+     */
+    public static function quoted(?string $text): ?string
+    {
+        return preg_match('/“([^”]{2,24})”/u', (string) $text, $found) === 1 ? $found[1] : null;
+    }
+
+    /**
+     * A title in two lines: after its first comma, or else after half of its words; short titles keep one line.
+     *
+     * @return array{0: string, 1: string|null}
+     */
+    public static function twoLines(string $title): array
+    {
+        if (str_contains($title, ', ')) {
+            [$start, $end] = explode(', ', $title, 2);
+
+            return [$start.',', $end];
+        }
+        $words = preg_split('/\s+/u', trim($title)) ?: [];
+        $half = intdiv(count($words) + 1, 2);
+
+        return count($words) < 4 ? [trim($title), null] : [implode(' ', array_slice($words, 0, $half)), implode(' ', array_slice($words, $half))];
+    }
+
+    /**
      * Whether a URL the owner typed is safe to link to.
      */
     public static function safeUrl(string $url): bool

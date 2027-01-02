@@ -19,13 +19,22 @@
                             <div class="form-text">Ảnh vuông PNG, JPG hoặc WebP, tối đa 2 MB.</div>
                         </div>
                     </div>
+                    <div class="d-flex align-items-center gap-3 mb-3">
+                        <img src="{{ \App\Support\Brand::lightLogoUrl() }}" alt="Logo sáng đang dùng" width="64" height="64" class="border rounded-3 p-1" style="object-fit:contain;background:var(--brand)">
+                        <div class="flex-grow-1">
+                            <label class="form-label" for="brand_logo_light">Logo sáng cho nền đậm</label>
+                            <input class="form-control @error('brand_logo_light') is-invalid @enderror" id="brand_logo_light" name="brand_logo_light" type="file" accept="image/png,image/webp">
+                            @error('brand_logo_light')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                            <div class="form-text">Hình màu sáng, nền trong suốt, hiện cạnh tên quán ở đầu và cuối website. Để trống thì dùng logo ở trên.</div>
+                        </div>
+                    </div>
                     <div class="mb-3">
                         <label class="form-label" for="brand_favicon">Biểu tượng trên thẻ trình duyệt</label>
                         <input class="form-control @error('brand_favicon') is-invalid @enderror" id="brand_favicon" name="brand_favicon" type="file" accept="image/png,image/jpeg,image/webp">
                         @error('brand_favicon')<div class="invalid-feedback">{{ $message }}</div>@enderror
                         <div class="form-text">Để trống thì dùng luôn logo.</div>
                     </div>
-                    @if($settings['brand_logo'] !== '' || $settings['brand_favicon'] !== '')
+                    @if($settings['brand_logo'].$settings['brand_logo_light'].$settings['brand_favicon'] !== '')
                         <div class="form-check"><input class="form-check-input" type="checkbox" id="remove_logo" name="remove_logo" value="1"><label class="form-check-label" for="remove_logo">Bỏ logo, dùng hình có sẵn</label></div>
                     @endif
                 </div>

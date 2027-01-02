@@ -8,8 +8,9 @@
         ['route' => 'site.about', 'label' => 'Giới thiệu', 'active' => request()->routeIs('site.about')],
         ['route' => 'site.booking', 'label' => 'Đặt bàn', 'active' => request()->routeIs('site.booking*')],
         ['route' => 'site.posts', 'label' => 'Tin tức', 'active' => request()->routeIs('site.posts', 'site.post')],
-        ['route' => 'site.reviews', 'label' => 'Đánh giá', 'active' => request()->routeIs('site.reviews*')],
-        ['route' => 'site.contact', 'label' => 'Liên hệ', 'active' => request()->routeIs('site.contact*')],
+        ['route' => 'site.reviews', 'label' => 'Đánh giá', 'active' => request()->routeIs('site.reviews*'), 'more' => true],
+        ['route' => 'site.contact', 'label' => 'Cửa hàng', 'active' => request()->routeIs('site.contact*'), 'more' => true],
+        ['route' => $siteCustomer ? 'customer.account' : 'customer.login', 'label' => $siteCustomer ? 'Tài khoản' : 'Đăng nhập', 'active' => request()->routeIs('customer.*'), 'more' => true],
     ];
     // Social links and the map link only open URLs the owner configured and that are http(s) (A01.12, A01.13).
     $siteSocials = array_filter([
@@ -85,19 +86,19 @@
 <a class="skip-link" href="#main">Bỏ qua tới nội dung chính</a>
 <header class="s-header">
     <div class="s-wrap s-header-inner">
-        <a class="s-brand" href="{{ route('site.home') }}" aria-label="{{ $shop['shop_name'] }}, về trang chủ"><img src="{{ \App\Support\Brand::logoUrl() }}" alt="Logo {{ $shop['shop_name'] }}" width="40" height="40"><span>{{ $shop['shop_name'] }}</span></a>
         <button class="s-menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav" data-nav-toggle><span class="s-burger" aria-hidden="true"></span><span class="visually-hidden">Điều hướng</span></button>
+        {{-- Wide screens show the last links of this list beside the cart or in the footer instead. --}}
         <nav class="s-nav" id="site-nav" aria-label="Điều hướng chính">
             @foreach($navItems as $item)
-                <a href="{{ route($item['route']) }}" @if($item['active']) aria-current="page" @endif>{{ $item['label'] }}</a>
+                <a href="{{ route($item['route']) }}" @class(['s-nav-more' => $item['more'] ?? false]) @if($item['active']) aria-current="page" @endif>{{ $item['label'] }}</a>
             @endforeach
-            @if($siteCustomer)
-                <a href="{{ route('customer.account') }}" @if(request()->routeIs('customer.*')) aria-current="page" @endif>Tài khoản</a>
-            @else
-                <a href="{{ route('customer.login') }}" @if(request()->routeIs('customer.*')) aria-current="page" @endif>Đăng nhập</a>
-            @endif
         </nav>
-        <a class="s-cart-link" href="{{ route('site.cart') }}" @if(request()->routeIs('site.cart')) aria-current="page" @endif><svg class="s-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M5 8h14l-1.2 12H6.2L5 8zM9 8V6a3 3 0 0 1 6 0v2"/></svg><span class="s-cart-label">Giỏ hàng</span> <span class="s-cart-count" data-cart-count hidden>0</span></a>
+        <a class="s-brand" href="{{ route('site.home') }}">@include('site.partials.wordmark')<span class="visually-hidden">, về trang chủ</span></a>
+        <div class="s-tools">
+            <a class="s-tool" href="{{ route('site.contact') }}" @if(request()->routeIs('site.contact*')) aria-current="page" @endif><svg class="s-line-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 0 1 14 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>Cửa hàng</a>
+            <a class="s-tool" href="{{ route($siteCustomer ? 'customer.account' : 'customer.login') }}" @if(request()->routeIs('customer.*')) aria-current="page" @endif><svg class="s-line-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.6-3.9 3.3-6 7-6s6.4 2.1 7 6"/></svg>{{ $siteCustomer ? 'Tài khoản' : 'Đăng nhập' }}</a>
+            <a class="s-cart-link" href="{{ route('site.cart') }}" @if(request()->routeIs('site.cart')) aria-current="page" @endif><svg class="s-line-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 8h14l1 13H4L5 8Z"/><path d="M9 10V6a3 3 0 0 1 6 0v4"/></svg><span class="s-cart-label">Giỏ hàng</span> <span class="s-cart-count" data-cart-count hidden>0</span></a>
+        </div>
     </div>
 </header>
 @if(session('guest_notice') || $errors->any())
@@ -121,8 +122,7 @@
     <div class="s-wrap">
         <div class="s-footer-grid">
             <section class="s-footer-shop" aria-labelledby="footer-shop">
-                <img src="{{ \App\Support\Brand::logoUrl() }}" alt="" width="72" height="72">
-                <h2 id="footer-shop">{{ $shop['shop_name'] }}</h2>
+                <h2 id="footer-shop">@include('site.partials.wordmark')</h2>
                 @if($shop['site_tagline'])<p>{{ $shop['site_tagline'] }}</p>@endif
                 @if($siteAddress !== '')<p>{{ $siteAddress }}@if($siteMap)<br><a href="{{ $siteMap }}" target="_blank" rel="noopener noreferrer">Xem bản đồ chỉ đường</a>@endif</p>@endif
             </section>
@@ -173,7 +173,7 @@
             </div>
         </section>
         @endif
-        <p class="s-copy">© {{ $siteNow->year }} {{ $shop['shop_name'] }}. Giá trên website chỉ là dự kiến cho tới khi quán xác nhận đơn.</p>
+        <div class="s-copy"><p>© {{ $siteNow->year }} {{ $shop['shop_name'] }}. Giá trên website chỉ là dự kiến cho tới khi quán xác nhận đơn.</p><a href="#top">Về đầu trang <span aria-hidden="true">↑</span></a></div>
     </div>
 </footer>
 <script>
@@ -220,7 +220,7 @@
             }
         } catch (e) {}
         badge.textContent = count > 99 ? '99+' : String(count);
-        badge.hidden = count === 0;
+        badge.hidden = false;
     }
     updateCartCount();
     window.addEventListener('storage', function (event) { if (!event.key || event.key === 'cafe-site-cart') { updateCartCount(); } });

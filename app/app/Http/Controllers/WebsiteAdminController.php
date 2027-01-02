@@ -44,6 +44,7 @@ class WebsiteAdminController extends Controller
         'banner' => 'Banner trang chủ',
         'space' => 'Không gian quán',
         'gallery' => 'Thư viện ảnh',
+        'about' => 'Ảnh đầu trang Giới thiệu',
     ];
 
     /**

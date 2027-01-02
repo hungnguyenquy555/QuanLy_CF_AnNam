@@ -104,6 +104,24 @@ class BrandSettingsTest extends TestCase
         $this->assertStringEndsWith(Brand::DEFAULT_LOGO, Brand::logoUrl());
     }
 
+    public function test_the_website_shows_the_name_as_a_wordmark_with_the_light_logo(): void
+    {
+        ShopSettings::save(['shop_name' => 'Lá Gió Coffee']);
+        $this->save(['brand_logo' => $this->png()])->assertSessionHasNoErrors();
+        $this->assertSame(Brand::logoUrl(), Brand::lightLogoUrl());
+
+        $this->save(['brand_logo_light' => $this->png()])->assertSessionHasNoErrors();
+        $light = ShopSettings::get('brand_logo_light');
+        Storage::disk('public')->assertExists(substr($light, strlen('storage/')));
+        $this->get('/')->assertOk()->assertSee($light)->assertSee('<span class="s-mark-name">Lá Gió</span></span> <span class="s-mark-tail">Coffee</span>', false);
+        $this->get('/login')->assertOk()->assertDontSee($light)->assertSee(ShopSettings::get('brand_logo'));
+
+        // A name that is not "something Coffee" stays whole.
+        ShopSettings::save(['shop_name' => 'Trà']);
+        $this->assertSame(['Trà', null], Brand::nameParts());
+        $this->save(['brand_logo_light' => $this->png(20)])->assertSessionHasErrors('brand_logo_light');
+    }
+
     public function test_only_a_real_picture_sent_by_the_owner_is_accepted(): void
     {
         $svg = UploadedFile::fake()->createWithContent('logo.svg', '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');

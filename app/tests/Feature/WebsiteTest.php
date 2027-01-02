@@ -503,6 +503,33 @@ class WebsiteTest extends TestCase
         $this->get('/')->assertOk()->assertDontSee('gửi gắm cho bất kỳ ai ghé qua.');
     }
 
+    public function test_story_page_sets_the_shop_texts_beside_its_photo_and_ends_with_an_invitation(): void
+    {
+        ShopSettings::save([
+            'shop_name' => 'Quán Mẫu Café', 'shop_address' => '12 Lý Thường Kiệt, Phường Mẫu, Tỉnh Mẫu', 'site_tagline' => 'Góc nhỏ bình yên trong phố',
+            'about_story' => "Quán mở từ một căn bếp nhỏ.\n\nCái tên gửi gắm hai chữ “Bình Yên” cho người ghé qua.",
+            'about_style' => "Mong là “góc quen”\n\nQuán không cầu kỳ.\n\nHẹn gặp bạn một chiều gần đây.",
+        ]);
+        foreach (['space' => 'Tầng hai', 'about' => 'Ảnh minh họa'] as $group => $caption) {
+            DB::table('site_photos')->insert(['group' => $group, 'path' => "storage/site/{$group}.webp", 'caption' => $caption, 'sort_order' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        }
+
+        $page = $this->get('/gioi-thieu')->assertOk()->assertSeeInOrder([
+            'Câu chuyện Quán Mẫu</p>', 'Góc nhỏ bình <em>yên trong phố</em>', 'Quán mở từ một căn bếp nhỏ.', 'storage/site/about.webp', 'Phường Mẫu · Tỉnh Mẫu', 'Ảnh minh họa',
+            '“Bình Yên”</p>', 'Cái tên gửi gắm', 'Không gian quán', 'storage/site/space.webp', 'Hẹn gặp bạn ở Quán Mẫu</p>', '<h2>Mong là “góc quen”</h2>',
+            'Quán không cầu kỳ.', '12 Lý Thường Kiệt', 'Hẹn gặp bạn một chiều gần đây.', 'Ghé Quán Mẫu',
+        ], false);
+        $this->assertSame(1, substr_count((string) $page->getContent(), 'storage/site/about.webp'));
+        // That photo belongs to this page only; the home page keeps showing real photos of the shop.
+        $this->get('/')->assertOk()->assertDontSee('storage/site/about.webp')->assertSee('storage/site/space.webp');
+
+        // Without a photo of its own the page borrows the first one of the shop, and a plain text gets a plain heading.
+        DB::table('site_photos')->where('group', 'about')->delete();
+        ShopSettings::save(['about_style' => 'Quán không cầu kỳ.', 'site_tagline' => 'Ghé chơi, rồi hãy về']);
+        $page = $this->get('/gioi-thieu')->assertOk()->assertSee('Ghé chơi, <em>rồi hãy về</em>', false)->assertSee('<h2>Phong cách của quán</h2>', false)->assertDontSee('<h2>Không gian quán</h2>', false);
+        $this->assertSame(1, substr_count((string) $page->getContent(), 'storage/site/space.webp'));
+    }
+
     public function test_owner_publishes_posts_faq_and_policies_while_drafts_stay_hidden(): void
     {
         $owner = User::factory()->create(['role' => 'owner']);

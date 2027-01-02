@@ -72,7 +72,7 @@ class SiteController extends Controller
 
     public function about(): View
     {
-        $photos = collect(['space' => 24, 'gallery' => 48])->map(fn (int $limit, string $group) => DB::table('site_photos')
+        $photos = collect(['about' => 1, 'space' => 24, 'gallery' => 48])->map(fn (int $limit, string $group) => DB::table('site_photos')
             ->where('group', $group)->orderBy('sort_order')->orderBy('id')->limit($limit)->get());
 
         return view('site.about', ['photos' => $photos]);

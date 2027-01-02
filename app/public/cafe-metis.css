@@ -1066,8 +1066,17 @@ body:not([data-floor-area]) .area-btn[data-area="all"] { background: var(--ink);
 .pos-tile-opts { display: block; margin-top: .15rem; font-size: .72rem; color: var(--brand); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- Owner overview: KPI tiles, live strip, charts ---------- */
-.kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
-@media (max-width: 1199.98px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Five cards: one row on a wide screen, three and two on a laptop, pairs with a full last row on anything smaller. */
+.kpi-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+@media (min-width: 1200px) and (max-width: 1799.98px) {
+    .kpi-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .kpi-grid > .kpi { grid-column: span 2; }
+    .kpi-grid > .kpi:nth-child(n + 4) { grid-column: span 3; }
+}
+@media (max-width: 1199.98px) {
+    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .kpi-grid > .kpi:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
 .kpi { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 18px 18px 16px 72px; background: var(--surface-panel); border: 1px solid var(--line); border-radius: 16px; min-height: 104px; }
 .kpi-icon { position: absolute; left: 18px; top: 20px; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand); font-size: 1.2rem; }
 .kpi-label { font-size: .75rem; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-muted); font-weight: 600; }

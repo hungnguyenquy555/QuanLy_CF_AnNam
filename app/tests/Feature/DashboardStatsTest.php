@@ -7,11 +7,12 @@ use App\Support\DashboardStats;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Tests\Feature\D12\D12DashboardTestHelpers;
 use Tests\TestCase;
 
 class DashboardStatsTest extends TestCase
 {
-    use RefreshDatabase;
+    use D12DashboardTestHelpers, RefreshDatabase;
 
     private function sale(string $completedAt, int $amount, string $method, string $name = 'Bạc xỉu', int $discount = 0, bool $demo = false): void
     {
@@ -45,6 +46,38 @@ class DashboardStatsTest extends TestCase
         $this->assertSame(['cash' => 85000, 'transfer' => 30000], $stats['payments']);
         $this->assertSame(30, DashboardStats::change(65000, 50000));
         $this->assertNull(DashboardStats::change(10, 0));
+    }
+
+    public function test_net_profit_is_the_figure_of_the_report_and_leaves_out_money_that_is_not_a_cost(): void
+    {
+        $this->freeze();
+        $owner = $this->staff('owner');
+        $coffee = $this->product('Cà phê sữa', 30000);
+        $beans = $this->ingredient('Cà phê hạt');
+        $today = $this->order([[$coffee, 2, 30000]], ['completed_at' => '2026-11-15 09:00:00']);
+        $this->consumption($beans, $today['items'][0], 20000, '200.0000', 'consume', '2026-11-15 08:50:00');
+        $yesterday = $this->order([[$coffee, 1, 30000]], ['completed_at' => '2026-11-14 09:00:00']);
+        $this->consumption($beans, $yesterday['items'][0], 45000, '200.0000', 'consume', '2026-11-14 08:50:00');
+        $this->order([[$this->product('Nước suối', 5000), 1, 5000]], ['completed_at' => '2026-11-15 10:00:00']);
+        DB::table('stock_movements')->insert([
+            'ingredient_id' => $beans, 'type' => 'waste', 'change_milli' => -5000, 'unit_cost' => '200.0000',
+            'reason' => 'Đổ vỡ', 'created_at' => '2026-11-15 12:00:00', 'updated_at' => '2026-11-15 12:00:00',
+        ]);
+        $this->voucher('out', 'rent', 10000, '2026-11-15');
+        $this->voucher('out', 'supplier_debt', 40000, '2026-11-15');
+        $this->voucher('out', 'capital_out', 90000, '2026-11-15');
+        $this->voucher('in', 'other_income', 7000, '2026-11-15');
+        $this->voucher('in', 'capital_in', 500000, '2026-11-15');
+
+        $stats = DashboardStats::build();
+
+        $this->assertSame(65000, $stats['today']['revenue']);
+        $this->assertSame([4000, 1, 10000, 1000, 7000], [$stats['ingredientCost'], $stats['linesWithoutCost'], $stats['operatingExpenses'], $stats['waste'], $stats['otherIncome']]);
+        $this->assertSame(57000, $stats['netProfitToday']);
+        $report = $this->actingAs($owner)->getJson('/mgmt/d13?section=store_profit&period=today')->assertOk()->json('data.data');
+        $this->assertSame($report['net_profit'], $stats['netProfitToday']);
+        $this->actingAs($owner)->get('/admin')->assertOk()->assertSee('57.000 ₫')
+            ->assertSee('Đã trừ nguyên liệu 4k, chi phí 10k, hao hụt 1k, cộng thu khác 7k · 1 món chưa có giá vốn');
     }
 
     public function test_owner_overview_shows_charts_and_an_empty_state_without_sales(): void

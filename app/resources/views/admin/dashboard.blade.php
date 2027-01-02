@@ -4,7 +4,7 @@
 @section('content')
 @php $money = fn ($value) => number_format((int) $value, 0, ',', '.').' ₫'; @endphp
 <x-page-header title="Tổng quan quán" subtitle="Hôm nay {{ now()->format('d/m/Y') }} · cập nhật lúc {{ now()->format('H:i') }}. Không tính đơn từ bàn mẫu.">
-    <a class="btn btn-outline-secondary" href="{{ route('admin.reports') }}"><i class="bi bi-bar-chart-line me-1"></i> Báo cáo</a>
+    <a class="btn btn-outline-secondary" href="{{ route('d13.index') }}"><i class="bi bi-bar-chart-line me-1"></i> Báo cáo</a>
     <a class="btn btn-primary" href="{{ route('staff.dashboard') }}"><i class="bi bi-cup-hot me-1"></i> Màn hình vận hành</a>
 </x-page-header>
 
@@ -26,6 +26,13 @@
     $payTotal = max(0, $stats['payments']['cash']) + max(0, $stats['payments']['transfer']);
     $topMax = max(1, (int) ($stats['top']->max('quantity') ?? 1));
     $k = $stats['kitchen'];
+    $profitParts = array_filter([
+        'nguyên liệu' => $stats['ingredientCost'], 'chi phí' => $stats['operatingExpenses'], 'hao hụt' => $stats['waste'],
+    ]);
+    $profitNote = $profitParts === [] ? 'Hôm nay chưa ghi chi phí nào'
+        : 'Đã trừ '.implode(', ', array_map(fn (string $name, int $value): string => $name.' '.$short($value), array_keys($profitParts), $profitParts));
+    if ($stats['otherIncome'] !== 0) { $profitNote .= ', cộng thu khác '.$short($stats['otherIncome']); }
+    if ($stats['linesWithoutCost'] > 0) { $profitNote .= ' · '.$stats['linesWithoutCost'].' món chưa có giá vốn'; }
 @endphp
 
 <div class="kpi-grid">
@@ -57,7 +64,7 @@
         <span class="kpi-icon"><i class="bi bi-pie-chart"></i></span>
         <span class="kpi-label">Lợi nhuận ròng hôm nay</span>
         <span class="kpi-value">{{ $money($stats['netProfitToday']) }}</span>
-        <span class="kpi-delta flat">Sau chi phí hoạt động lõi · trước thuế</span>
+        <span class="kpi-delta flat">{{ $profitNote }}</span>
     </div>
 </div>
 
@@ -66,8 +73,8 @@
     <a href="{{ route('staff.floor') }}" class="live-item"><i class="bi bi-grid-3x3-gap"></i><b>{{ $tableStats['serving'] }}/{{ $tableStats['active'] }}</b> bàn có khách</a>
     <a href="{{ route('staff.dashboard') }}" class="live-item {{ $stats['pendingBatches'] ? 'attn' : '' }}"><i class="bi bi-bell"></i><b>{{ $stats['pendingBatches'] }}</b> lượt chờ xác nhận</a>
     <a href="{{ route('staff.dashboard') }}" class="live-item {{ $stats['openRequests'] ? 'attn' : '' }}"><i class="bi bi-person-raised-hand"></i><b>{{ $stats['openRequests'] }}</b> khách đang gọi</a>
-    <a href="{{ route('staff.kitchen') }}" class="live-item"><i class="bi bi-hourglass-split"></i><b>{{ $k['pending'] }}</b> ly chờ pha</a>
-    <a href="{{ route('staff.kitchen') }}" class="live-item"><i class="bi bi-fire"></i><b>{{ $k['preparing'] }}</b> ly đang pha</a>
+    <a href="{{ route('c01.index') }}" class="live-item"><i class="bi bi-hourglass-split"></i><b>{{ $k['pending'] }}</b> ly chờ pha</a>
+    <a href="{{ route('c01.index') }}" class="live-item"><i class="bi bi-fire"></i><b>{{ $k['preparing'] }}</b> ly đang pha</a>
     <a href="{{ route('staff.dashboard') }}" class="live-item"><i class="bi bi-check2-circle"></i><b>{{ $k['ready'] }}</b> ly chờ mang ra</a>
 </div>
 
@@ -126,7 +133,7 @@
         <div class="card h-100 viz-card">
             <div class="card-header d-flex justify-content-between align-items-baseline">
                 <h2 class="h6 mb-0">Món bán chạy · {{ \App\Support\DashboardStats::WINDOW_DAYS }} ngày</h2>
-                <a class="small" href="{{ route('admin.reports', ['from' => now()->subDays(6)->toDateString(), 'to' => now()->toDateString()]) }}">Xem báo cáo</a>
+                <a class="small" href="{{ route('d13.index', ['section' => 'products', 'period' => '7d']) }}">Xem báo cáo</a>
             </div>
             @if($stats['top']->isEmpty())
                 <div class="card-body"><div class="empty-state compact"><i class="bi bi-cup-straw"></i><span>Chưa bán món nào trong {{ \App\Support\DashboardStats::WINDOW_DAYS }} ngày qua.</span></div></div>
@@ -196,7 +203,7 @@
         <div class="card h-100">
             <div class="card-header d-flex justify-content-between align-items-center">
                 <h2 class="h6 mb-0">Nguyên liệu sắp hết @if($lowStockIngredients->isNotEmpty())<span class="badge bg-danger-subtle text-danger-emphasis ms-1">{{ $lowStockIngredients->count() }}</span>@endif</h2>
-                <a class="small" href="{{ route('admin.inventory') }}">Quản lý kho</a>
+                <a class="small" href="{{ route('c02.index') }}">Quản lý kho</a>
             </div>
             @if($lowStockIngredients->isEmpty())
                 <div class="card-body"><div class="empty-state compact"><i class="bi bi-check2-circle"></i><span>Không có nguyên liệu nào dưới mức cảnh báo.</span></div></div>
@@ -224,7 +231,7 @@
                     <span class="overview-icon"><i class="bi bi-qr-code"></i></span>
                     <span><strong>Bàn & mã QR</strong><small>{{ $tableStats['total'] }} bàn · {{ $tableStats['active'] }} đang dùng · {{ $tableStats['serving'] }} có khách</small></span>
                 </a>
-                <a class="list-group-item list-group-item-action overview-row" href="{{ route('admin.inventory') }}">
+                <a class="list-group-item list-group-item-action overview-row" href="{{ route('c02.index') }}">
                     <span class="overview-icon"><i class="bi bi-box-seam"></i></span>
                     <span><strong>Kho & công thức</strong><small>{{ $lowStockIngredients->count() }} nguyên liệu sắp hết</small></span>
                 </a>

@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Domains\Management\Services\D12_Dashboard\DashboardFinanceService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -11,6 +12,7 @@ use Illuminate\Support\Facades\DB;
  * happening on the floor right now. Revenue = completed orders' item total minus discount, minus refunds that lower
  * revenue on the day they were made (same rule as reports);
  * money collected = successful payments minus refunds. Orders from sample tables are always left out.
+ * Net profit follows the report too: revenue minus the ingredients used, running costs and waste, plus other income.
  */
 class DashboardStats
 {
@@ -88,9 +90,11 @@ class DashboardStats
         $kitchen = DB::table('order_items as i')->join('order_batches as b', 'b.id', '=', 'i.order_batch_id')
             ->join('orders as o', 'o.id', '=', 'b.order_id')->where('o.status', 'open')->where('b.status', 'confirmed')
             ->whereIn('i.status', ['pending', 'preparing', 'ready'])->selectRaw('i.status, sum(i.quantity) as qty')->groupBy('i.status')->pluck('qty', 'status');
-        $operatingExpenses = Finance::expenseTotal($today, $now->endOfDay());
-        $otherIncome = Finance::otherIncomeTotal($today, $now->endOfDay());
-        $netProfitToday = (int) $todayRow['revenue'] - $operatingExpenses + $otherIncome;
+        $finance = app(DashboardFinanceService::class);
+        $todayLines = $lines->whereIn('order_id', $orders->where('day', $today->toDateString())->pluck('id'));
+        $ingredientCost = $finance->cogsForLines($todayLines);
+        $costs = $finance->expenses($today, $now->endOfDay());
+        $profit = $finance->profit($todayRow['revenue'], $ingredientCost['total'], $costs['operating_total'], $costs['waste']);
 
         return [
             'today' => $todayRow,
@@ -105,9 +109,12 @@ class DashboardStats
             'kitchen' => ['pending' => (int) ($kitchen['pending'] ?? 0), 'preparing' => (int) ($kitchen['preparing'] ?? 0), 'ready' => (int) ($kitchen['ready'] ?? 0)],
             'pendingBatches' => DB::table('order_batches')->where('status', 'pending')->count(),
             'openRequests' => DB::table('service_requests')->where('status', 'open')->count(),
-            'operatingExpenses' => $operatingExpenses,
-            'otherIncome' => $otherIncome,
-            'netProfitToday' => $netProfitToday,
+            'ingredientCost' => $ingredientCost['total'],
+            'linesWithoutCost' => $ingredientCost['lines_without_cost'],
+            'operatingExpenses' => $costs['operating_total'],
+            'waste' => $costs['waste'],
+            'otherIncome' => $costs['other_income'],
+            'netProfitToday' => $profit['operating_profit'] + $costs['other_income'],
         ];
     }
 

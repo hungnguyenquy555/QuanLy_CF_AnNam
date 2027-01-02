@@ -25,12 +25,13 @@ Mỗi việc chỉ còn một màn trong menu. Màn còn lại **ẩn khỏi men
 | Tùy chọn món | `mgmt/d03` | `admin/options` | |
 | Kho | `ops/c02`, `c03`, `c04` | `admin/inventory`, `admin/warehouse` | |
 | Nhà cung cấp, mua hàng | `ops/c05`, `c06` | `admin/suppliers`, `admin/purchasing` | |
-| Tổng quan, báo cáo | `mgmt/d12`, `d13` | `admin`, `admin/reports` | |
+| Tổng quan | `admin` | `mgmt/d12` | Chủ quán chọn lại ngày 02/01/2027 vì trang này dễ nhìn hơn. Muốn xem hôm qua, 7 ngày hay cả tháng thì vào Báo cáo |
+| Báo cáo | `mgmt/d13` | `admin/reports` | |
 | Combo & tài chính | `mgmt/d04`, `d06`–`d11` | `admin/business` | |
 | Nhân viên | `admin/users` và `mgmt/d05` | | Giữ cả hai: tài khoản và hồ sơ |
 | Khách hàng | `admin/crm` và `crm/e01` | | Giữ cả hai: chiến dịch chỉ có ở `admin/crm` |
 
-- Ai không mở được màn đã chọn thì vẫn thấy màn kia: quản lý, phục vụ dùng `pos/b02`; quản lý dùng `pos/b02/manage`; quản lý, kế toán dùng `mgmt/d02`; pha chế dùng `staff/deliveries`.
+- Ai không mở được màn đã chọn thì vẫn thấy màn kia: quản lý, phục vụ dùng `pos/b02`; quản lý dùng `pos/b02/manage`; quản lý, kế toán dùng `mgmt/d02` và `mgmt/d12`; pha chế dùng `staff/deliveries`.
 - Link trong các trang (Vận hành, thu tiền, công thức món, Website, thông báo đặt bàn) đã trỏ sang màn trong menu. Link tới màn cần quyền riêng thì hỏi `StaffMenu::offers()` trước khi hiện.
 - **Đưa một màn trở lại menu:** sửa dòng của việc đó trong `StaffMenu::groups()` và cặp tương ứng trong `StaffMenuTest::CHOSEN_SCREENS`.
 

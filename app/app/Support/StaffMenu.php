@@ -11,9 +11,9 @@ use App\Models\User;
  * A screen is offered only to people it opens for, so the menu never leads to a "no permission" page. The conditions
  * repeat the checks in the screens' own controllers; StaffMenuTest opens every offered screen as every role.
  *
- * Several jobs have an older and a newer screen. On 2026-12-23 the owner chose the one the menu leads to; the other one
- * is offered only to people the chosen one does not open for. Its address still works and marks the chosen screen as
- * the current one. The pairs are listed in docs/reports/giai-doan-1.md.
+ * Several jobs have an older and a newer screen. On 2026-12-23 the owner chose the one the menu leads to (for the
+ * overview on 2027-01-02); the other one is offered only to people the chosen one does not open for. Its address still
+ * works and marks the chosen screen as the current one. The pairs are listed in docs/reports/giai-doan-1.md.
  */
 final class StaffMenu
 {
@@ -174,7 +174,8 @@ final class StaffMenu
                 $this->link($this->hasRole('manager', 'cashier'), 'e02.paid-cards', 'Thẻ thành viên', 'bi-person-badge'),
             ]],
             ['Báo cáo', 'bi-bar-chart-line', [
-                $this->newLink($seesReports, 'd12.index', 'Tổng quan', 'bi-speedometer2', ['admin']),
+                $this->link($isOwner, 'admin.dashboard', 'Tổng quan', 'bi-speedometer2', ['mgmt/d12']),
+                $this->link(! $isOwner && $seesReports, 'd12.index', 'Tổng quan', 'bi-speedometer2'),
                 $this->newLink($seesReports, 'd13.index', 'Báo cáo', 'bi-bar-chart-line', ['admin/reports']),
                 $this->newLink($seesReports, 'f10.index', 'Trợ lý cuối ngày', 'bi-stars'),
             ]],

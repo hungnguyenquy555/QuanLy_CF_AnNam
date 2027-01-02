@@ -22,12 +22,13 @@ class StaffMenuTest extends TestCase
         'b05.index', 'b06.index',
         'c01.index', 'c02.index', 'c03.index', 'c04.index', 'c05.index', 'c06.index', 'c07.index', 'c08.index',
         'd01.index', 'd03.index', 'd04.index', 'd05.index', 'd06.index', 'd07.index',
-        'd08.index', 'd09.index', 'd10.index', 'd11.index', 'd12.index', 'd13.index',
+        'd08.index', 'd09.index', 'd10.index', 'd11.index', 'd13.index',
         'e01.index', 'e03.index', 'e04.index',
     ];
 
     /**
-     * Jobs with two screens: the one left out of the menu => the one the owner chose for it on 2026-12-23 and 24.
+     * Jobs with two screens: the one left out of the menu => the one the owner chose for it on 2026-12-23 and 24, and for
+     * the overview on 2027-01-02.
      */
     private const LEFT_OUT_SCREENS = [
         'b01.index' => 'staff.floor',
@@ -43,7 +44,7 @@ class StaffMenuTest extends TestCase
         'admin.warehouse' => 'c04.index',
         'admin.suppliers' => 'c05.index',
         'admin.purchasing' => 'c06.index',
-        'admin.dashboard' => 'd12.index',
+        'd12.index' => 'admin.dashboard',
         'admin.reports' => 'd13.index',
         'admin.business' => 'd08.index',
     ];
@@ -137,6 +138,25 @@ class StaffMenuTest extends TestCase
         }
     }
 
+    public function test_the_overview_is_the_admin_page_for_the_owner_and_stays_the_same_for_the_office(): void
+    {
+        $owner = User::factory()->create(['role' => 'owner']);
+        $overview = array_values(array_filter(
+            array_merge(...array_column(StaffMenu::for($owner, 'mgmt/d12'), 'links')),
+            fn (array $link): bool => $link['label'] === 'Tổng quan',
+        ));
+        $this->assertSame(['admin.dashboard'], array_column($overview, 'route'));
+        $this->assertSame(['admin.dashboard'], $this->markedFor($owner, 'admin'));
+        $this->assertSame(['d13.index'], $this->markedFor($owner, 'admin/reports'));
+
+        // The admin page opens for the owner only.
+        foreach (['manager', 'accountant'] as $role) {
+            $person = User::factory()->create(['role' => $role]);
+            $this->assertSame(['d12.index'], array_values(array_intersect(['admin.dashboard', 'd12.index'], $this->offeredTo($person))), $role);
+            $this->assertSame(route('d12.index'), StaffMenu::home($person), $role);
+        }
+    }
+
     public function test_staff_see_one_screen_per_job_and_only_their_own_part(): void
     {
         $offered = [];
@@ -153,7 +173,7 @@ class StaffMenuTest extends TestCase
         $this->assertContains('staff.deliveries', $offered['barista']);
 
         foreach (['cashier', 'waiter', 'barista', 'warehouse', 'marketing'] as $role) {
-            foreach (['d07.index', 'd08.index', 'd09.index', 'd12.index', 'd13.index', 'admin.settings', 'admin.users'] as $officeOnly) {
+            foreach (['d07.index', 'd08.index', 'd09.index', 'admin.dashboard', 'd12.index', 'd13.index', 'admin.settings', 'admin.users'] as $officeOnly) {
                 $this->assertNotContains($officeOnly, $offered[$role], "$role không được thấy $officeOnly");
             }
             $this->assertContains('d07.my-payslips', $offered[$role]);
